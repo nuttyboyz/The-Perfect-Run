@@ -5,7 +5,8 @@ import * as THREE from 'three';
 import * as TX from './textures.js';
 import { GROUND, groundTex, SCAN_ON } from './scan.js';
 
-export const SUN_DIR = new THREE.Vector3(0.69, 0.56, 0.38).normalize();
+// Late afternoon: about 23 degrees up, so a shadow is two and a half times as long as what casts it (it was 35 degrees).
+export const SUN_DIR = new THREE.Vector3(0.69, 0.33, 0.38).normalize();
 
 const FRAG_PARS = /* glsl */ `
 uniform sampler2D tA, tB, tS, tR, nA, nB, nS, nR, tMacro;
@@ -14,6 +15,7 @@ uniform vec3 uTA, uTB, uTS, uTR;
 uniform vec2 uSlope;
 uniform float uT, uSpark, uNS, uDesat;
 uniform vec3 uCrackCol;
+uniform sampler2D tShade; uniform vec2 uShade;
 varying vec4 vSplat;
 varying vec3 vWP;
 varying vec3 vWN;
@@ -101,13 +103,15 @@ const MAP_BLOCK = /* glsl */ `
   if (uSpark > 0.0) {
     vec3 V = normalize(cameraPosition - vWP);
     float dist = length(cameraPosition - vWP);
-    vec2 cell = floor(vWP.xz * 38.0);
+    vec2 cell = floor(vWP.xz * 64.0), cf = fract(vWP.xz * 64.0) - 0.5;
     float hh1 = th12(cell), hh2 = th12(cell + 17.3);
     vec3 sn = normalize(vec3(cos(hh2 * 31.0) * 0.7, 1.0, sin(hh2 * 57.0) * 0.7));
-    vec3 L = normalize(vec3(0.69, 0.56, 0.38));
+    vec3 L = normalize(vec3(0.69, 0.33, 0.38));
     float g = pow(max(dot(reflect(-L, sn), V), 0.0), 60.0) * step(0.78, hh1);
+    // a round pin-point glint, none right at the feet (they were square blocks, like dead pixels on the snow)
+    g *= smoothstep(0.42, 0.12, length(cf)) * smoothstep(2.5, 7.0, dist);
     g *= (1.0 - smoothstep(18.0, 60.0, dist)) * ((ww.x + ww.z) * (1.0 - wR) + ww.y * 0.4);
-    terrEmit += vec3(1.0, 0.97, 0.92) * g * 2.4 * uSpark;
+    terrEmit += vec3(1.0, 0.97, 0.92) * g * 1.7 * uSpark;
   }
 `;
 
@@ -127,6 +131,8 @@ export function makeTerrainMaterial(biome, q) {
     uT: { value: 0 }, uSpark: { value: biome.id === 'frozen' || biome.id === 'frost' ? 1 : 0 }, uNS: { value: biome.id === 'frozen' || biome.id === 'frost' ? 0.9 : 1.15 },
     uCrackCol: { value: new THREE.Color(crack[0], crack[1], crack[2]).multiplyScalar(biome.id === 'volcanic' || biome.id === 'volcano' ? 2.6 : 1.8) },
   };
+  // Baked ground shade (world.js buildContactShadows): how closed-in each spot of ground is by what stands on it. x = strength (0 until baked), y = 1 / map width.
+  uniforms.tShade = { value: TX.macroNoise() }; uniforms.uShade = { value: new THREE.Vector2(0, 1 / 384) };
   uniforms.uTA = { value: new THREE.Vector3(1, 1, 1) }; uniforms.uTB = { value: new THREE.Vector3(1, 1, 1) };
   uniforms.uTS = { value: new THREE.Vector3(1, 1, 1) }; uniforms.uTR = { value: new THREE.Vector3(1, 1, 1) };
   // Photo-scanned ground: each scanned layer replaces its procedural one as soon as its two maps have loaded.
@@ -155,7 +161,13 @@ export function makeTerrainMaterial(biome, q) {
       .replace('#include <map_fragment>', MAP_BLOCK)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp(terrRough, 0.04, 1.0);')
       .replace('#include <normal_fragment_maps>', 'normal = prSafeN(normal + (viewMatrix * vec4(terrDelta, 0.0)).xyz);')
-      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += terrEmit;');
+      .replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += terrEmit;\n  if (uShade.x > 0.0) diffuseColor.rgb *= 1.0 - uShade.x * texture2D(tShade, vWP.xz * uShade.y + 0.5).r;')
+      // past the edge of the play area the ground climbs to the rim: it melts into the haze the far ranges rise out of
+      // (the rim's rock showed through thin high fog as dark ragged blotches along the skyline)
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+#if defined( USE_FOG ) && defined( FOG_EXP2 )
+      gl_FragColor.rgb = mix( gl_FragColor.rgb, fogCol, smoothstep( 176.0, 204.0, length( vWP.xz ) ) * 0.9 );
+#endif`);
   };
   mat.customProgramCacheKey = () => 'terrain' + q + biome.id;
   mat.userData.uniforms = uniforms;

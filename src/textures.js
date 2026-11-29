@@ -159,7 +159,7 @@ export function crateMaps() {
     const edge = Math.min(Math.abs(v * 5 - Math.round(v * 5)), 1) < 0.04 ? 1 : 0;
     const band = (u < 0.09 || u > 0.91 || v < 0.09 || v > 0.91) ? 1 : 0;
     const rivet = band && ((Math.hypot((u % 0.2) - 0.1, (v % 0.2) - 0.1) < 0.025)) ? 1 : 0;
-    let r = 0.45 + grain * 0.35, g = 0.3 + grain * 0.22, b = 0.16 + grain * 0.1;
+    let r = 0.3 + grain * 0.25, g = 0.225 + grain * 0.18, b = 0.155 + grain * 0.12; // weathered oak (it was toy orange)
     if (edge) { r *= 0.4; g *= 0.4; b *= 0.4; }
     if (band) { r = 0.32; g = 0.33; b = 0.36; const k = 0.8 + grain * 0.3; r *= k; g *= k; b *= k; }
     if (rivet) { r = g = b = 0.7; }

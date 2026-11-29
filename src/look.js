@@ -24,6 +24,7 @@ export function installFog() {
     C.normal_fragment_begin = C.normal_fragment_begin.split('normalize( vNormal )').join('prSafeN( vNormal )');
   }
   const sd = `vec3(${SUN_DIR.x.toFixed(4)}, ${SUN_DIR.y.toFixed(4)}, ${SUN_DIR.z.toFixed(4)})`;
+  const sh = Math.hypot(SUN_DIR.x, SUN_DIR.z) || 1, sdh = `vec2(${(SUN_DIR.x / sh).toFixed(4)}, ${(SUN_DIR.z / sh).toFixed(4)})`;
   C.fog_pars_vertex = `#ifdef USE_FOG\n varying float vFogDepth;\n varying vec3 vFogRay;\n#endif`;
   C.fog_vertex = `#ifdef USE_FOG\n vFogDepth = - mvPosition.z;\n vFogRay = mvPosition.xyz * mat3( viewMatrix );\n#endif`;
   C.fog_pars_fragment = `#ifdef USE_FOG
@@ -40,10 +41,14 @@ export function installFog() {
   C.fog_fragment = `#ifdef USE_FOG
   #ifdef FOG_EXP2
     float fogWY = cameraPosition.y + vFogRay.y;
-    float fogD = fogDensity * (0.88 + 0.4 * exp( - max( fogWY + 4.0, 0.0 ) * 0.045 ));
-    float fogFactor = 1.0 - exp( - fogD * fogD * vFogDepth * vFogDepth );
+    // thinner than it was, and it pools low: ground haze is about two thirds of the old strength, 30 m up about a third,
+    // so hills and tree tops stand out of it; and it never swallows a thing whole, so far shapes keep their shading
+    float fogD = fogDensity * (0.27 + 0.36 * exp( - max( fogWY + 2.0, 0.0 ) * 0.055 ));
+    float fogFactor = min( 1.0 - exp( - fogD * fogD * vFogDepth * vFogDepth ), 0.94 );
     float fogSun = pow( max( dot( normalize( vFogRay ), ${sd} ), 0.0 ), 4.0 );
-    vec3 fogCol = fogColor * ( 1.0 + fogSun * 0.85 );
+    // away from the sun the air is cooler and darker (it was the same cream all the way round, which read as milk)
+    float fogAz = dot( normalize( vFogRay.xz + vec2( 1e-5 ) ), ${sdh} );
+    vec3 fogCol = fogColor * mix( vec3( 0.66, 0.77, 0.95 ), vec3( 1.0 ), smoothstep( -0.9, 0.55, fogAz ) ) * ( 1.0 + fogSun * 0.85 );
   #else
     float fogFactor = smoothstep( fogNear, fogFar, vFogDepth );
     vec3 fogCol = fogColor;
@@ -53,22 +58,22 @@ export function installFog() {
 }
 
 const SKY = {
-  graveyard: { moon: 1, stars: 1, cover: 0.5, cloud: [0.2, 0.2, 0.3], cloudLit: [0.38, 0.4, 0.58], sunK: 0.5 },
+  graveyard: { moon: 1, stars: 1, cover: 0.56, cloud: [0.05, 0.065, 0.1], cloudLit: [0.2, 0.26, 0.38], sunK: 0.5 }, // dark cloud, silver only where the moon catches it
   forest: { moon: 1, stars: 1, cover: 0.52, cloud: [0.1, 0.15, 0.13], cloudLit: [0.28, 0.4, 0.33], sunK: 0.5 },
-  desert: { moon: 0, stars: 0, cover: 0.7, cloud: [0.85, 0.75, 0.62], cloudLit: [1.3, 1.1, 0.85], sunK: 1 },
+  desert: { moon: 0, stars: 0, cover: 0.6, cloud: [0.85, 0.75, 0.62], cloudLit: [1.3, 1.1, 0.85], sunK: 1 },
   frozen: { moon: 0, stars: 0, cover: 0.5, cloud: [0.62, 0.7, 0.82], cloudLit: [1.25, 1.25, 1.3], sunK: 1 },
   volcanic: { moon: 0, stars: 1, cover: 0.42, cloud: [0.1, 0.045, 0.035], cloudLit: [0.9, 0.3, 0.12], sunK: 0.8 },
   abyss: { moon: 1, stars: 1, cover: 0.55, cloud: [0.08, 0.04, 0.14], cloudLit: [0.32, 0.2, 0.6], sunK: 0.5 },
   meadow: { moon: 0, stars: 0, cover: 0.42, cloud: [0.8, 0.84, 0.9], cloudLit: [1.3, 1.28, 1.2], sunK: 1 },
   dunes: { moon: 0, stars: 0, cover: 0.6, cloud: [0.9, 0.86, 0.78], cloudLit: [1.35, 1.25, 1.08], sunK: 1 },
   frost: { moon: 0, stars: 0, cover: 0.52, cloud: [0.8, 0.86, 0.95], cloudLit: [1.3, 1.3, 1.34], sunK: 1 },
-  springs: { moon: 0, stars: 0, cover: 0.45, cloud: [0.82, 0.86, 0.9], cloudLit: [1.3, 1.26, 1.18], sunK: 1 },
+  springs: { moon: 0, stars: 0, cover: 0.52, cloud: [0.82, 0.86, 0.9], cloudLit: [1.3, 1.26, 1.18], sunK: 1 },
   space: { moon: 0, stars: 1, cover: 0.0, cloud: [0.1, 0.04, 0.08], cloudLit: [0.5, 0.2, 0.2], sunK: 0.6 },
   waterfall: { moon: 0, stars: 0, cover: 0.4, cloud: [0.84, 0.88, 0.92], cloudLit: [1.32, 1.28, 1.2], sunK: 1 },
-  clearing: { moon: 0, stars: 0, cover: 0.3, cloud: [0.9, 0.84, 0.74], cloudLit: [1.35, 1.2, 0.95], sunK: 1 },
+  clearing: { moon: 0, stars: 0, cover: 0.5, cloud: [0.9, 0.84, 0.74], cloudLit: [1.35, 1.2, 0.95], sunK: 1 },
   volcano: { moon: 0, stars: 0, cover: 0.62, cloud: [0.12, 0.05, 0.04], cloudLit: [1.0, 0.32, 0.1], sunK: 0.7 },
   crypt: { moon: 0, stars: 0, cover: 0.55, cloud: [0.5, 0.44, 0.5], cloudLit: [1.4, 0.95, 0.62], sunK: 1 },
-  ruins: { moon: 0, stars: 0, cover: 0.75, cloud: [0.78, 0.8, 0.8], cloudLit: [1.1, 1.08, 1.0], sunK: 0.8 },
+  ruins: { moon: 0, stars: 0, cover: 0.53, cloud: [0.78, 0.8, 0.8], cloudLit: [1.1, 1.08, 1.0], sunK: 0.8 },
 };
 
 export function skyMaterial(biome, { env = false } = {}) {
@@ -91,20 +96,32 @@ export function skyMaterial(biome, { env = false } = {}) {
         vec3 d = normalize(vP);
         float y = d.y;
         float yy = max(y, 0.0);
-        vec3 c = mix(hor, top, pow(yy, 0.5));
+        // three stops, the way a late sky really grades: warm and pale at the ground, a clean pale blue above it, deep blue overhead
+        // (two stops made the warm horizon and the blue top meet in a muddy mauve)
+        vec3 mid = mix(top, vec3(0.86, 0.92, 1.0) * max(max(hor.r, hor.g), hor.b), 0.5 * (1.0 - uMoon));
+        // the horizon away from the sun is cooler and darker than the side it sets on (the ground fog and far ranges do the same)
+        float azs = dot(normalize(d.xz + vec2(1e-5)), normalize(sunDir.xz));
+        vec3 cool = mix(vec3(0.66, 0.77, 0.95), vec3(1.0), smoothstep(-0.9, 0.55, azs));
+        vec3 horC = hor * cool, fogC = fogc * cool;
+        vec3 c = yy < 0.2 ? mix(horC, mid, smoothstep(0.0, 0.2, yy)) : mix(mid, top, smoothstep(0.2, 0.75, yy));
         // low haze band blends into the fog colour so distant terrain meets the sky seamlessly
-        c = mix(fogc, c, smoothstep(0.0, 0.2, y));
-        c = mix(c, fogc * 0.7, smoothstep(0.0, -0.25, y));
+        c = mix(fogC, c, smoothstep(0.0, 0.2, y));
+        c = mix(c, fogC * 0.7, smoothstep(0.0, -0.25, y));
         float sd = max(dot(d, sunDir), 0.0);
         float skyLum = (uEnv > 0.5) ? 0.6 : 1.0;
+        // late light: the sky near the ground glows warm on the sun's side and stays cool on the far side
+        float az = max(dot(normalize(vec3(d.x, 0.0, d.z) + vec3(1e-5)), normalize(vec3(sunDir.x, 0.0, sunDir.z))), 0.0);
+        c += sunCol * (pow(az, 3.0) * 0.5 + 0.06) * exp(-max(y, 0.0) * 6.5) * uSunK * (1.0 - uMoon) * smoothstep(-0.12, 0.02, y);
         // sun / moon
-        vec3 glow = sunCol * (pow(sd, 6.0) * 0.18 + pow(sd, 40.0) * 0.45 * uSunK) * (1.0 - uMoon * 0.6);
+        vec3 glow = sunCol * (pow(sd, 6.0) * 0.16 + pow(sd, 40.0) * 0.24 * uSunK) * (1.0 - uMoon * 0.6);
         c += glow * smoothstep(-0.1, 0.2, y);
-        float disc = smoothstep(0.9993 - uMoon * 0.0004, 0.9996 - uMoon * 0.0003, sd);
-        vec3 discCol = mix(sunCol * 14.0, vec3(0.75, 0.82, 1.0) * 2.2, uMoon);
+        // the sun: a small hard disc inside a tight white-hot corona (it was a ball four times the real size)
+        float disc = smoothstep(mix(0.99975, 0.99935, uMoon), mix(0.99986, 0.9996, uMoon), sd); // (a smaller moon: the old one was three times the real size and stretched to an egg near the screen edge)
+        c += sunCol * (pow(sd, 1500.0) * 2.2 + pow(sd, 340.0) * 0.34) * uSunK * (1.0 - uMoon) * smoothstep(-0.03, 0.06, y);
+        vec3 discCol = mix(sunCol * 14.0, vec3(0.78, 0.84, 1.0) * 1.6, uMoon);
         // moon craters via noise
-        float cr = texture2D(tNoise, d.xz * 9.0 + 0.1).g;
-        discCol *= mix(1.0, 0.72 + cr * 0.4, uMoon);
+        float cr = texture2D(tNoise, d.xz * 14.0 + 0.1).g;
+        discCol *= mix(1.0, 0.5 + cr * 0.8, uMoon);
         c = mix(c, discCol, disc * smoothstep(-0.03, 0.06, y));
         if (uEnv < 0.5 && y > -0.02) {
           // stars with twinkle
@@ -116,10 +133,15 @@ export function skyMaterial(biome, { env = false } = {}) {
           }
           // clouds
           vec2 cp = d.xz / (y + 0.14) * 0.42 + vec2(uT * 0.0045, uT * 0.0017);
-          float n = texture2D(tNoise, cp * 0.55).r * 0.5 + texture2D(tNoise, cp * 1.4 + 0.3).g * 0.3 + texture2D(tNoise, cp * 3.3 + 0.7).b * 0.2;
-          float dens = smoothstep(uCover, uCover + 0.26, n);
-          float lit = smoothstep(uCover + 0.3, uCover, n) ;
-          vec3 cc = mix(cloudCol, cloudLit, clamp(lit * 0.55 + pow(sd, 3.0) * 0.9, 0.0, 1.0));
+          vec2 cw = (texture2D(tNoise, cp * 0.23 + 0.5).ba - 0.5) * 0.22; // the shapes are pulled about, so no round blobs
+          float n = texture2D(tNoise, cp * 0.55 + cw).r * 0.46 + texture2D(tNoise, cp * 1.4 + 0.3 + cw).g * 0.27 + texture2D(tNoise, cp * 3.3 + 0.7).b * 0.16 + texture2D(tNoise, cp * 8.3 + 0.2).a * 0.11;
+          float dens = smoothstep(uCover, uCover + 0.2, n);
+          // lit from the sun's side: where the cloud thickens toward the sun this spot is in its shade
+          vec2 cs = normalize(sunDir.xz + vec2(1e-4)) * 0.07;
+          float n2 = texture2D(tNoise, (cp + cs) * 0.55 + cw).r * 0.6 + texture2D(tNoise, (cp + cs) * 1.4 + 0.3 + cw).g * 0.4;
+          float n1 = texture2D(tNoise, cp * 0.55 + cw).r * 0.6 + texture2D(tNoise, cp * 1.4 + 0.3 + cw).g * 0.4;
+          float lit = clamp((n1 - n2) * 5.0 + 0.5, 0.0, 1.0) * smoothstep(uCover + 0.34, uCover, n) + (1.0 - dens) * 0.4;
+          vec3 cc = mix(cloudCol, cloudLit * mix(vec3(1.0), sunCol * 1.1, 0.45 * (1.0 - uMoon)), clamp(lit * 0.75 + pow(sd, 3.0) * 0.6, 0.0, 1.0));
           cc += sunCol * pow(sd, 8.0) * (1.0 - dens * 0.5) * 0.9;
           c = mix(c, cc, dens * smoothstep(0.015, 0.28, y) * 0.92);
         }
@@ -146,19 +168,28 @@ export function makeSkyEnv(renderer, biome) {
 
 // Per-biome grade: exposure, env strength, vignette, saturation, tint.
 const GRADE = {
-  graveyard: { exp: 1.18, env: 0.9, vig: 0.55, sat: 1.0, tint: [0.97, 0.98, 1.05], bloom: 0.5 },
+  graveyard: { exp: 1.24, env: 0.9, vig: 0.55, sat: 1.0, tint: [0.95, 1.0, 1.05], bloom: 0.5 },
   forest: { exp: 1.22, env: 0.9, vig: 0.55, sat: 1.08, tint: [0.97, 1.03, 0.98], bloom: 0.5 },
   desert: { exp: 0.9, env: 0.75, vig: 0.38, sat: 1.12, tint: [1.04, 1.0, 0.94], bloom: 0.38 },
-  frozen: { exp: 0.92, env: 0.8, vig: 0.38, sat: 1.0, tint: [0.98, 1.0, 1.05], bloom: 0.38 },
+  frozen: { exp: 1.0, env: 0.8, vig: 0.38, sat: 1.0, tint: [1.0, 1.0, 1.03], bloom: 0.38 },
   volcanic: { exp: 1.45, env: 1.0, vig: 0.62, sat: 1.1, tint: [1.05, 0.98, 0.95], bloom: 0.6 },
   abyss: { exp: 1.5, env: 1.25, vig: 0.6, sat: 1.1, tint: [1.0, 0.97, 1.06], bloom: 0.6 },
   crypt: { exp: 0.98, env: 0.85, vig: 0.4, sat: 1.1, tint: [1.02, 1.0, 0.97], bloom: 0.4 },
   meadow: { exp: 0.95, env: 0.8, vig: 0.32, sat: 1.12, tint: [1.02, 1.02, 0.98], bloom: 0.34 },
   dunes: { exp: 0.84, env: 0.8, vig: 0.3, sat: 1.2, tint: [1.03, 1.0, 0.95], bloom: 0.28 },
   frost: { exp: 0.84, env: 0.85, vig: 0.28, sat: 1.1, tint: [0.99, 1.0, 1.04], bloom: 0.3 },
-  springs: { exp: 0.96, env: 0.85, vig: 0.3, sat: 1.18, tint: [1.02, 1.03, 0.98], bloom: 0.4 },
+  springs: { exp: 0.96, env: 0.85, vig: 0.3, sat: 1.08, tint: [1.05, 1.01, 0.92], bloom: 0.4 },
   space: { exp: 1.35, env: 1.1, vig: 0.6, sat: 0.95, tint: [0.98, 1.0, 1.04], bloom: 0.6 }, // cool and grey: the Moon (Nutty 2026-11-05: too brown)
+  // These four had no grade of their own and were drawn with the Graveyard's night grade, which over-exposed them (white sky, chalky ground).
+  clearing: { exp: 0.9, env: 0.8, vig: 0.36, sat: 1.1, tint: [1.03, 1.0, 0.95], bloom: 0.36 },
+  ruins: { exp: 0.92, env: 0.8, vig: 0.34, sat: 1.06, tint: [1.05, 1.0, 0.92], bloom: 0.34 },
+  waterfall: { exp: 0.95, env: 0.85, vig: 0.3, sat: 1.08, tint: [1.04, 1.01, 0.93], bloom: 0.4 },
+  volcano: { exp: 1.4, env: 1.0, vig: 0.6, sat: 1.1, tint: [1.05, 0.98, 0.95], bloom: 0.58 },
 };
+
+// How much stronger the low sun shines than the per-stage figure, and how much the sky fill is held back, so
+// there is a real difference between a lit side and a shaded one.
+export const SUN_GAIN = 1.3;
 
 // OutputPass with the grade folded in (vignette, saturation, tint run in linear HDR just before tone mapping),
 // so the grade costs no extra full-screen pass.
@@ -187,8 +218,10 @@ export function applyBiomeLook(game, b) {
   if (game.skyEnv) game.skyEnv.dispose();
   game.skyEnv = makeSkyEnv(game.renderer, b);
   game.scene.environment = game.skyEnv.texture;
-  game.scene.environmentIntensity = G.env * 0.95;
-  game.hemi.intensity = b.hemiI * 1.15;
+  // by day the sky's fill is held back so the low sun models things; by moonlight it is the fill that lets you read the ground
+  const night = (SKY[b.id] || SKY[b.tex] || {}).moon ? 1 : 0;
+  game.scene.environmentIntensity = G.env * (night ? 1.45 : 1.02); // shade keeps its texture: backlit walls were black cut-outs
+  game.hemi.intensity = b.hemiI * (night ? 1.5 : 1.14); // (moon shadows were pitch black slabs)
   if (game.gradePass) {
     const u = game.gradePass.uniforms;
     u.uVig.value = G.vig; u.uSat.value = G.sat; u.uTint.value.set(G.tint[0], G.tint[1], G.tint[2]);

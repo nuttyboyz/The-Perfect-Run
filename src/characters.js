@@ -99,6 +99,27 @@ function fistBasis(p, frame) {
 const templates = new Map();
 let animSource = null;
 
+// A thin edge of the sun's (or moon's) own light along the side of a hero that faces it. Seen from behind against a bright
+// map, dark kit was a flat cut-out with nothing separating it from the ground; a low sun really does catch that edge.
+function sunRim(m) {
+  if (!m.isMeshStandardMaterial || m.userData.sunRim || m.transparent) return m;
+  m.userData.sunRim = true;
+  const prev = m.onBeforeCompile, hasPrev = prev && prev.toString().includes('sh.');
+  m.onBeforeCompile = (sh, r) => {
+    if (hasPrev) prev.call(m, sh, r);
+    sh.fragmentShader = sh.fragmentShader.replace('#include <opaque_fragment>', `#if NUM_DIR_LIGHTS > 0
+      { float rv = clamp(1.0 - abs(dot(normalize(vViewPosition), normal)), 0.0, 1.0);
+        float sl = clamp(dot(normal, directionalLights[0].direction) * 0.7 + 0.45, 0.0, 1.0);
+        outgoingLight += directionalLights[0].color * (rv * rv * rv) * sl * 0.075; }
+      #endif
+      #include <opaque_fragment>`);
+  };
+  const key = hasPrev ? prev.toString() : '';
+  m.customProgramCacheKey = () => 'sunrim|' + key;
+  m.needsUpdate = true;
+  return m;
+}
+
 function bakePose(root, clip) {
   // Apply a pose clip (e.g. a T-pose) permanently to the rig's rest transforms.
   const mixer = new THREE.AnimationMixer(root);
@@ -219,7 +240,7 @@ export function getTemplate(def, skinId) {
   skinBodyMaterials(scene, def, skin);
   if (def.id === 'veteran' && def.file === 'veteran.glb') buildVeteranGear(scene, skin.gear);
   if (def.id === 'nyx') buildLongHair(scene, { color: skin.hair || 0xf2f2fa });
-  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; } });
+  scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = false; o.frustumCulled = false; const ms = Array.isArray(o.material) ? o.material : [o.material]; for (const m of ms) if (m) sunRim(m); } });
   // Normalise height and facing (+Z forward).
   scene.updateMatrixWorld(true);
   const b = bonesOf(scene);
@@ -518,8 +539,8 @@ export class CharacterRig {
     const spine = ['Spine', 'Spine1', 'Spine2'].map((k) => B.get(k)).filter(Boolean);
     /* Idle breathing (Nutty 2026-11-24): standing still, the chest slowly rises and falls (a slow in-breath, a longer out-breath) and the
        shoulders lift with it. */
-    const still = st.dead ? 0 : Math.max(0, this.blend.idle - (melee > 0 ? 1 : 0)) * (this.firstPerson ? 0.3 : 1);
-    const bc = (this.t + (this.bph || (this.bph = Math.random() * 9))) / 4.2 % 1, br = bc < 0.4 ? smooth(bc / 0.4) : 1 - smooth((bc - 0.4) / 0.6);
+    const still = st.dead ? 0 : Math.max(melee > 0 ? 0 : 0.35, this.blend.idle - (melee > 0 ? 1 : 0)) * (this.firstPerson ? 0.3 : 1); /* (Nutty 2026-11-28: you could barely see it: deeper, a little quicker, and it carries on at a third while moving) */
+    const bc = (this.t + (this.bph || (this.bph = Math.random() * 9))) / 3.4 % 1, br = bc < 0.4 ? smooth(bc / 0.4) : 1 - smooth((bc - 0.4) / 0.6);
     const breathK = br * still;
     { const hp0 = B.get('Hips'); if (hp0 && this._hipSet) { if (hp0.position.distanceToSquared(this._hipSet) < 1e-10) hp0.position.copy(this._hipBase); this._hipSet = null; } } /* (a stride's hip drop from the last frame is taken back off if the clip did not already reset it) */
     /* Motion capture swing (third person): the body is the actor's from the clip, timed so the clip's blow lands exactly when this move's does. The wind-up is
@@ -547,10 +568,34 @@ export class CharacterRig {
       for (const k of ['Left', 'Right']) { const f = B.get(k + 'Foot'); f.getWorldPosition(plant[k[0]][0]); f.getWorldQuaternion(plant[k[0]][1]); }
     }
     if (hipYaw) { rotateWorld(B.get('Hips'), up, hipYaw); if (!plant) for (const lg of ['LeftUpLeg', 'RightUpLeg']) if (B.get(lg)) rotateWorld(B.get(lg), up, -hipYaw); } /* the hips turn into the swing; the feet stay planted */
+    /* Weight (Nutty 2026-11-28: "too stiff, move like a parkour game"): the body leans into speeding up and sits back when stopping, banks
+       into turns and sidesteps, tucks its knees in the air and sinks into its legs on landing. */
+    let wF = 0, wS = 0, airK = 0, landK = 0;
+    if (!this.firstPerson && !st.dead && dt > 0) {
+      const lv = this._lv || (this._lv = local.clone()), ax = (local.x - lv.x) / dt, az = (local.z - lv.z) / dt; lv.copy(local);
+      const yn = Math.atan2(fwd.x, fwd.z), yr = this._ywp === undefined ? 0 : Math.atan2(Math.sin(yn - this._ywp), Math.cos(yn - this._ywp)) / dt; this._ywp = yn;
+      const e = Math.min(1, dt * 7), C = THREE.MathUtils.clamp, mv = melee > 0 ? 0.3 : 1;
+      this._wF = (this._wF || 0) + (C(az * 0.014 + (st.sprint ? 0.09 : 0) + Math.max(0, local.z) * 0.009, -0.17, 0.26) * mv - (this._wF || 0)) * e;
+      this._wS = (this._wS || 0) + (C(-(ax * 0.014 + yr * 0.03 * Math.min(1, speed / 4) + local.x * 0.012), -0.2, 0.2) * mv - (this._wS || 0)) * e;
+      this._air = (this._air || 0) + ((st.air ? 1 : 0) - (this._air || 0)) * Math.min(1, dt * 10);
+      wF = this._wF; wS = this._wS; airK = this._air;
+      if (st.land != null && st.land >= 0 && st.land < 0.34) landK = Math.sin(Math.PI * Math.pow(st.land / 0.34, 0.55)) * (st.landK || 0.6);
+      const hips = B.get('Hips'), UL = B.get('LeftUpLeg'), UR = B.get('RightUpLeg'), LL = B.get('LeftLeg'), LR = B.get('RightLeg');
+      if (hips && UL && UR && LL && LR) {
+        rotateWorld(hips, right, -wF * 0.35); rotateWorld(hips, fwd, wS * 0.35);
+        if (airK > 0.02) { const tuck = airK * C(0.55 + (st.vy || 0) * 0.07, 0.25, 1); rotateWorld(UL, right, 0.75 * tuck); rotateWorld(LL, right, -1.1 * tuck); rotateWorld(UR, right, 0.2 * tuck); rotateWorld(LR, right, -0.7 * tuck); }
+        if (landK > 0.01) { /* the hips drop and both knees take the weight, feet staying where they landed */
+          const d = 0.11 * this.h * landK, a = Math.acos(Math.max(0.2, 1 - d / (0.5 * this.h))), ps = hips.parent.getWorldScale(new THREE.Vector3()).y || 1;
+          hips.position.y -= d / ps;
+          for (const [u, l, f] of [[UL, LL, B.get('LeftFoot')], [UR, LR, B.get('RightFoot')]]) { rotateWorld(u, right, a); rotateWorld(l, right, -2 * a); if (f) rotateWorld(f, right, a); }
+        }
+      }
+    }
     for (const sb of spine) {
+      if (wF || wS) { rotateWorld(sb, right, -(wF * 0.65 + landK * 0.2) / spine.length); rotateWorld(sb, fwd, wS * 0.65 / spine.length); }
       rotateWorld(sb, up, (-this.legYaw + twist) / spine.length);
       if (bod && !this.firstPerson) { rotateWorld(sb, right, -bod.lean / spine.length); rotateWorld(sb, fwd, bod.bend / spine.length); } /* leaning back to load, crunching into the blow, bending to the side */
-      if (breathK) rotateWorld(sb, right, breathK * 0.06 / spine.length);
+      if (breathK) rotateWorld(sb, right, breathK * 0.13 / spine.length);
       rotateWorld(sb, right, -(isGun || melee > 0 ? pitch * 0.7 : pitch * 0.35) / spine.length);
       if (lungeK) { rotateWorld(sb, right, -lungeK * 0.3 / spine.length); } /* leaning in, sword shoulder leading */
       if (!this.firstPerson && (this._bk > 0.01 || parryK)) rotateWorld(sb, right, -(this._bk * 0.08 + parryK * 0.3) / spine.length); /* braced behind the shield; a parry leans right in */
@@ -606,8 +651,8 @@ export class CharacterRig {
       }
     }
     if (breathK) { /* shoulders lift a little with each breath, the head stays level */
-      for (const [sd, sg] of [['Left', 1], ['Right', -1]]) { const sh = B.get(sd + 'Shoulder'); if (sh) rotateWorld(sh, fwd, sg * breathK * 0.05); }
-      if (B.get('Head')) rotateWorld(B.get('Head'), right, -breathK * 0.04);
+      for (const [sd, sg] of [['Left', 1], ['Right', -1]]) { const sh = B.get(sd + 'Shoulder'); if (sh) rotateWorld(sh, fwd, sg * breathK * 0.1); }
+      if (B.get('Head')) rotateWorld(B.get('Head'), right, -breathK * 0.09);
     }
 
     // Heavy builds carry the free arm away from the lats, slightly forward with a soft elbow.

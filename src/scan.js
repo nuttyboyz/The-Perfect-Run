@@ -35,6 +35,7 @@ export async function loadScan(onEach) {
   } catch (e) { console.warn('scan index failed', e); index = null; return; }
   const loader = new GLTFLoader();
   const files = Object.values(index).flatMap((m) => m.variants);
+  const picsP = loadPics();
   await Promise.all(files.map(async (f) => {
     try {
       const g = await loader.parseAsync(toGLB(await (await fetch(BASE + f + '.json')).json()), BASE);
@@ -50,9 +51,19 @@ export async function loadScan(onEach) {
     } catch (e) { console.warn('scan model failed', f, e); }
     if (onEach) onEach(f);
   }));
+  await picsP;
 }
 
 export const scanReady = () => !!index && geos.size > 0;
+
+// Pictures made from the scans (bough cards rendered from the scanned fir: scan-tools/bough.py). Loaded with the models,
+// so whoever draws with them (texgen.js) has them in hand before the first tree is built.
+const pics = new Map();
+const PICS = ['fir_bough', 'fir_bough_a', 'fir_bough_n', 'fir_bough_snow'];
+export const scanPic = (name) => pics.get(name) || null;
+function loadPics() {
+  return Promise.all(PICS.map((n) => new Promise((res) => { const im = new Image(); im.onload = () => { pics.set(n, im); res(); }; im.onerror = () => res(); im.src = BASE + n + '.webp'; })));
+}
 
 // One scanned model's geometry, scaled so its footprint radius (half the larger horizontal side) is `radius`.
 export function scanGeo(file, { radius = 1, height = 0 } = {}) {
@@ -91,14 +102,15 @@ export const scanVariants = (id) => (index && index[id] ? index[id].variants.fil
 // (ice, lava rock, void stone). scale = metres per tile, tint multiplies the photo, rough = fallback roughness.
 const L = (id, scale, tint = [1, 1, 1]) => ({ id, scale, tint });
 export const GROUND = {
-  graveyard: [L('leafy_grass', 3.4, [0.85, 0.9, 0.7]), L('mud_forest', 3.0, [1.2, 1.15, 1.1]), L('gravel_ground_01', 2.4, [0.8, 0.8, 0.8]), L('rock_face', 5, [0.8, 0.8, 0.82])],
+  graveyard: [L('leafy_grass', 3.4, [0.85, 0.9, 0.7]), L('mud_forest', 3.0, [1.15, 1.2, 1.22]), L('mud_forest', 2.1, [1.3, 1.3, 1.36]), L('rock_face', 5, [0.8, 0.8, 0.82])],
   crypt: [L('leafy_grass', 3.4, [0.8, 1.0, 0.68]), L('mud_forest', 3.0, [1.25, 1.2, 1.15]), L('gravel_ground_01', 2.4, [0.85, 0.85, 0.85]), L('rock_face', 5, [0.8, 0.8, 0.82])],
   forest: [L('forest_ground_04', 3.2), L('brown_mud_leaves_01', 3.0), L('forest_leaves_02', 2.8, [0.95, 1, 0.9]), L('mossy_rock', 4.5)],
-  meadow: [L('leafy_grass', 3.4, [1.05, 1.1, 0.95]), L('brown_mud_leaves_01', 3.0, [1.1, 1.05, 1]), L('forest_ground_04', 3.2, [1.1, 1.1, 1]), L('rock_face', 5)],
-  springs: [L('leafy_grass', 3.4, [1.08, 1.14, 0.98]), L('rocky_terrain_02', 3.2), L('forest_ground_04', 3.2, [1.1, 1.15, 1]), L('rock_face', 5, [1.05, 1.05, 1])],
-  desert: [L('aerial_sand', 4.5, [1.32, 1.1, 0.8]), L('mud_cracked_dry_03', 3.6, [1.2, 1.0, 0.78]), L('rocky_terrain_02', 3.2, [1.25, 1.05, 0.82]), L('rock_face', 5, [1.25, 0.92, 0.7])],
+  clearing: [L('forest_ground_04', 3.2, [0.66, 0.9, 0.84]), L('brown_mud_leaves_01', 3.0, [0.64, 0.84, 0.78]), L('forest_leaves_02', 2.8, [0.9, 1, 0.88]), L('mossy_rock', 4.5)], // the same scans pulled from brick red to umber forest soil
+  meadow: [L('leafy_grass', 3.4, [0.88, 1.06, 0.74]), L('brown_mud_leaves_01', 3.0, [1.1, 1.05, 1]), L('forest_ground_04', 3.2, [1.1, 1.1, 1]), L('rock_face', 5)],
+  springs: [L('leafy_grass', 3.4, [0.88, 1.08, 0.74]), L('brown_mud_leaves_01', 3.0, [0.86, 0.98, 0.9]), L('forest_ground_04', 3.2, [1.1, 1.15, 1]), L('rock_face', 5, [1.05, 1.05, 1])],
+  desert: [L('aerial_sand', 4.5, [1.32, 1.1, 0.8]), L('mud_cracked_dry_03', 3.6, [1.2, 1.0, 0.78]), L('mud_cracked_dry_03', 2.3, [0.98, 0.8, 0.6]), L('rock_face', 5, [1.25, 0.92, 0.7])], // (the third layer was a mossy green scan: green hills in a desert)
   dunes: [L('aerial_sand', 4.5, [1.35, 1.12, 0.8]), L('aerial_sand', 3.0, [1.4, 1.15, 0.82]), L('mud_cracked_dry_03', 3.6, [1.15, 1.0, 0.85]), L('rock_face', 5, [1.3, 0.95, 0.72])],
-  frozen: [L('snow_02', 3.6), null, L('snow_02', 2.4, [1.02, 1.03, 1.05]), L('rock_face', 5, [0.8, 0.86, 0.95])],
+  frozen: [L('snow_02', 3.6, [1.1, 1.1, 1.12]), null, L('snow_02', 2.4, [1.1, 1.11, 1.14]), L('rock_face', 5, [0.8, 0.86, 0.95])],
   frost: [L('snow_02', 3.6), null, L('snow_02', 2.4, [1.02, 1.03, 1.05]), L('rock_face', 5, [0.9, 0.98, 1.1])],
   volcanic: [null, L('burned_ground_01', 3.2, [0.8, 0.78, 0.76]), L('dark_rock', 3.4, [0.85, 0.82, 0.8]), null],
   abyss: [null, L('dark_rock_02', 3.4, [0.75, 0.68, 0.95]), L('dark_rock', 3.0, [0.8, 0.72, 1.0]), null],

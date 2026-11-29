@@ -5,6 +5,7 @@
 // then the domed lid swings back on its rear hinges (fast, then slowing, with a small bounce as it hits its stop),
 // a shaft of warm light pours out with sparkles, and the power-up's icon rises out of the chest and hovers there.
 import * as THREE from 'three';
+import { CHEST_RARITY } from './data.js';
 import * as TX from './textures.js';
 import { puIconURL } from './puicons.js';
 
@@ -77,9 +78,9 @@ let shaftMat = null;
 function shaft() {
   if (shaftMat) return shaftMat;
   shaftMat = new THREE.ShaderMaterial({
-    uniforms: { uA: { value: 0 }, uT: { value: 0 } },
+    uniforms: { uA: { value: 0 }, uT: { value: 0 }, uC: { value: new THREE.Vector3(1, 0.82, 0.45) } },
     vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-    fragmentShader: 'uniform float uA, uT; varying vec2 vUv; void main(){ float a = pow(1. - vUv.y, 1.6) * (.75 + .25 * sin(uT * 4. + vUv.x * 40.)) * uA; gl_FragColor = vec4(vec3(1., .82, .45) * a, a); }',
+    fragmentShader: 'uniform float uA, uT; uniform vec3 uC; varying vec2 vUv; void main(){ float a = pow(1. - vUv.y, 1.6) * (.75 + .25 * sin(uT * 4. + vUv.x * 40.)) * uA; gl_FragColor = vec4(uC * a, a); }',
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false,
   });
   return shaftMat;
@@ -98,17 +99,19 @@ export class ChestFx {
     const body = new THREE.Mesh(P.body, M.wood), ib = new THREE.Mesh(P.ironBody, M.iron);
     const hinge = new THREE.Group(); hinge.position.copy(HINGE);
     hinge.add(new THREE.Mesh(P.lid, M.wood), new THREE.Mesh(P.ironLid, M.iron));
-    const seamMat = M.seam.clone(); const seam = new THREE.Mesh(P.seam, seamMat);
+    /* the light that pours out is the chest's rarity colour: warm white, blue, purple or gold (Nutty 2026-11-28) */
+    const L = CHEST_RARITY[c.rar | 0].light, LC = new THREE.Color(L[0], L[1], L[2]);
+    const seamMat = M.seam.clone(); seamMat.color.copy(LC); const seam = new THREE.Mesh(P.seam, seamMat);
     root.add(body, ib, hinge, seam);
     root.traverse((o) => { if (o.isMesh && o !== seam) { o.castShadow = true; o.receiveShadow = true; } });
     // inside glow: a bright sprite sitting in the chest, and the light shaft rising from it
-    const inner = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: 0xffd890, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+    const inner = new THREE.Sprite(new THREE.SpriteMaterial({ map: soft(), color: LC.clone().lerp(new THREE.Color(0xffffff), 0.25), transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
     inner.position.set(0, CHEST.h + 0.1, 0); inner.scale.set(2.2, 1.6, 1);
-    const sm = shaft().clone();
+    const sm = shaft().clone(); sm.uniforms.uC = { value: new THREE.Vector3(L[0], L[1], L[2]) };
     const cone = new THREE.Mesh(new THREE.CylinderGeometry(0.9, 0.45, 5, 18, 1, true).translate(0, 2.5 + CHEST.h, 0), sm);
     root.add(inner, cone);
     g.scene.add(root);
-    const e = { c, root, hinge, seamMat, inner, sm, t: 0, pu, icon: null, taken: !pu, takeT: pu ? undefined : 1.3, sparkT: 0 }; /* nothing in it for you: the light dies right after it opens */
+    const e = { L, c, root, hinge, seamMat, inner, sm, t: 0, pu, icon: null, taken: !pu, takeT: pu ? undefined : 1.3, sparkT: 0 }; /* nothing in it for you: the light dies right after it opens */
     if (pu) this.card(e, pu);
     this.list.push(e);
     g.audio.play('crate', 0.9);
@@ -152,6 +155,14 @@ export class ChestFx {
       const e = this.list[i];
       e.t += dt;
       const t = e.t;
+      /* A used chest leaves the map (Nutty 2026-11-28): a second after it goes dark it sinks away, and its body stops blocking the way. */
+      if (e.done) {
+        e.vt = (e.vt || 0) + dt;
+        const k = Math.max(0, 1 - Math.max(0, e.vt - 1) / 0.6);
+        e.root.scale.setScalar(Math.max(0.001, k * k)); e.root.position.y = e.c.y - (1 - k) * 0.3;
+        if (k <= 0) { g.scene.remove(e.root); if (e.c.col) e.c.col.top = -1e9; this.list.splice(i, 1); }
+        continue;
+      }
       // 0 - 0.45 s: the latch pops, the chest shudders, light leaks from the seam
       const shake = t < 0.45 ? Math.sin(t * 70) * 0.025 * (1 - t / 0.45) : 0;
       e.root.rotation.z = shake; e.root.position.y = e.c.y + Math.abs(shake) * 0.5;
@@ -172,10 +183,10 @@ export class ChestFx {
         if (e.sparkT <= 0) {
           e.sparkT = 0.03;
           const p = new THREE.Vector3((Math.random() - 0.5) * 0.8, CHEST.h + 0.1, (Math.random() - 0.5) * 0.5).applyMatrix4(e.root.matrixWorld);
-          g.fx.spark.emit({ p: [p.x, p.y, p.z], v: [(Math.random() - 0.5) * 2.5, 3 + Math.random() * 4, (Math.random() - 0.5) * 2.5], life: 1.2, s0: 0.14, s1: 0.03, c0: [1, 0.9, 0.5, 1], c1: [1, 0.6, 0.2, 0], g: 3 });
+          g.fx.spark.emit({ p: [p.x, p.y, p.z], v: [(Math.random() - 0.5) * 2.5, 3 + Math.random() * 4, (Math.random() - 0.5) * 2.5], life: 1.2, s0: 0.14, s1: 0.03, c0: [e.L[0] * 0.6 + 0.4, e.L[1] * 0.6 + 0.4, e.L[2] * 0.6 + 0.4, 1], c1: [e.L[0], e.L[1], e.L[2], 0], g: 3 });
         }
       }
-      if (t > 0.8 && t - dt <= 0.8) g.fx.glow.emit({ p: [e.c.x, e.c.y + 1.2, e.c.z], life: 0.5, s0: 2.5, s1: 4.5, c0: [1, 0.85, 0.5, 0.9], c1: [1, 0.6, 0.2, 0] });
+      if (t > 0.8 && t - dt <= 0.8) g.fx.glow.emit({ p: [e.c.x, e.c.y + 1.2, e.c.z], life: 0.5, s0: 2.5, s1: 4.5, c0: [e.L[0] * 0.7 + 0.3, e.L[1] * 0.7 + 0.3, e.L[2] * 0.7 + 0.3, 0.9], c1: [e.L[0], e.L[1], e.L[2], 0] });
       // the power-up rises out of the chest (from 0.8 s) and hovers, turning gently, until it's taken
       if (e.icon) {
         const rise = Math.min(1, Math.max(0, (t - 0.8) / 0.7)), re = 1 - Math.pow(1 - rise, 3);

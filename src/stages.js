@@ -8,8 +8,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './rng.js';
 import { propLibrary } from './props.js';
 import * as TX from './textures.js';
-import { scanMat, groundTex } from './scan.js';
-import { Shell, hall, ramp, storeys } from './buildkit.js';
+import { scanMat, scanGeo, groundTex } from './scan.js';
+import { Shell, hall, ramp, storeys, archHead } from './buildkit.js';
 
 const smooth = (t) => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 const TAU = Math.PI * 2;
@@ -79,7 +79,7 @@ const SOFT = (() => { // a soft round sprite for steam, smoke and glow
 })();
 
 // Rising puffs (steam, smoke, embers) from a set of sources. Each puff lives `life` seconds, climbs `rise` m and drifts with `drift`.
-export function plume(w, sources, { count, color, size, rise, life, alpha, spread, additive = false, drift = [0.6, 0, 0.3], grow = 2.2 }) {
+export function plume(w, sources, { count, color, size, rise, life, alpha, spread, additive = false, drift = [0.6, 0, 0.3], grow = 2.2, sway = 0 }) {
   const n = Math.max(8, Math.round(count * [0.4, 0.7, 1][w.quality])), seed = new Float32Array(n * 4), pos = new Float32Array(n * 3), r = mulberry32(w.seed * 3 + 91);
   const src = new Float32Array(n * 4);
   for (let i = 0; i < n; i++) {
@@ -99,10 +99,11 @@ export function plume(w, sources, { count, color, size, rise, life, alpha, sprea
         float ph = fract(uT / ${life.toFixed(2)} + aSeed.x);
         vec3 p = aSrc.xyz + vec3((aSeed.y - .5) * aSrc.w * ${spread.toFixed(2)}, ph * ${rise.toFixed(2)}, (aSeed.z - .5) * aSrc.w * ${spread.toFixed(2)});
         p += vec3(${drift.map((d) => d.toFixed(2)).join(',')}) * ph * ${rise.toFixed(2)} * (.4 + aSeed.w);
+        p.xz += vec2(sin(uT * .45 + aSeed.w * 40. + ph * 5.), cos(uT * .38 + aSeed.y * 40. + ph * 4.)) * ph * ${sway.toFixed(2)};
         vec4 mv = modelViewMatrix * vec4(p, 1.);
         gl_Position = projectionMatrix * mv;
         gl_PointSize = ${size.toFixed(2)} * (1. + ph * ${grow.toFixed(2)}) * uPx / max(1., -mv.z);
-        vA = sin(ph * 3.14159) * ${alpha.toFixed(2)};
+        vA = sin(ph * 3.14159) * ${alpha.toFixed(2)} * ${additive ? '1.0' : 'mix(1.0, 0.3, smoothstep(40.0, 160.0, -mv.z))'}; // far steam thins into the haze (it stacked into a white ball on the skyline)
       }`,
     fragmentShader: `uniform sampler2D uMap; uniform vec3 uCol; varying float vA;
       void main(){ float a = texture2D(uMap, gl_PointCoord).a * vA; gl_FragColor = vec4(uCol, a); }`,
@@ -116,17 +117,29 @@ export function plume(w, sources, { count, color, size, rise, life, alpha, sprea
 }
 
 // Water: gently rolling ripples and slow glints, tinted deep to shallow; takes the scene fog.
-function waterMaterial(w, { deep, shallow, alpha = 0.8, glow = 0 }) {
+function waterMaterial(w, { deep, shallow, alpha = 0.8, glow = 0, shore = false }) {
+  const B = w.biome || {}, zen = new THREE.Color((B.sky && B.sky[0]) ?? 0x3f72b8), hor = new THREE.Color((B.sky && B.sky[1]) ?? 0xe8d8c0).lerp(new THREE.Color(B.fog ?? 0xd0d0c8), 0.4);
   const mat = new THREE.ShaderMaterial({
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uA: { value: alpha }, uGlow: { value: glow }, tN: { value: (() => { const t = TX.macroNoise(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; })() } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uT: { value: 0 }, uDeep: { value: new THREE.Color(deep) }, uShallow: { value: new THREE.Color(shallow) }, uA: { value: alpha }, uGlow: { value: glow }, uZen: { value: zen }, uHor: { value: hor }, tN: { value: (() => { const t = TX.macroNoise(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; })() } }]),
+    defines: shore ? { SHORE: 1 } : {},
     vertexShader: `varying vec3 vP;
+      #ifdef SHORE
+      attribute float aDepth; varying float vD;
+      #endif
       #include <fog_pars_vertex>
-      void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vP = wp.xyz; vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
+      void main(){ vec4 wp = modelMatrix * vec4(position, 1.); vP = wp.xyz;
+        #ifdef SHORE
+        vD = aDepth;
+        #endif
+        vec4 mvPosition = viewMatrix * wp; gl_Position = projectionMatrix * mvPosition;
         #include <fog_vertex>
       }`,
     // Real-looking water: a fine ripple normal built from two drifting layers of noise, a sharp sun glint off it, sky
     // reflected at grazing angles, the bed showing through where you look straight down (Nutty: "even the water").
-    fragmentShader: `uniform float uT, uA, uGlow; uniform vec3 uDeep, uShallow; uniform sampler2D tN; varying vec3 vP;
+    fragmentShader: `uniform float uT, uA, uGlow; uniform vec3 uDeep, uShallow, uZen, uHor; uniform sampler2D tN; varying vec3 vP;
+      #ifdef SHORE
+      varying float vD;
+      #endif
       #include <fog_pars_fragment>
       float hgt(vec2 p){ return texture2D(tN, p * .11 + vec2(uT * .018, uT * .011)).r * .6 + texture2D(tN, p * .37 + vec2(-uT * .03, uT * .022)).r * .3 + texture2D(tN, p * 1.1 + vec2(uT * .05, -uT * .04)).r * .1; }
       void main(){
@@ -134,21 +147,54 @@ function waterMaterial(w, { deep, shallow, alpha = 0.8, glow = 0 }) {
         float e = .08, h0 = hgt(p), hx = hgt(p + vec2(e, 0.)), hz = hgt(p + vec2(0., e));
         vec3 N = normalize(vec3((h0 - hx) * 2.4, e * 1.0, (h0 - hz) * 2.4));
         vec3 V = normalize(cameraPosition - vP), L = normalize(vec3(-.42, .62, .5)), H = normalize(V + L);
-        float fres = .04 + .96 * pow(1. - clamp(dot(N, V), 0., 1.), 4.);
+        vec3 Nr = normalize(mix(vec3(0., 1., 0.), N, .3)); // the mirror image only wobbles a little: full-strength ripples broke it into speckle
+        float fres = .03 + .97 * pow(1. - clamp(dot(Nr, V), 0., 1.), 5.);
         float swell = sin(p.x * .55 + uT * 1.1 + sin(p.y * .31 + uT * .5) * 1.7) * .5 + sin(p.y * .7 - uT * .9) * .5;
-        vec3 bed = mix(uDeep, uShallow, clamp(.5 + swell * .3 + (h0 - .5) * .8, 0., 1.));
-        vec3 sky = mix(vec3(.55, .68, .78), vec3(.86, .92, .97), clamp(N.y * .5 + .5, 0., 1.));
-        vec3 col = mix(bed, sky, fres * .85);
-        float spec = pow(max(dot(N, H), 0.), 420.) * 2.2 + pow(max(dot(N, H), 0.), 40.) * .18;
-        col += spec * vec3(1., .97, .9);
+        vec3 bed = mix(uDeep, uShallow, clamp(.38 + swell * .22 + (h0 - .5) * .6, 0., 1.));
+        float aK = uA, edge = 1.;
+        #ifdef SHORE
+        // The bank: clear shallows over the bed that deepen to the pool's own colour, and an edge that melts into the wet ground.
+        float dp = vD + (h0 - .5) * .16;
+        edge = smoothstep(0., .34, dp);
+        bed = mix(uShallow, bed, smoothstep(.05, .75, dp));
+        aK = mix(.16, uA, smoothstep(.1, 1.0, dp));
+        #endif
+        // What the surface mirrors: the sky overhead, the bright horizon low down, and the dark far bank at the flattest angles.
+        vec3 R = reflect(-V, Nr);
+        float ry = R.y + (h0 - .5) * .05;
+        vec3 sky = mix(uHor, uZen, pow(clamp(ry, 0., 1.), .5));
+        sky = mix(vec3(.15, .19, .16), sky, smoothstep(.0, .14, ry));
+        vec3 col = mix(bed, sky, fres * .9);
+        float spec = pow(max(dot(N, H), 0.), 420.) * 1.6 + pow(max(dot(N, H), 0.), 40.) * .07;
+        col += spec * vec3(1., .9, .74);
         col += uGlow * (.5 + (h0 - .5) * .8) * vec3(.35, .9, .85);
-        gl_FragColor = vec4(col, mix(uA, 1., fres * .6));
+        gl_FragColor = vec4(col, mix(aK, 1., fres * .7) * edge);
         #include <fog_fragment>
       }`,
     transparent: true, depthWrite: false, fog: true,
   });
   w.animated.push((t) => (mat.uniforms.uT.value = t));
   return mat;
+}
+
+// A round sheet of water that knows the depth under every point of it, so the shader can thin it out at the bank.
+function waterDisc(w, x, y, z, R, mat, rings = 16, segs = 56) {
+  const pos = [], dep = [], idx = [];
+  pos.push(x, y, z); dep.push(Math.max(0, y - w.heightAt(x, z)));
+  for (let k = 1; k <= rings; k++) for (let j = 0; j < segs; j++) {
+    const rr = R * k / rings, a = (j / segs) * TAU, px = x + Math.cos(a) * rr, pz = z + Math.sin(a) * rr;
+    pos.push(px, y, pz); dep.push(y - w.heightAt(px, pz));
+  }
+  for (let j = 0; j < segs; j++) idx.push(0, 1 + (j + 1) % segs, 1 + j);
+  for (let k = 1; k < rings; k++) for (let j = 0; j < segs; j++) {
+    const a = 1 + (k - 1) * segs + j, b = 1 + (k - 1) * segs + (j + 1) % segs, c = a + segs, d = b + segs;
+    idx.push(a, b, c, b, d, c);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aDepth', new THREE.Float32BufferAttribute(dep, 1)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat);
+  m.renderOrder = 2; m.frustumCulled = false; w.group.add(m);
+  return m;
 }
 
 // A broad-leaved tree: a trunk and a few jittered canopy blobs, vertex-coloured.
@@ -289,14 +335,10 @@ function buildSprings(w, st) {
   const r = mulberry32(w.seed * 11 + 777), Q = w.quality, pond = st.pond;
   const lvlPond = pond.base - 0.85;
   // ---- water ----
-  const pondMat = waterMaterial(w, { deep: 0x1d6f8a, shallow: 0x58c4cf, alpha: 0.82 });
-  const pondMesh = new THREE.Mesh(new THREE.CircleGeometry(pond.r + 12, 56).rotateX(-Math.PI / 2), pondMat);
-  pondMesh.position.set(pond.x, lvlPond, pond.z); pondMesh.renderOrder = 2; pondMesh.frustumCulled = false; w.group.add(pondMesh);
-  const poolMat = waterMaterial(w, { deep: 0x2aa7b4, shallow: 0x9af2e6, alpha: 0.88, glow: 0.35 });
-  for (const p of st.pools) {
-    const m = new THREE.Mesh(new THREE.CircleGeometry(p.r + 3, 40).rotateX(-Math.PI / 2), poolMat);
-    m.position.set(p.x, p.h - 0.38, p.z); m.renderOrder = 2; m.frustumCulled = false; w.group.add(m);
-  }
+  const pondMat = waterMaterial(w, { deep: 0x17566c, shallow: 0x4fa9ad, alpha: 0.84, shore: true });
+  waterDisc(w, pond.x, lvlPond, pond.z, pond.r + 12, pondMat, 30, 72);
+  const poolMat = waterMaterial(w, { deep: 0x1a6f78, shallow: 0x58aaa2, alpha: 0.86, glow: 0.05, shore: true });
+  for (const p of st.pools) waterDisc(w, p.x, p.h - 0.38, p.z, p.r + 3, poolMat, 14, 48);
   // The stream: a ribbon that follows the ground along its channel and ends in the pond.
   {
     const pts = st.stream, n = pts.length, pos = [], idx = [];
@@ -313,8 +355,8 @@ function buildSprings(w, st) {
     m.renderOrder = 2; m.frustumCulled = false; w.group.add(m);
   }
   // Steam rising off every hot spring (and a faint mist over the pond).
-  plume(w, st.pools.map((p) => ({ x: p.x, y: p.h - 0.3, z: p.z, r: p.r })), { count: 130, color: 0xf2f6f8, size: 7, rise: 9, life: 5.5, alpha: 0.34, spread: 1.5, grow: 1.8 });
-  plume(w, [{ x: pond.x, y: lvlPond + 0.2, z: pond.z, r: pond.r }], { count: 50, color: 0xe6f0f2, size: 8, rise: 2.5, life: 9, alpha: 0.16, spread: 1.6, drift: [0.3, 0, 0.1] });
+  plume(w, st.pools.map((p) => ({ x: p.x, y: p.h - 0.3, z: p.z, r: p.r })), { count: 230, color: 0xb9c0c2, size: 2.4, rise: 8, life: 6.5, alpha: 0.2, spread: 1.25, grow: 2.6, sway: 1.1, drift: [0.35, 0, 0.18] });
+  plume(w, [{ x: pond.x, y: lvlPond + 0.2, z: pond.z, r: pond.r }], { count: 50, color: 0xb0bbbe, size: 8, rise: 2.5, life: 9, alpha: 0.14, spread: 1.6, drift: [0.3, 0, 0.1] });
 
   // ---- stones round the pools, lily pads, reeds ----
   // Scanned stones ring every pool (Nutty 2026-11-05: no clay on this map).
@@ -326,7 +368,7 @@ function buildSprings(w, st) {
     pads.push({ m: matrixAt(x, lvlPond + 0.05, z, r() * TAU, 0.7 + r() * 0.9), x, z });
   }
   w.addInstanced([{ geo: prep(pad), mat: stdVC({ side: THREE.DoubleSide, roughness: 0.6 }) }], pads, { cast: false, receive: false });
-  const reedGeo = (() => { const parts = []; for (let k = 0; k < 6; k++) { const c = new THREE.ConeGeometry(0.05, 2.1 + (k % 3) * 0.4, 4, 1).translate(0, 1.1, 0); c.rotateZ((k - 2.5) * 0.09); c.rotateY(k * 1.1); c.translate(Math.cos(k * 2) * 0.3, 0, Math.sin(k * 2) * 0.3); parts.push(tint(prep(c), k % 2 ? 0x5f8f3a : 0x7aa044)); } return mergeGeometries(parts); })();
+  const reedGeo = (() => { const parts = []; for (let k = 0; k < 6; k++) { const c = new THREE.ConeGeometry(0.05, 2.1 + (k % 3) * 0.4, 4, 1).translate(0, 1.1, 0); c.rotateZ((k - 2.5) * 0.09); c.rotateY(k * 1.1); c.translate(Math.cos(k * 2) * 0.3, 0, Math.sin(k * 2) * 0.3); parts.push(tint(prep(c), k % 2 ? 0x4c6f32 : 0x5e7f3a)); } return mergeGeometries(parts); })();
   const reeds = [];
   const nearWater = (x, z) => Math.abs(Math.hypot(x - pond.x, z - pond.z) - (pond.r + 3)) < 3 || st.nearStream(x, z) < 5.4;
   for (let i = 0, k = 0; i < [60, 110, 170][Q] && k < 4000; k++) {
@@ -658,7 +700,7 @@ function buildWaterfall(w, st) {
   const r = mulberry32(w.seed * 11 + 1357), Q = w.quality, { pool, pond, ux, uz } = st;
   const lvlPool = pool.base - 2.4 - 0.7, lvlPond = pond.base - 2.0 - 0.8;
   // ---- water ----
-  const mk = (c, lvl, rr) => { const m = new THREE.Mesh(new THREE.CircleGeometry(rr, 56).rotateX(-Math.PI / 2), waterMaterial(w, { deep: 0x1b6a86, shallow: 0x5cc6d2, alpha: 0.84 })); m.position.set(c.x, lvl, c.z); m.renderOrder = 2; m.frustumCulled = false; w.group.add(m); };
+  const mk = (c, lvl, rr) => waterDisc(w, c.x, lvl, c.z, rr, waterMaterial(w, { deep: 0x175a72, shallow: 0x52aab2, alpha: 0.84, shore: true }), 24, 64);
   mk(pool, lvlPool, pool.r + 10); mk(pond, lvlPond, pond.r + 11);
   ribbon(w, st.stream, 3.6, 4.6, 0.4, waterMaterial(w, { deep: 0x2a8aa0, shallow: 0x7fd6dc, alpha: 0.72 }));
   // ---- the fall: two sheets of streaming water from the cliff top to the pool ----
@@ -700,9 +742,9 @@ function buildWaterfall(w, st) {
     m.rotation.y = yaw + Math.PI; m.renderOrder = 3; m.frustumCulled = false; w.group.add(m);
   }
   // Spray and mist: at the foot, and drifting off the drop.
-  plume(w, [{ x: pool.x + ux * 7, y: lvlPool, z: pool.z + uz * 7, r: 5 }], { count: 170, color: 0xf4f8fa, size: 9, rise: 12, life: 4.5, alpha: 0.4, spread: 1.6, grow: 2.2, drift: [-ux * 0.5, 0, -uz * 0.5] });
-  plume(w, [{ x: pool.x, y: lvlPool + 0.2, z: pool.z, r: pool.r }], { count: 60, color: 0xe6f0f2, size: 9, rise: 3, life: 9, alpha: 0.18, spread: 1.6, drift: [0.2, 0, 0.1] });
-  plume(w, [{ x: st.fall.x - ux * 3, y: lvlPool + H * 0.55, z: st.fall.z - uz * 3, r: 4 }], { count: 50, color: 0xf4f8fa, size: 6, rise: 6, life: 3.5, alpha: 0.22, spread: 2.2, grow: 2.4, drift: [-ux * 1.2, 0, -uz * 1.2] });
+  plume(w, [{ x: pool.x + ux * 7, y: lvlPool, z: pool.z + uz * 7, r: 5 }], { count: 170, color: 0xc2c9cc, size: 9, rise: 12, life: 4.5, alpha: 0.32, spread: 1.6, grow: 2.2, drift: [-ux * 0.5, 0, -uz * 0.5] });
+  plume(w, [{ x: pool.x, y: lvlPool + 0.2, z: pool.z, r: pool.r }], { count: 60, color: 0xb6c0c3, size: 9, rise: 3, life: 9, alpha: 0.16, spread: 1.6, drift: [0.2, 0, 0.1] });
+  plume(w, [{ x: st.fall.x - ux * 3, y: lvlPool + H * 0.55, z: st.fall.z - uz * 3, r: 4 }], { count: 50, color: 0xc2c9cc, size: 6, rise: 6, life: 3.5, alpha: 0.2, spread: 2.2, grow: 2.4, drift: [-ux * 1.2, 0, -uz * 1.2] });
   // Scanned boulders at the lip and round the pool.
   { let i = 0; scanBoulders(w, r, 16, () => { const a = (i++ / 16) * TAU + r() * 0.3, d = pool.r + 0.8 + r() * 2.5, x = pool.x + Math.cos(a) * d, z = pool.z + Math.sin(a) * d; return x * ux + z * uz > st.WALL - 5 ? null : [x, z]; }, { s: [1.0, 2.6], sink: 0.25, maxSlope: 9 }); }
   { let i = 0; scanBoulders(w, r, 6, () => { const off = (i++ - 2.5) * 3.2; return [st.fall.x + uz * off + ux * 2.5, st.fall.z - ux * off + uz * 2.5]; }, { s: [1.8, 3.2], sink: 0.5, maxSlope: 99 }); }
@@ -761,7 +803,7 @@ function buildClearing(w, st) {
   scanBoulders(w, r, [14, 22, 30][Q], () => { const a = r() * TAU, d = 6 + r() * (g.r + 14); return [g.x + Math.cos(a) * d, g.z + Math.sin(a) * d]; }, { s: [1.0, 3.0] });
   // Shafts of low sun slanting through the trees round the glade.
   const shaftTex = (() => { const c = document.createElement('canvas'); c.width = 32; c.height = 128; const x = c.getContext('2d'); const gr = x.createLinearGradient(0, 0, 0, 128); gr.addColorStop(0, 'rgba(255,230,180,0)'); gr.addColorStop(0.25, 'rgba(255,230,180,0.55)'); gr.addColorStop(0.75, 'rgba(255,225,170,0.4)'); gr.addColorStop(1, 'rgba(255,220,160,0)'); x.fillStyle = gr; x.fillRect(0, 0, 32, 128); const g2 = x.createLinearGradient(0, 0, 32, 0); g2.addColorStop(0, 'rgba(0,0,0,1)'); g2.addColorStop(0.5, 'rgba(0,0,0,0)'); g2.addColorStop(1, 'rgba(0,0,0,1)'); x.globalCompositeOperation = 'destination-out'; x.fillStyle = g2; x.fillRect(0, 0, 32, 128); return new THREE.CanvasTexture(c); })();
-  const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, opacity: 0.16, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+  const shaftMat = new THREE.MeshBasicMaterial({ map: shaftTex, transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
   const shaftGeo = new THREE.PlaneGeometry(1, 1);
   const shafts = [];
   for (let i = 0; i < [8, 12, 16][Q]; i++) {
@@ -905,14 +947,15 @@ export function stoneMat(id, tint, rep = 1) {
   surfMat.cache.set(key, m); return m;
 }
 function buildMats() {
-  const stone = stoneMat('mossy_rock', [0.92, 0.92, 0.9], 0.8);
-  const wood = surfMat('rough_wood', { tint: [1.05, 0.95, 0.85], rough: 0.85, bump: 0.6 });
-  const roof = surfMat('rough_wood', { tint: [1.35, 0.72, 0.52], rough: 0.85, bump: 0.8, rep: 3 });
-  const plaster = stoneMat('mud_cracked_dry_03', [1.5, 1.42, 1.28], 1.3);
+  // Scanned castle stone, lime plaster, old timber and clay roof tiles (Poly Haven, CC0).
+  const stone = stoneMat('castle_wall_slates', [1.2, 1.14, 1.04], 1.3);
+  const wood = stoneMat('old_planks_02', [0.8, 0.64, 0.5], 2.4);
+  const roof = stoneMat('clay_roof_tiles_02', [0.92, 0.84, 0.8], 1.5);
+  const plaster = stoneMat('white_rough_plaster', [1.0, 0.96, 0.88], 1.4);
   return { stone, wood, roof, plaster };
 }
 // A solid block with a standable top; `pitch` makes it a roof ridge falling away along its local x.
-function block(w, M, x, z, yaw, W, H, D, yBase, mat, { pitch = 0, plat = true, uvk = 0.5, collide = true } = {}) {
+function block(w, M, x, z, yaw, W, H, D, yBase, mat, { pitch = 0, plat = true, uvk = 0.26, collide = true } = {}) {
   const g = boxUV(new THREE.BoxGeometry(W, H, D), uvk);
   const m = new THREE.Mesh(g, mat); m.position.set(x, yBase + H / 2, z); m.rotation.y = yaw; m.castShadow = true; m.receiveShadow = true;
   w.group.add(m);
@@ -937,7 +980,7 @@ function stairs(w, M, x, z, yaw, toH, yBase, mat, { rise = 1.05, depth = 1.3, wi
   const H = toH - yBase, run = Math.max(1, Math.ceil(H / rise - 1e-6)) * depth, n = Math.max(1, Math.ceil(H / 0.33 - 1e-6)), d = run / n, r = H / n, c = Math.cos(yaw), s = Math.sin(yaw);
   for (let i = 0; i < n; i++) {
     const o = (i + 0.5) * d;
-    block(w, M, x + s * o, z + c * o, yaw, width, r * (i + 1), d, yBase, mat, { uvk: 0.7 });
+    block(w, M, x + s * o, z + c * o, yaw, width, r * (i + 1), d, yBase, mat, { uvk: 0.26 });
     w.platforms[w.platforms.length - 1].shotOnly = true;
   }
   ramp(w, x, z, yaw, width, run, yBase, toH, { lift: r / 2 });
@@ -947,14 +990,13 @@ function stairs(w, M, x, z, yaw, toH, yBase, mat, { rise = 1.05, depth = 1.3, wi
 function house(w, M, x, z, yaw, W, D, H, r) {
   const yb = w.heightAt(x, z) - 0.2;
   const S = new Shell(w);
-  hall(S, { x, z, yaw, W, D, H: H + 0.4, th: 0.35, yb: yb + 0.2, sink: 1.2, tk: 0.4, floor: false, roof: 'gable', rise: W * 0.36, over: 0.3,
-    mats: { wall: M.plaster, trim: M.wood, roof: M.roof }, doors: [{ side: 'z+', w: 1.7, h: 2.3 }, { side: 'x+', w: 1.5, h: 2.3, off: D * 0.12 }] });
+  // Plaster panels in a timber frame on a stone footing, windows with shutters, a tiled roof on rafters, a chimney on the bigger ones.
+  hall(S, { x, z, yaw, W, D, H: H + 0.4, th: 0.35, yb: yb + 0.2, sink: 1.2, tk: 0.4, floor: false, roof: 'gable', rise: W * 0.36, over: 0.3, chimney: W > 5.5 ? (r() < 0.5 ? 1 : -1) : 0,
+    mats: { wall: M.plaster, trim: M.wood, roof: M.roof, stone: M.stone, kind: 'timber' }, doors: [{ side: 'z+', w: 1.7, h: 2.3 }, { side: 'x+', w: 1.5, h: 2.3, off: D * 0.12 },
+      { side: 'x+', w: 0.9, h: 1.05, sill: 0.95, off: -D * 0.28 }, { side: 'x-', w: 0.9, h: 1.05, sill: 0.95, off: -D * 0.22 }, { side: 'x-', w: 0.9, h: 1.05, sill: 0.95, off: D * 0.22 },
+      ...(W > 5.8 ? [{ side: 'z+', w: 0.9, h: 1.05, sill: 0.95, off: W * 0.31 }] : [])] });
   S.finish();
   (w.houses ||= []).push({ x, z, yaw, W, D });
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  // Steps against the back wall up to the eave, so the roof can be reached on foot.
-  stairs(w, M, x - s * (D / 2 + 0.2), z - c * (D / 2 + 0.2), yaw + Math.PI, yb + 1.1 + H, yb, M.stone, { width: 1.6 });
-  void r;
 }
 function buildVillages(w, st, r) {
   const M = buildMats();
@@ -971,8 +1013,26 @@ function buildVillages(w, st, r) {
     const wy = w.heightAt(v.x, v.z) - 0.1;
     const well = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 1.0, 14, 1, true), M.stone); well.position.set(v.x, wy + 0.5, v.z); well.castShadow = true; w.group.add(well);
     w.platforms.push({ x: v.x, z: v.z, r: 1.25, top: wy + 1.0 });
-    for (let i = 0; i < 6; i++) { const a = r() * TAU, d = 3 + r() * 3, x = v.x + Math.cos(a) * d, z = v.z + Math.sin(a) * d, s = 0.8 + r() * 0.5; block(w, M, x, z, r() * TAU, s, s, s, w.heightAt(x, z) - 0.05, M.wood, { uvk: 1 }); }
+    for (let i = 0; i < 6; i++) { const a = r() * TAU, d = 3 + r() * 3, x = v.x + Math.cos(a) * d, z = v.z + Math.sin(a) * d, s = 0.8 + r() * 0.5; crateProp(w, M, x, z, r() * TAU, s, i % 2 === 0); }
   }
+}
+// A scanned barrel or lidded crate (Poly Haven, CC0) to hop on; a plain wooden block when the scans are not loaded.
+function crateProp(w, M, x, z, yaw, s, barrel) {
+  const y = w.heightAt(x, z) - 0.05;
+  const put = (g, mat) => { const m = new THREE.Mesh(g, mat); m.position.set(x, y, z); m.rotation.y = yaw; m.castShadow = true; m.receiveShadow = true; w.group.add(m); };
+  if (barrel) {
+    const H = s * 1.05, g = scanGeo('wooden_barrels_01_0', { height: H }), mat = g && scanMat('wooden_barrels_01');
+    if (g && mat) { put(g, mat); w.platforms.push({ x, z, r: H * 0.4, top: y + H }); return; }
+  } else {
+    const H = s * 0.62, g = scanGeo('wooden_crate_01_0', { height: H }), mat = g && scanMat('wooden_crate_01');
+    if (g && mat) {
+      const b = g.boundingBox, hw = (b.max.x - b.min.x) / 2, hd = (b.max.z - b.min.z) / 2;
+      const lid = scanGeo('wooden_crate_01_2', { radius: Math.max(hw, hd) * 0.9 });
+      if (lid) { const lh = lid.boundingBox.max.y - lid.boundingBox.min.y; lid.translate(0, H - lh * 0.7, 0); put(lid, mat); }
+      put(g, mat); w.platforms.push({ box: true, x, z, hw, hd, yaw: -yaw, top: y + H }); return;
+    }
+  }
+  block(w, M, x, z, yaw, s, s, s, y, M.wood, { uvk: 1 });
 }
 function buildCastle(w, st, r) {
   const M = buildMats(), C = st.castle, yb = C.h - 0.3, yaw = C.yaw, c = Math.cos(yaw), s = Math.sin(yaw);
@@ -999,7 +1059,9 @@ function buildCastle(w, st, r) {
     const [x, z] = at(lx, lz);
     if (lz === R && lx === 0) { // the gatehouse wall: two halves with an arch between
       for (const sd of [-1, 1]) { const [gx, gz] = at(sd * (len / 4 + 2), lz); block(w, M, gx, gz, yaw + ry, len / 2 - 4, WALL, 1.6, yb, M.stone); }
-      const [ax, az] = at(0, lz); block(w, M, ax, az, yaw, 8, 2.5, 1.6, yb + 5, M.stone, { collide: false }); // lintel over the gate: walk under it
+      const [ax, az] = at(0, lz); w.platforms.push({ box: true, x: ax, z: az, hw: 4, hd: 0.8, yaw: -yaw, top: yb + WALL, pitch: 0, base: yb + 5 }); // over the gate: walk under it
+      { const A = archHead(8, 1.6, 5.0, WALL, { sag: 2.6, tk: 1.3 }), mv = (g) => g.rotateY(yaw).translate(ax, yb, az); // a true arch of wedge stones
+        TS.geo(M.stone, mv(A.wall), false, false); for (const g of A.stones) TS.geo(M.stone, mv(g), false, false); }
       continue;
     }
     block(w, M, x, z, yaw + ry, len, WALL, 1.6, yb, M.stone);
@@ -1012,13 +1074,14 @@ function buildCastle(w, st, r) {
   const [kx, kz] = at(-6, -4);
   // The keep is hollow: a doorway beside the steps and one facing the hall.
   const keepAt = hall(TS, { x: kx, z: kz, yaw, W: 14, D: 12, H: 12.4, th: 1.4, yb, sink: 1, tk: 0.6, floor: false, roof: 'flat', mats: { wall: M.stone, trim: M.stone, roof: M.stone },
-    doors: [{ side: 'z+', w: 3.2, h: 3.8, off: 4.2 }, { side: 'x+', w: 3.2, h: 3.8 }] });
+    doors: [{ side: 'z+', w: 3.2, h: 4.0, off: 4.2, arch: true }, { side: 'x+', w: 3.2, h: 4.0, arch: true },
+      ...[-4.6, 0, 4.6].map((off) => ({ side: 'z-', w: 0.45, h: 1.8, sill: 5.4, off })), ...[-3.6, 3.6].map((off) => ({ side: 'x-', w: 0.45, h: 1.8, sill: 9.5, off })), { side: 'z+', w: 0.45, h: 1.8, sill: 9.5, off: -3 }, { side: 'x+', w: 0.45, h: 1.8, sill: 9.5, off: -3.4 }, { side: 'x+', w: 0.45, h: 1.8, sill: 9.5, off: 3.4 }] });
   storeys(TS, keepAt, yaw, 5.6, 4.6, [yb + 0.1, yb + 4.2, yb + 8.3], { stone: M.stone, floor: M.wood || M.stone, trim: M.stone }); // two whole upper floors inside, a stair along the wall to each
   for (let i = -6; i <= 6; i += 2) for (const [ex, ez] of [[i, -5.7], [i, 5.7], [-6.7, i], [6.7, i]]) { const [mx, mz] = at(-6 + ex, -4 + ez); block(w, M, mx, mz, yaw, 1.0, 0.9, 1.0, yb + 13, M.stone, { plat: false }); }
-  const [sx1, sz1] = at(-6, 3.2); stairs(w, M, sx1, sz1, yaw, yb + 13, yb, M.stone, { width: 2.6, rise: 1.05, depth: 1.1 });
+  const [sx1, sz1] = at(-6, 2.05 + 13 * 1.1); stairs(w, M, sx1, sz1, yaw + Math.PI, yb + 13, yb, M.stone, { width: 2.6, rise: 1.05, depth: 1.1 }); // a long stair across the courtyard, its head against the keep
   const [hx, hz] = at(9, 2);
-  hall(TS, { x: hx, z: hz, yaw, W: 9, D: 11, H: 4.1, th: 0.5, yb, sink: 1, tk: 0.5, floor: false, roof: 'gable', rise: 3.2, over: 0.4, mats: { wall: M.plaster, trim: M.wood, roof: M.roof },
-    doors: [{ side: 'x-', w: 2.4, h: 2.9 }, { side: 'z-', w: 2.4, h: 2.9 }] });
+  hall(TS, { x: hx, z: hz, yaw, W: 9, D: 11, H: 4.1, th: 0.5, yb, sink: 1, tk: 0.5, floor: false, roof: 'gable', rise: 3.2, over: 0.4, mats: { wall: M.plaster, trim: M.wood, roof: M.roof, stone: M.stone, kind: 'timber' },
+    doors: [{ side: 'x-', w: 2.4, h: 2.9 }, { side: 'z-', w: 2.4, h: 2.9 }, { side: 'x-', w: 1.1, h: 1.3, sill: 1.1, off: -3.4 }, { side: 'x-', w: 1.1, h: 1.3, sill: 1.1, off: 3.4 }, { side: 'z+', w: 1.1, h: 1.3, sill: 1.1, off: -2.2 }, { side: 'z+', w: 1.1, h: 1.3, sill: 1.1, off: 2.2 }] });
   TS.finish();
   const [sx2, sz2] = at(9 + 4.5 + 1.1, 7.5); stairs(w, M, sx2, sz2, yaw + Math.PI, yb + 4.6, yb, M.stone, { width: 2 }); // outside, along the hall's side wall
   // Banners on the keep.

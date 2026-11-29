@@ -22,7 +22,7 @@ import { classWith, FLAME, MOB_ARM_IDS, POWERUP_BY_ID } from './data.js';
 import { stoneMat } from './props.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { igniteFx } from './flameweapon.js';
-import { CONFIG, CLASSES, CLASS_BY_ID, WEAPONS, WEAPON_BY_ID, BIOMES, BOSSES, NPCS, BLESSINGS, POWERUPS, ELEMENTS, CRATE_POOL, AB_PU_BY_AB, DUEL, DUEL_BIOMES, GRAV, HEAL, DUEL_PICKS, puInfo, levelOffer, rerollOffer, XP, MOB_TYPES, MOBS, stageIdx, STAGE_POOL, bossIdx, seedFlags, MINI, ELITE, TIER, loadoutFull, zoneOf , HORDE, NO_CLASS, AB_CLASS, AB_BY_ID, mixClass, elemsOf, puOk, loadoutFull as loadoutFull3 } from './data.js';
+import { canForge, CHEST_RARITY, chestTier, CONFIG, CLASSES, CLASS_BY_ID, WEAPONS, WEAPON_BY_ID, BIOMES, BOSSES, NPCS, BLESSINGS, POWERUPS, ELEMENTS, CRATE_POOL, AB_PU_BY_AB, DUEL, DUEL_BIOMES, GRAV, HEAL, DUEL_PICKS, puInfo, levelOffer, rerollOffer, XP, MOB_TYPES, MOBS, stageIdx, STAGE_POOL, bossIdx, seedFlags, MINI, ELITE, TIER, loadoutFull, zoneOf , HORDE, NO_CLASS, AB_CLASS, AB_BY_ID, mixClass, elemsOf, puOk, loadoutFull as loadoutFull3 } from './data.js';
 import { SoloParty, RoomParty, RoomLobby, BCParty, BCLobby, PeerParty, getRoom, makeCode, PeerSlotLobby } from './net.js';
 import { Audio } from './audio.js';
 import { MenuScene } from './menu.js';
@@ -47,7 +47,8 @@ import { HealthPickups } from './pickups.js';
 import { Unlocks, charUnlocked, gearUnlocked, speedUnlocked } from './unlocks.js';
 import { buildStalls, updateStalls } from './hordeshops.js';
 import { puIconURL } from './puicons.js';
-import { installFog, SUN_OFFSET, buildComposer, applyBiomeLook, healNormals } from './look.js';
+import { installFog, SUN_OFFSET, SUN_GAIN, buildComposer, applyBiomeLook, healNormals } from './look.js';
+import { installBake, Bake } from './bake.js';
 import { addPP, runReward } from './meta.js';
 import { Bot } from './bot.js';
 import { Dailies } from './dailies.js';
@@ -150,6 +151,7 @@ export class Game {
   // ---------------- setup ----------------
   initRenderer() {
     installFog();
+    installBake(); // the map's own shadows are worked out once per stage (bake.js)
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q >= 1, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, this.q === 2 ? 1.75 : this.q === 1 ? 1.25 : 0.85));
     r.setSize(this.vw(), this.vh(), false); // false: CSS keeps the canvas at 100%, so it fills any later window size
@@ -183,6 +185,7 @@ export class Game {
     this.sun.shadow.bias = -0.0003;
     this.sun.shadow.normalBias = 0.05;
     this.scene.add(this.sun, this.sun.target);
+    this.bake = new Bake(this); // whole-map sun shadows and sky shade, made once when a stage is built
     this.hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.8);
     this.scene.add(this.hemi);
     this.scene.fog = new THREE.FogExp2(0x333344, 0.012);
@@ -250,6 +253,7 @@ export class Game {
     const r = this.renderer, sh = q >= 1;
     r.shadowMap.enabled = sh;
     this.sun.castShadow = sh;
+    if (this.bake) this.bake.enable(sh);
     const sz = q === 2 ? 2048 : 1024;
     this.sun.shadow.mapSize.set(sz, sz);
     if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
@@ -456,19 +460,19 @@ export class Game {
     return own;
   }
   // What a chest holds, rolled the moment it is opened (r: seeded 0..1).
-  rollCrate(r) {
+  /* What a chest of rarity `rar` holds (Nutty 2026-11-28): things of its own kind four times in five, otherwise something from a
+     lower kind; a Legendary chest never holds anything below Epic. The power-ups for the cooldowns you carry count as Rare. */
+  rollCrate(r, rar = 1) {
     const p = this.player, own = this.hordeOwn();
     const mine = ['q', 'r', 'e'].map((k) => p.cls[k] && AB_PU_BY_AB[p.cls[k].id]).filter(Boolean);
-    if (mine.length && r() < 0.42) return mine[Math.floor(r() * mine.length)];
-    if (r() < 0.5) {
-      const sp = CRATE_POOL.filter((q) => puOk(q, p.cls, own));
-      let tot = 0; for (const q of sp) tot += q.crate || 1;
-      let x = r() * tot, pu = sp[sp.length - 1];
-      for (const q of sp) { x -= q.crate || 1; if (x <= 0) { pu = q; break; } }
-      return pu;
-    }
-    const rest = POWERUPS.filter((q) => q.kind !== 'special' && puOk(q, p.cls, own));
-    return rest[Math.floor(r() * rest.length)];
+    const guns = p.hasGun(), forgeable = p.weapons.some((id) => canForge(WEAPON_BY_ID[id]));
+    const all = [...CRATE_POOL.filter((q) => puOk(q, p.cls, own) && (!q.gun || guns) && (!q.id.startsWith('forge') || forgeable)).map((q) => [q, chestTier(q), q.crate || 1]), ...mine.map((q) => [q, 1, 4])];
+    let lo = rar >= 3 ? 2 : 0, sp = all.filter((q) => q[1] <= rar && (q[1] >= lo || (q[1] < 0 && rar < 3)));
+    if (!sp.length) sp = all.filter((q) => q[1] <= rar); if (!sp.length) sp = all;
+    let tot = 0; for (const q of sp) { q[3] = q[2] * (q[1] === rar ? 4 : q[1] < 0 ? 2 : 1); tot += q[3]; }
+    let x = r() * tot, pu = sp[sp.length - 1][0];
+    for (const q of sp) { x -= q[3]; if (x <= 0) { pu = q[0]; break; } }
+    return pu;
   }
   // The stall the player is standing at, if any.
   stallNear(p) {
@@ -542,7 +546,7 @@ export class Game {
       if (e.taken || !e.pu || !e.icon) continue;
       if (puOk(e.pu, p.cls, own) && e.pu.kind !== 'abpu') continue;
       if (e.pu.kind === 'abpu' && ['q', 'r', 'e'].some((k) => p.cls[k] && p.cls[k].id === e.pu.ab)) continue;
-      e.pu = this.rollCrate(Math.random);
+      e.pu = this.rollCrate(Math.random, e.c ? e.c.rar | 0 : 1);
       const tex = new THREE.TextureLoader().load(puIconURL(e.pu)); tex.colorSpace = THREE.SRGBColorSpace;
       e.icon.material.map = tex; e.icon.material.needsUpdate = true;
     }
@@ -661,6 +665,7 @@ export class Game {
       const sz = q === 2 ? 2048 : 1024;
       this.sun.shadow.mapSize.set(sz, sz);
       if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; }
+      if (this.bake) this.bake.enable(this.sun.castShadow);
     }
     this.basePixelRatio = Math.min(window.devicePixelRatio, q === 2 ? 1.75 : q === 1 ? 1.25 : 0.85);
     this.pixelScale = on ? SPLIT_SCALE : 1;
@@ -835,7 +840,7 @@ export class Game {
       const st = {
         hp: p.hp, pc: p.pc, xp: p.xp, level: p.level, kills: p.kills, totalKills: p.totalKills, damageDealt: p.damageDealt, deaths: p.deaths | 0, beds: p.beds, revives: p.revives,
         weapons: [...p.weapons], ammo: [...p.ammo], dur: p.dur ? [...p.dur] : null, cur: p.cur, fists: !!p.fists,
-        pu: p.powerups.map((q) => q.id), bl: p.blessings.map((b) => b.id), ab: ['q', 'r', 'e'].map((k) => (p.cls[k] ? p.cls[k].id : null)), dashEl: p.dashEl || null,
+        pu: p.powerups.map((q) => q.id), wr: p.wrx || {}, fd: p.forgeDmg || 0, bl: p.blessings.map((b) => b.id), ab: ['q', 'r', 'e'].map((k) => (p.cls[k] ? p.cls[k].id : null)), dashEl: p.dashEl || null,
         pos: [p.pos.x, p.pos.z], sd: this.world ? this.world.seed : null, down: !p.alive || p.out, rerolls: p.rerolls | 0, crates: p.cratesOpened | 0, rsStats: { pcEarned: this.runStats.pcEarned, roundsCleared: this.runStats.roundsCleared, bosses: this.runStats.bosses, pp: this.runStats.pp | 0 },
       };
       const stash = { code: this.partyCode, rs, t: Date.now(), horde: !!this.hordeMode, lo: { ch: lo.ch, sk: lo.sk, c: lo.c, w: [...(lo.w || [])] }, st };
@@ -861,7 +866,7 @@ export class Game {
         if (st.dur) p.dur = ids.map((id) => { const j = st.weapons.indexOf(id); return st.dur[j] ?? 1; });
         p.cur = Math.max(0, Math.min(ids.length - 1, st.cur | 0)); p.fists = !!st.fists;
       }
-      p.powerups = st.pu.map((id) => POWERUP_BY_ID[id]).filter(Boolean);
+      p.powerups = st.pu.map((id) => POWERUP_BY_ID[id]).filter(Boolean); p.wrx = { ...(st.wr || {}) }; p.forgeDmg = st.fd || 0;
       p.blessings = st.bl.map((id) => BLESSINGS.find((b) => b.id === id)).filter(Boolean);
       p.level = st.level | 0; p.xp = st.xp || 0; p.xpNeed = XP.need(p.level);
       p.pc = st.pc | 0; p.kills = st.kills | 0; p.totalKills = st.totalKills | 0; p.damageDealt = st.damageDealt || 0; p.deaths = st.deaths | 0;
@@ -1145,10 +1150,11 @@ export class Game {
     if (this.player) off(this.player.model);
     for (const k of ['mobs', 'npcs', 'players']) if (this.views[k]) for (const v of this.views[k].values()) off(v.model || v.group || (v.rig && v.rig.root));
     if (this.views.boss) off(this.views.boss.model || this.views.boss.group);
-    if (w.sky) off(w.sky); if (w.clouds) off(w.clouds);
+    if (w.sky) off(w.sky); if (w.clouds) off(w.clouds); if (w.grassField) off(w.grassField); if (w.backdrop) off(w.backdrop);
     this.scene.traverse((o) => { if (o.isPoints || o.isSprite) off(o); }); // no smoke, fire or sparks in the picture
     const fog = this.scene.fog, bg = this.scene.background, prev = R.getRenderTarget(), sh = R.shadowMap.autoUpdate;
     this.scene.fog = null; R.shadowMap.autoUpdate = false;
+    if (this.bake) { this.bake.mute = true; this.bake.setRadii(); }
     try {
       R.setRenderTarget(rt); R.clear(); R.render(this.scene, cam);
       const px = new Uint8Array(N * N * 4); R.readRenderTargetPixels(rt, 0, 0, N, N, px);
@@ -1164,6 +1170,7 @@ export class Game {
       this.ui.minimapBase(c);
     } catch (e) { /* keep the drawn map */ }
     R.setRenderTarget(prev); this.scene.fog = fog; this.scene.background = bg; R.shadowMap.autoUpdate = sh;
+    if (this.bake) { this.bake.mute = false; this.bake.setRadii(); }
     for (const o of hide) o.visible = true;
   }
 
@@ -1174,15 +1181,18 @@ export class Game {
     // Behind a scope your own body and gun are left out of the picture (scope.js), so nothing can block the glass.
     const me = this.scope && this.scope.zoomed && scene === this.scene && this.player ? this.player.model : null, was = me && me.visible;
     if (me) me.visible = false;
+    if (this.bake) this.bake.pre(scene);
     if (this.composer) {
       this.renderPass.scene = scene;
       this.renderPass.camera = camera;
       this.composer.render();
     } else this.renderer.render(scene, camera);
+    if (this.bake) this.bake.post();
     if (me) me.visible = was;
   }
 
   trackPerf(dt) {
+    if (this.bake) this.bake.tick(this.now); // late scenery is baked in as it appears
     if (this.gov) { this.gov.tick(dt); return; } // the governor keeps fps and quality
     this.frameTimes.push(dt);
     if (this.frameTimes.length < (this.split ? 60 : 120)) return;
@@ -1430,6 +1440,7 @@ export class Game {
   /* Controller rumble (strength 0..1, milliseconds), where the browser and the pad support it. */
   rumble(k, ms) {
     try {
+      const nw = performance.now(); if (nw - (this._rmT || 0) < 45 && k <= (this._rmK || 0)) return; this._rmT = nw; this._rmK = k; /* a stronger one may cut in; equal ones do not pile up */
       if (!this.pad || !this.pad.active || !navigator.getGamepads) return;
       for (const gp of navigator.getGamepads()) { const va = gp && gp.vibrationActuator; if (va && va.playEffect) { va.playEffect('dual-rumble', { duration: ms, strongMagnitude: Math.min(1, k), weakMagnitude: Math.min(1, k * 0.7) }); break; } }
     } catch {}
@@ -1650,12 +1661,13 @@ export class Game {
     this.hitSrc = new Map();
     this.world = new World(this.scene, seed, rd, this.q, this.duel ? DUEL.stage : (this.forceStage ?? stageIdx(this.runSeed, rd)), { duel: this.duel, arena: this.duelArena, horde: !this.duel && seedFlags(this.runSeed).horde });
     this.fx.heightAt = (x, z) => this.world.heightAt(x, z);
+    if (this.bake) this.bake.build(this.world);
     const b = this.world.biome;
     this.scene.fog.color.set(b.fog);
     this.scene.fog.density = b.fogDensity;
     this.fx.setFog(b.fogDensity);
     this.sun.color.set(b.sun);
-    this.sun.intensity = b.sunI;
+    this.sun.intensity = b.sunI * SUN_GAIN;
     this.hemi.color.set(b.hemi[0]);
     this.hemi.groundColor.set(b.hemi[1]);
     this.hemi.intensity = b.hemiI;
@@ -1738,7 +1750,7 @@ export class Game {
     fx.add({
       update: () => {
         if (!this.world) return false;
-        if (Math.random() < 0.7) fx.fire.emit({ p: [pos[0] + (Math.random() - 0.5) * 0.4, pos[1], pos[2] + (Math.random() - 0.5) * 0.4], v: [0, 2.2, 0], life: 0.6, s0: 0.9, s1: 0.2, c0: [1, 0.8, 0.45, 1], c1: [0.9, 0.2, 0.02, 0], turb: 3 });
+        if (Math.random() < 0.55) fx.fire.emit({ p: [pos[0] + (Math.random() - 0.5) * 0.45, pos[1] - 0.05, pos[2] + (Math.random() - 0.5) * 0.45], v: [(Math.random() - 0.5) * 0.5, 2.6 + Math.random() * 0.8, (Math.random() - 0.5) * 0.5], life: 0.55 + Math.random() * 0.25, s0: 0.5, s1: 0.1, c0: [1, 0.5, 0.14, 0.7], c1: [0.8, 0.14, 0.02, 0], turb: 3 }); // separate tongues of orange flame (large pale sprites piled into one white ball)
         if (Math.random() < 0.1) fx.smoke.emit({ p: [pos[0], pos[1] + 1, pos[2]], v: [0, 1.2, 0], life: 2, s0: 0.6, s1: 2, c0: [0.2, 0.2, 0.2, 0.3], c1: [0.3, 0.3, 0.3, 0] });
         if (light) light.intensity = 6 + Math.sin(this.now * 17) * 1.5;
       },
@@ -1864,7 +1876,7 @@ export class Game {
           this.pickups.dropCoins(X, Z, pcGain); // the PC drops as a coin where it died: walk over it
           this.muFx.kill(X, y, Z, pcGain); // Jackpot: every 20th kill bursts into gold
           this.audio.play('kill');
-          { const hi = this.hitInfo && this.hitInfo.get(id); if (hi && hi.head) this.ui.hitmarker(true, true); else this.ui.hitmarker(true); } /* a headshot kill keeps the yellow marker (Nutty 2026-11-18) */
+          { const hi = this.hitInfo && this.hitInfo.get(id); if (hi && hi.head) this.ui.hitmarker(true, true); else this.ui.hitmarker(true); this.rumble(0.85, 130); } /* a headshot kill keeps the yellow marker (Nutty 2026-11-18) */
           const tier = (MOBS[MOB_TYPES[ti]] || { tier: 1 }).tier;
           p.addXp(XP.kill[tier] * (1 + XP.perRound * (this.round || 0)));
           if (p.stats.burst) {
@@ -2653,7 +2665,10 @@ export class Game {
     if (t.kind !== 'player' && dmg > 0 && !o.kill && this.dailyOn()) Dailies.add('dmg', Math.round(dmg));
     if (p.stats.lifesteal) p.heal(eff * p.stats.lifesteal);
     if (!o.silentNum && !o.silent) this.ui.damageNumber(this.project(pos), o.shown != null ? Math.round(o.shown * (eff / (dmg || 1))) : eff, o.head ? 'crit' : o.crit ? 'pcrit' : o.zone === 'arm' || o.zone === 'leg' ? 'limb' : t.kind === 'boss' ? 'boss' : '');
-    if (!o.silent) { this.ui.hitmarker(false, !!o.head); this.audio.play('hit'); }
+    if (!o.silent) { this.ui.hitmarker(false, !!o.head); this.audio.play('hit');
+      /* Hit feel (Nutty 2026-11-28): every hit you land is felt in the controller, and a headshot or a crit kicks the view a touch. */
+      if (o.sd) this.rumble(Math.min(1, 0.55 + dmg / 300), 110); else this.rumble(o.head || o.crit ? 0.6 : 0.3, o.head || o.crit ? 80 : 45);
+      if ((o.head || o.crit) && !o.sd) this.shake(0.07); }
     if (o.at && !o.silent) { const at = Array.isArray(o.at) ? o.at : [o.at.x, o.at.y, o.at.z];
       /* a melee blow (o.sd = the blade's own direction): what flies off depends on what was hit, and it flies the way the blade went */
       if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
@@ -2772,6 +2787,8 @@ export class Game {
   recoilW(wp, a) {
     const p = this.player, r = wp && wp.rec;
     if (!p) return;
+    a *= p.stats.g.recoil; // Muzzle Brake
+    this.rumble(Math.min(0.7, 0.14 + a * 0.3), a > 0.8 ? 70 : 38); /* the shot itself is felt: a tap for a pistol, a thump for a shotgun */
     if (!r) return this.recoil(a);
     const R = this.rcl || (this.rcl = { p: 0, y: 0, n: 0, t: -9, qp: 0, qy: 0, sum: 0 });
     if (this.now - R.t > 0.3) { R.n = 0; R.sum = 0; }
@@ -3086,13 +3103,14 @@ export class Game {
       if (d < nd) { nd = d; near = c; }
     }
     if (near) {
-      prompt = this.ui.ctlB('use') + ' Open crate · ' + this.cratePrice() + ' PC';
+      const R = CHEST_RARITY[near.rar | 0];
+      prompt = this.ui.ctlB('use') + ' Open <b style="color:' + R.css + '">' + R.name + '</b> chest · ' + this.cratePrice(near) + ' PC';
       if (this.input.pressed.has('KeyE')) this.openCrate(near);
     }
     const a = this.world.arena;
     const atAltar = !near && !this.horde && this.phase === 'play' && Math.hypot(a.x - p.pos.x, a.z - p.pos.z) < 7;
     // The altar only ever summons the boss, and only once the round clock has run out. Hold E to call it.
-    if (atAltar && !this.endless && this.tl > 0) {
+    if (false) { // (Nutty 2026-11-28: the boss can be summoned at any time, no waiting for the clock)
       const t = Math.ceil(this.tl), mm = Math.floor(t / 60), ss = t % 60;
       prompt = 'The altar is sealed · opens in ' + mm + ':' + (ss < 10 ? '0' : '') + ss;
       this.summonHold = 0;
@@ -3109,14 +3127,14 @@ export class Game {
 
   openCrate(c) {
     const p = this.player;
-    const cost = this.cratePrice();
-    if (p.pc < cost) { this.ui.toast('Need ' + cost + ' PC to open this crate', 'bad'); this.audio.play('deny'); return; }
+    const cost = this.cratePrice(c);
+    if (p.pc < cost) { this.ui.toast('Need ' + cost + ' PC to open this ' + CHEST_RARITY[c.rar | 0].name + ' chest', 'bad'); this.audio.play('deny'); return; }
     p.pc -= cost;
     p.cratesOpened = (p.cratesOpened || 0) + 1;
     if (this.dailyOn()) Dailies.add('crates');
     const r = mulberry32((this.world.seed ^ (c.id * 7919) ^ (this.hitSeq + this.reqSeq * 31)) >>> 0);
     // About four chests in ten hold an elemental power-up for a cooldown you carry; of the rest, half hold a special and half a stat or mastery (rollCrate).
-    const pu = this.rollCrate(r);
+    const pu = this.rollCrate(r, c.rar | 0);
     // The power-up isn't handed over yet: it rises out of the chest and waits for you to grab it.
     this.request('crate', c.id);
     this.openCrateVisual(c, pu);
@@ -3147,7 +3165,7 @@ export class Game {
   // Everything you can buy gets 10% dearer with each round.
   // Crates also get 3% dearer with every one you open this run, so a build grows over the whole run instead of all at once.
   // Normal chests start at 50 PC, Hard at 100 PC (Nutty 2026-11-13); both go up 50% a round and 20% for every chest opened that round (shop items keep the 30% a round).
-  cratePrice() { if (this.horde) return HORDE.crate; return Math.round((!this.horde && seedFlags(this.runSeed).hard ? CONFIG.cratePriceHard : CONFIG.cratePrice) * Math.pow(1.5, this.round || 0) * (1 + 0.2 * (this.player ? this.player.cratesOpened || 0 : 0))); }
+  cratePrice(c) { const rk = c ? CHEST_RARITY[c.rar | 0].price : 1; if (this.horde) return Math.round(HORDE.crate * rk); return Math.round(rk * (!this.horde && seedFlags(this.runSeed).hard ? CONFIG.cratePriceHard : CONFIG.cratePrice) * Math.pow(1.5, this.round || 0) * (1 + 0.2 * (this.player ? this.player.cratesOpened || 0 : 0))); }
   price(base) { return Math.round(base * Math.pow(1.3, this.round || 0)); } // prices keep pace with what a round pays
 
   buy(item) {
@@ -3297,6 +3315,7 @@ export class Game {
 
   countKill(mobId, v) {
     const p = this.player, hard = seedFlags(this.runSeed).hard;
+    { const kl = p.stats.g.killload, hw = p.weapon; if (kl && hw.kind === 'gun' && hw.mag > 1 && (this.hitInfo.get(mobId) || {}).wk === 'gun') p.ammo[p.cur] = Math.min(p.magOf(hw), p.ammo[p.cur] + Math.max(1, Math.round(p.magOf(hw) * kl))); } // Kill Feed
     if (!this.counts()) { this.hitSrc.delete(mobId); this.hitInfo.delete(mobId); return; } // the CPU's kills are not yours; mutator kills are just for fun
     if (this.dailyOn()) {
       const h = this.hitInfo.get(mobId) || { wk: 'gun' };
@@ -3344,7 +3363,7 @@ export class Game {
     this.elemKind = kind;
     this.elemSel = 0;
     // Duel: five different power-ups drawn at random, fresh for every pick.
-    this.elemOpts = kind === 'duel' ? [...DUEL_PICKS].sort(() => Math.random() - 0.5).slice(0, DUEL.offer) : levelOffer(this.player && this.player.cls, this.hordeOwn());
+    this.elemOpts = kind === 'duel' ? [...DUEL_PICKS].sort(() => Math.random() - 0.5).slice(0, DUEL.offer) : levelOffer(this.player && this.player.cls, this.hordeOwn(), this.player && { elv: this.player.stats.elv, guns: this.player.hasGun() });
     this.audio.play('bless');
     if (!this.headless) this.ui.elem(this.elemOpts, this.player, !this.elemStops(), kind);
     if (this.elemStops() && !this.headless) this.unlockPointer();

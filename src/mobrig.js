@@ -1455,7 +1455,7 @@ export class MobRig {
     }
     if (this.look.horns) this.addHorns();
     if (this.look.wings) this.addWings();
-    this.acc = 0; this.dieT = -1;
+    this.acc = 1; this.dieT = -1; // (1, not 0: a far-off body is posed on its very first frame; it stood arms-out for a third of a second)
   }
 
   addWings() {
@@ -1600,7 +1600,7 @@ export class MobRig {
     // Distant or off-screen mobs animate at a lower rate (far = seconds between updates).
     this.acc += dt;
     if (far && this.acc < far) return;
-    dt = this.acc; this.acc = 0;
+    dt = this.posed ? this.acc : dt; this.posed = true; this.acc = 0; // (the first pose takes one plain frame, not the head start acc was given)
     const L = this.look, S = this.stride, b = this.b;
     const frozen = !!st.frozen, rs = root.scale.x || 1;
     const sp = L.fly || frozen ? 0 : this.spf, sl = sp / rs; // gait speed, in the rig's own metres
@@ -1716,12 +1716,12 @@ export class MobRig {
     const idleW = 1 - this.bwk - this.brn, tt = this.t, ph = this.ph;
     const hunch = ((L.hunch || 0) + this.hunchVar) * (1 + this.brn * 0.3);
     const slamK = L.slam ? 0.5 : 1;
-    const lean = clamp((this.spf - this.spS) * 0.045, -0.22, 0.28) * slamK * (frozen ? 0 : 1);
-    const roll = clamp(-this.yr * this.spf * 0.011 / rs, -0.2, 0.2) * slamK;
+    const lean = clamp((this.spf - this.spS) * 0.07 + this.spf * 0.014, -0.26, 0.34) * slamK * (frozen ? 0 : 1); /* (Nutty 2026-11-28, too stiff: the weight goes forward with speed and harder into every start, stop and turn) */
+    const roll = clamp(-this.yr * this.spf * 0.018 / rs, -0.28, 0.28) * slamK;
     const calm = frozen ? 0 : 1 - Math.min(1, atkE * 2);
     /* Breathing (Nutty 2026-11-24): a slow, visible rise and fall of the chest when standing (a quicker, smaller one on the move). */
     const bph = ((tt * 0.24 + ph * 0.16) % 1), bw = bph < 0.4 ? ss(bph, 0, 0.4) : 1 - ss(bph, 0.4, 1);
-    const breath = (bw - 0.5) * (0.07 * idleW + 0.02 * (1 - idleW)) * (frozen ? 0 : 1) * (u >= 0 ? 0.3 : 1);
+    const breath = (bw - 0.5) * (0.13 * idleW + 0.05 * (1 - idleW)) * (frozen ? 0 : 1) * (u >= 0 ? 0.3 : 1);
     const scan = (Math.sin(tt * 0.45 + ph) * 0.3 + Math.sin(tt * 1.1 + ph * 2) * 0.08) * idleW * calm;
     const lead = clamp(this.yr * 0.09, -0.3, 0.3) * calm;
     const sway = Math.sin(tt * 0.5 + ph * 1.7) * 0.025 * idleW * calm;
@@ -1872,7 +1872,7 @@ export class MobRig {
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
     if (this.wings) this.animWings(dt, { vy: 0 });
     const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1;
-    const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4);
+    const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4) + (dmc ? ((this.flZ || -1) > 0.3 ? 0.28 : -0.42) * this.h * (1 - Math.exp(-t * 5)) : 0); /* the blow carries a dying body a step the way it was hit before it goes down */
     piv.position.set(this.pos0.x * (1 - blendIn), this.pos0.y * (1 - blendIn) + lift - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + slide);
     if (this.mixer) {
       this.mixer.update(dt * Math.max(0, 1 - t * 2));

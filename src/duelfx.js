@@ -96,48 +96,52 @@ export function makeAuraRing() {
 // The flames are camera-facing tongues (one draw call) shaded with warped noise so they lick, split and flicker:
 // white-yellow at the roots, orange bodies, dark red ragged tips. More stacks = a wider ring and taller, hotter flames.
 let fireMat = null;
-const FIRE_N = 96;
+const FIRE_N = 230;
 function fireMaterial() {
   if (fireMat) return fireMat;
+  /* Real fire (Nutty 2026-11-28: "the flames look like a kid drew them"). No drawn flame outline any more: each card is a soft
+     column of rolling, rising heat whose edge is eaten by noise, white-yellow at the root, orange through the body, deep red and
+     soot at the ragged tips. Many small cards overlap across the ring's thickness, and they are blended so the hot core adds light
+     while the body still covers what is behind it, so it reads as fire on snow and in daylight alike. */
   fireMat = new THREE.ShaderMaterial({
-    uniforms: { uT: { value: 0 }, uR: { value: 4 }, uH: { value: 1 }, uHot: { value: 0.5 } },
-    vertexShader: `attribute vec3 aS; varying vec2 vUv; varying float vSeed; uniform float uT, uR, uH;
+    uniforms: { uT: { value: 0 }, uR: { value: 4 }, uH: { value: 1 }, uHot: { value: 0.5 }, uTh: { value: 0.3 } },
+    vertexShader: `attribute vec3 aS; varying vec2 vUv; varying float vSeed; varying float vNear; uniform float uT, uR, uH, uTh;
       void main(){
         vUv = uv; vSeed = aS.z;
-        float a = position.x;                                // angle around the ring is stored in position.x
-        float rr = uR * (1. + position.z * .06);             // a little ragged in and out
+        float a = position.x + sin(uT * .35 + aS.z * 20.) * .03;   // angle round the ring is stored in position.x
+        float rr = uR + position.z * uTh;                           // spread across the ring's thickness
         vec3 c = (modelMatrix * vec4(sin(a) * rr, 0., cos(a) * rr, 1.)).xyz;
-        vec3 toCam = cameraPosition - c; toCam.y = 0.; toCam = normalize(toCam);
+        vec3 toCam = cameraPosition - c; vNear = smoothstep(1.2, 3.6, length(toCam)); toCam.y = 0.; toCam = normalize(toCam); // a flame right at the lens fades out instead of filling the screen
         vec3 right = normalize(cross(vec3(0., 1., 0.), toCam));
-        float w = aS.x * (.8 + .25 * uH), h = aS.y * uH;
-        float sway = sin(uT * 2.3 + aS.z * 6.) * .1 + sin(uT * 4.1 + aS.z * 11.) * .05;
-        vec3 p = c + right * (uv.x - .5) * w + vec3(0., uv.y * h - .05, 0.) + right * sway * w * uv.y * uv.y;
+        float w = aS.x * (.75 + .35 * uTh) * (.8 + uR * .17), h = aS.y * uH; // wider cards on a wider ring, so it stays one wall of fire
+        float lean = (sin(uT * 1.7 + aS.z * 6.) * .12 + sin(uT * 3.3 + aS.z * 11.) * .06) * uv.y * uv.y;
+        vec3 p = c + right * ((uv.x - .5) * w + lean * h) + vec3(0., uv.y * h - .06, 0.);
         gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.);
       }`,
-    fragmentShader: `uniform float uT, uHot; varying vec2 vUv; varying float vSeed;
+    fragmentShader: `uniform float uT, uHot; varying vec2 vUv; varying float vSeed; varying float vNear;
       float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
       float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); }
       float fbm(vec2 p){ float v = 0., a = .5; for (int i = 0; i < 4; i++) { v += a * nz(p); p = p * 2.03 + 17.1; a *= .5; } return v; }
       void main(){
-        float y = vUv.y, t = uT * (1.3 + fract(vSeed * 7.3) * .5) + vSeed * 40.;
-        vec2 q = vec2(vUv.x * 2.2 + vSeed * 9., y * 1.6 - t * 1.4);
-        vec2 warp = vec2(fbm(q), fbm(q + 5.2)) - .5;
-        float n = fbm(vec2(vUv.x * 3.4, y * 2.6 - t * 2.3) + warp * 1.6 + vSeed * 3.);
-        float x = (vUv.x - .5) + warp.x * .5 * y;
-        float width = mix(.42, .03, pow(y, .6)) * (.7 + n * .7);
-        float body = 1. - smoothstep(0., width, abs(x)); body *= body;
-        float heat = body * smoothstep(1., .05, y + (n - .5) * .7) * smoothstep(0., .06, y);
-        heat *= .35 + n * .85 + uHot * .12;
-        heat -= y * (1. - n) * 1.25;              // the upper half breaks into ragged licks
-        heat = clamp(heat, 0., 1.);
-        vec3 col = mix(vec3(.5, .05, .01), vec3(.95, .22, .02), smoothstep(.05, .3, heat));
-        col = mix(col, vec3(1., .5, .08), smoothstep(.3, .6, heat));
-        col = mix(col, vec3(1., .85, .45), smoothstep(.62, .9, heat));
-        float al = smoothstep(.03, .22, heat) * .9;
-        // drawn as a solid-ish flame (not added on top of the scene), so it stays orange on snow and in daylight
-        gl_FragColor = vec4(col * (.9 + heat * .9), al);
+        float y = vUv.y, t = uT * (1.5 + fract(vSeed * 7.3) * .6) + vSeed * 40.;
+        float px = (vUv.x - .5) * 2.;
+        float wob = (fbm(vec2(vSeed * 9., y * 2.2 - t * 1.1)) - .5) * .9 * y;      // the column snakes as it climbs
+        float d = abs(px - wob) / (mix(.26, .7, smoothstep(0., .24, y)) * mix(1., .46, pow(y, .8))); // a narrow root that swells into the body and thins to the tip: no square foot
+        float env = 1. - smoothstep(0., 1., d);
+        float n1 = fbm(vec2(px * 2.3 + vSeed * 7., y * 2.8 - t * 2.4));
+        float n2 = fbm(vec2(px * 5.5 + vSeed * 3., y * 6.5 - t * 4.4));
+        float f = env * (1.2 - y * 1.25) + (n1 - .5) * 1.25 + (n2 - .5) * .55 - (1. - env) * .6;
+        f *= smoothstep(0., .16, y) * (1. - smoothstep(.86, 1., y));
+        f = clamp(f + uHot * .05, 0., 1.);
+        vec3 col = mix(vec3(.32, .03, .0), vec3(.92, .2, .01), smoothstep(.12, .4, f));
+        col = mix(col, vec3(1., .56, .08), smoothstep(.4, .68, f));
+        col = mix(col, vec3(1., .8, .4), smoothstep(.78, 1., f));
+        float al = smoothstep(.1, .38, f), core = smoothstep(.45, .95, f);
+        al *= vNear;
+        gl_FragColor = vec4(col * al * (.46 + core * .42), al * .6);
       }`,
     transparent: true, depthWrite: false, side: THREE.DoubleSide, fog: false,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
   });
   return fireMat;
 }
@@ -156,14 +160,16 @@ function groundGlowMat() {
   return glowMat;
 }
 // How far the fire reaches with this many stacks (the damage uses the same number).
-export const auraRadius = (k) => 3.2 + 0.85 * k;
+/* (Nutty 2026-11-28) The ring starts close in, where the orbiting blades fly, and each level pushes it out and makes it thicker. */
+export const auraRadius = (k) => 2.5 + 0.6 * (Math.max(1, k) - 1);
+export const auraThick = (k) => 0.22 + 0.2 * (Math.max(1, k) - 1);
 export function makeFireRing() {
   const grp = new THREE.Group();
   // flame tongues: tall ones and short ones alternating, so the wall has depth
   const pos = [], uv = [], aS = [], idx = [];
   for (let k = 0; k < FIRE_N; k++) { // tongues sorted back-to-front by the camera are not needed: they barely overlap
     const a = (k / FIRE_N) * Math.PI * 2 + Math.random() * 0.08, tall = k % 2 === 0;
-    const w = tall ? 1.3 + Math.random() * 0.5 : 1.0 + Math.random() * 0.4, hh = tall ? 1.15 + Math.random() * 0.45 : 0.6 + Math.random() * 0.3, seed = Math.random(), jig = Math.random() * 2 - 1;
+    const w = tall ? 0.95 + Math.random() * 0.45 : 0.7 + Math.random() * 0.35, hh = tall ? 0.75 + Math.random() * 0.4 : 0.4 + Math.random() * 0.3, seed = Math.random(), jig = Math.random() * 2 - 1;
     for (const [u, v] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { pos.push(a, 0, jig); uv.push(u, v); aS.push(w, hh, seed); }
     const o = k * 4; idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
   }
@@ -178,7 +184,7 @@ export function makeFireRing() {
   // r: ring radius, stacks: 1..6. Called every frame with the time.
   grp.userData.set = (r, stacks, t) => {
     const k = Math.max(1, stacks);
-    mat.uniforms.uT.value = t; mat.uniforms.uR.value = r; mat.uniforms.uH.value = 0.85 + 0.28 * k; mat.uniforms.uHot.value = Math.min(1, k / 5);
+    mat.uniforms.uT.value = t; mat.uniforms.uR.value = r; mat.uniforms.uH.value = 0.72 + 0.13 * k; mat.uniforms.uHot.value = Math.min(1, k / 5); mat.uniforms.uTh.value = auraThick(k);
     gmat.uniforms.uT.value = t; gmat.uniforms.uA.value = 0.35 + 0.08 * k;
     glow.scale.setScalar(r);
   };

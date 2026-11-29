@@ -140,25 +140,25 @@ export function clipName(c, ab) {
 //   scope: true = looked THROUGH in first person (scope.js: clear glass, zoom scopeFov, reticle). Otherwise the eye lines
 //   up on the gun's own sights (weapons.js sightOf: red dot, or the front sight post) and the shot lands on them.
 // Every melee weapon has two attacks that alternate, true to its type (meleemoves.js).
-// kind: melee | gun. Damage per hit/pellet. rate = seconds between attacks. Melee arc = total degrees the swing covers; every melee weapon shares the spear's range (4.8) and trail-sized sweep.
+// kind: melee | gun. Damage per hit/pellet. rate = seconds between attacks. Melee arc = total degrees the swing covers; melee reach was cut by a third on 2026-11-28 (Nutty: too long); it used to share the spear's range (4.8) and trail-sized sweep.
 import { SWORD_SHIELD_DATA } from './shields.js';
 // Sword-and-shield pairs (src/shields.js): one-handed melee that can also block and parry (Player.blockStep).
 export const WEAPONS = [
   ...SWORD_SHIELD_DATA,
-  { id: 'knife', name: 'Combat Knife', kind: 'melee', dmg: 34, rate: 0.3, range: 6.2, arc: 70, desc: 'Fast and vicious up close.' },
-  { id: 'sword', name: 'Longsword', kind: 'melee', dmg: 70, rate: 0.55, range: 6.2, arc: 165, desc: 'Wide sweeping cuts.' },
-  { id: 'fencing', name: 'Fencing Sword', kind: 'melee', dmg: 56, rate: 0.4, range: 6.8, arc: 95, desc: 'A duelling sword with a polished bell guard and a long, needle-fine blade. A deep lunge that out-reaches everything, then a quick diagonal slash.' },
-  { id: 'katana', name: 'Katana', kind: 'melee', dmg: 52, rate: 0.42, range: 6.2, arc: 120, desc: 'Folded steel. Quick, clean cuts.' },
-  { id: 'spear', name: 'War Spear', kind: 'melee', dmg: 86, rate: 0.7, range: 8.4, arc: 40, desc: 'Long reach, wide sweeping thrusts.' },
-  { id: 'axe', name: 'Battle Axe', kind: 'melee', dmg: 118, rate: 0.9, range: 6.2, arc: 150, desc: 'A one-hand viking bearded axe with brass inlay. Swings alternate overhead chops and wide cuts.' },
-  { id: 'warhammer', name: 'Warhammer', kind: 'melee', dmg: 140, rate: 1.1, range: 6.2, arc: 100, kb: 12, desc: 'Crushing blows that hurl enemies back.' },
-  { id: 'claws', name: 'Claws', kind: 'melee', fist: true, dmg: 30, rate: 0.26, range: 6.2, arc: 110, desc: 'Triple blades on both fists. Fast raking slashes, right hand then left.' },
-  { id: 'lucille', name: 'Lucille', kind: 'melee', dmg: 100, rate: 0.75, range: 6.2, arc: 135, kb: 12, desc: 'A baseball bat wrapped in barbed wire. Brutal, and it knocks them flying.' },
-  { id: 'machete', name: 'Machete', kind: 'melee', dmg: 54, rate: 0.42, range: 6.2, arc: 125, desc: 'A broad survival blade. Fast, heavy chops.' },
-  { id: 'fireaxe', name: 'Fire Axe', kind: 'melee', dmg: 135, rate: 0.95, range: 6.2, arc: 150, desc: 'Hickory-handled rescue axe, red head with a bright steel edge and a glass-breaker spike. Chops alternate with wide cuts.' },
-  { id: 'sledge', name: 'Sledgehammer', kind: 'melee', dmg: 185, rate: 1.3, range: 6.2, arc: 110, kb: 17, desc: 'A long-handled demolition hammer. Slow, and nothing stands up to it.' },
-  { id: 'chainsaw', name: 'Chainsaw', kind: 'melee', dmg: 30, rate: 0.2, range: 6.2, arc: 90, kb: 3, desc: 'Roaring two-handed saw. Hold the attack to keep the motor running: it drives in, slashes down across, then rips level, over and over.' },
-  { id: 'whip', name: 'Bullwhip', kind: 'melee', dmg: 55, rate: 0.5, range: 9.5, arc: 50, desc: 'A long lash with the longest reach of any melee weapon.' },
+  { id: 'knife', name: 'Combat Knife', kind: 'melee', dmg: 34, rate: 0.3, range: 4.1, arc: 70, desc: 'Fast and vicious up close.' },
+  { id: 'sword', name: 'Longsword', kind: 'melee', dmg: 70, rate: 0.55, range: 4.1, arc: 165, desc: 'Wide sweeping cuts.' },
+  { id: 'fencing', name: 'Fencing Sword', kind: 'melee', dmg: 56, rate: 0.4, range: 4.5, arc: 95, desc: 'A duelling sword with a polished bell guard and a long, needle-fine blade. A deep lunge that out-reaches everything, then a quick diagonal slash.' },
+  { id: 'katana', name: 'Katana', kind: 'melee', dmg: 52, rate: 0.42, range: 4.1, arc: 120, desc: 'Folded steel. Quick, clean cuts.' },
+  { id: 'spear', name: 'War Spear', kind: 'melee', dmg: 86, rate: 0.7, range: 5.5, arc: 40, desc: 'Long reach, wide sweeping thrusts.' },
+  { id: 'axe', name: 'Battle Axe', kind: 'melee', dmg: 118, rate: 0.9, range: 4.1, arc: 150, desc: 'A one-hand viking bearded axe with brass inlay. Swings alternate overhead chops and wide cuts.' },
+  { id: 'warhammer', name: 'Warhammer', kind: 'melee', dmg: 140, rate: 1.1, range: 4.1, arc: 100, kb: 12, desc: 'Crushing blows that hurl enemies back.' },
+  { id: 'claws', name: 'Claws', kind: 'melee', fist: true, dmg: 30, rate: 0.26, range: 4.1, arc: 110, desc: 'Triple blades on both fists. Fast raking slashes, right hand then left.' },
+  { id: 'lucille', name: 'Lucille', kind: 'melee', dmg: 100, rate: 0.75, range: 4.1, arc: 135, kb: 12, desc: 'A baseball bat wrapped in barbed wire. Brutal, and it knocks them flying.' },
+  { id: 'machete', name: 'Machete', kind: 'melee', dmg: 54, rate: 0.42, range: 4.1, arc: 125, desc: 'A broad survival blade. Fast, heavy chops.' },
+  { id: 'fireaxe', name: 'Fire Axe', kind: 'melee', dmg: 135, rate: 0.95, range: 4.1, arc: 150, desc: 'Hickory-handled rescue axe, red head with a bright steel edge and a glass-breaker spike. Chops alternate with wide cuts.' },
+  { id: 'sledge', name: 'Sledgehammer', kind: 'melee', dmg: 185, rate: 1.3, range: 4.1, arc: 110, kb: 17, desc: 'A long-handled demolition hammer. Slow, and nothing stands up to it.' },
+  { id: 'chainsaw', name: 'Chainsaw', kind: 'melee', dmg: 30, rate: 0.2, range: 4.1, arc: 90, kb: 3, desc: 'Roaring two-handed saw. Hold the attack to keep the motor running: it drives in, slashes down across, then rips level, over and over.' },
+  { id: 'whip', name: 'Bullwhip', kind: 'melee', dmg: 55, rate: 0.5, range: 6.3, arc: 50, desc: 'A long lash with the longest reach of any melee weapon.' },
   { id: 'alienblaster', tap: true, tapMin: 0.2, blast: true, name: 'Alien Blaster', kind: 'gun', dmg: 46, rate: 0.26 /* slower fire, also when tapping (Nutty 2026-11-19) */, mag: 14, reload: 1.3, spread: 0.006, auto: false, quiet: true, tracer: [0.45, 0.2, 0.9], beamLen: 9, kick: 0.35, fall: [40, 90, 0.7], hand: 13, rec: { v: 0.7, h: 0.3, ret: 0.9 }, desc: 'Halo: a pearl-white alien pistol with no barrel, only four rings. Throws dark purple plasma blasts as fast as you can pull the trigger.' },
   { id: 'pistol', tap: true, name: 'Striker Pistol', kind: 'gun', dmg: 27, rate: 0.2, mag: 17, reload: 1.1, spread: 0.008, auto: false, fall: [25, 60, 0.55], hand: 14, rec: { v: 1.3, h: 0.4, ret: 0.85 }, desc: 'Polymer service pistol. Fast and reliable, 17 in the mag.' },
   { id: 'smg', name: 'Tactical SMG', kind: 'gun', dmg: 13, rate: 0.068, mag: 36, reload: 1.6, spread: 0.035, auto: true, fall: [18, 48, 0.5], hand: 13, rec: { v: 0.22, h: 0.42, ret: 0.6, grow: 0.04, cap: 9, bloom: 0.0022 }, desc: 'Compact and flat-shooting. Sprays fast at close range.' },
@@ -206,7 +206,7 @@ export const RETIRED = [
   { id: 'sawedoff', name: 'Shorty Pump', kind: 'gun', dmg: 11, pellets: 10, rate: 0.55, mag: 5, reload: 2.2, spread: 0.115, auto: false, kick: 1.2, desc: 'Fourteen-inch pump with a bird\'s-head grip. Devastating up close.' },
 ];
 // Bare hands: what you fight with when the loadout is all gear. Not on the weapon wall.
-export const BARE = { id: 'bare', name: 'Bare Hands', kind: 'melee', fist: true, dmg: 12 /* Nutty 2026-11-18: fists hit far softer than a real melee weapon (about a third) */, rate: 0.3, range: 6.2, arc: 146, desc: 'Nothing but your fists.' };
+export const BARE = { id: 'bare', name: 'Bare Hands', kind: 'melee', fist: true, dmg: 12 /* Nutty 2026-11-18: fists hit far softer than a real melee weapon (about a third) */, rate: 0.3, range: 4.1, arc: 146, desc: 'Nothing but your fists.' };
 export const WEAPON_BY_ID = Object.fromEntries([...WEAPONS, ...RETIRED, BARE].map((w) => [w.id, w]));
 // The weapon wall has three tiers: 1 melee, 2 guns, 3 gear. A loadout is two picks from tiers 1-2 and one from tier 3,
 // kept in that order ([weapon, weapon, gear]).
@@ -219,7 +219,7 @@ export const BIOMES = [
   {
     id: 'graveyard', name: 'The Graveyard', seedTex: 101,
     groundCols: [[0.2, 0.22, 0.15], [0.3, 0.3, 0.2], [0.23, 0.2, 0.16]], ground: 'pebbles',
-    sky: [0x1b1f33, 0x55506a], fog: 0x3d3c4f, fogDensity: 0.0125, sun: 0xb0b8ff, sunI: 1.4, hemi: [0x8088b0, 0x2a2418], hemiI: 0.7,
+    sky: [0x121a2e, 0x3a4a62], fog: 0x2c394a, fogDensity: 0.0125, sun: 0xa9c6ff, sunI: 0.9, hemi: [0x6f8fb8, 0x2c3430], hemiI: 0.98, // (moonlight is blue-teal; the stage was one purple)
     props: ['tomb', 'cross', 'deadtree', 'mausoleum', 'rock', 'lantern'], mobTint: 0x9aa58a,
   },
   {
@@ -231,13 +231,13 @@ export const BIOMES = [
   {
     id: 'desert', name: 'Scorched Desert', seedTex: 303,
     groundCols: [[0.62, 0.48, 0.3], [0.75, 0.6, 0.4], [0.55, 0.38, 0.24]], ground: 'smooth',
-    sky: [0x3c6aa8, 0xf0c890], fog: 0xd9b48a, fogDensity: 0.0085, sun: 0xffe2b0, sunI: 2.6, hemi: [0xbfd4ff, 0x7a5a38], hemiI: 0.9,
+    sky: [0x3c6aa8, 0xf0c890], fog: 0xd9b48a, fogDensity: 0.0085, sun: 0xffc88a, sunI: 2.6, hemi: [0xbfd4ff, 0x7a5a38], hemiI: 0.9,
     props: ['mesa', 'cactus', 'rock', 'bones', 'pillar'], mobTint: 0xc29a6a,
   },
   {
     id: 'frozen', name: 'Frozen Peaks', seedTex: 404,
     groundCols: [[0.78, 0.84, 0.9], [0.92, 0.95, 1.0], [0.6, 0.66, 0.74]], ground: 'smooth',
-    sky: [0x6d8cb8, 0xdde8f5], fog: 0xb8c8dc, fogDensity: 0.0085, sun: 0xe8f0ff, sunI: 2.0, hemi: [0xcfe0ff, 0x5a6578], hemiI: 0.9,
+    sky: [0x5880b8, 0xf0d6bc], fog: 0xc0c8d6, fogDensity: 0.0085, sun: 0xffe0c0, sunI: 2.2, hemi: [0xcfe0ff, 0x5a6578], hemiI: 0.9,
     props: ['snowpine', 'icecrystal', 'rock', 'snowrock'], mobTint: 0xa8c4dc,
   },
   {
@@ -256,7 +256,7 @@ export const BIOMES = [
   {
     id: 'springs', name: 'Hot Springs Valley', seedTex: 707,
     groundCols: [[0.2, 0.38, 0.12], [0.3, 0.48, 0.16], [0.34, 0.3, 0.16]], ground: 'pebbles',
-    sky: [0x4a90e0, 0xcfe9f0], fog: 0xd2e8e4, fogDensity: 0.0075, sun: 0xfff2d2, sunI: 2.5, hemi: [0xcfe6ff, 0x4f7a34], hemiI: 0.95,
+    sky: [0x3f72b8, 0xf4d4a8], fog: 0xd6d4c0, fogDensity: 0.0075, sun: 0xffc486, sunI: 2.8, hemi: [0xcfe6ff, 0x4f7a34], hemiI: 0.95,
     props: ['pine', 'log', 'rock', 'mushroom'], mobTint: 0x7a9a6a,
   },
   // Index 7: the hidden space map. Only joins the stage pool once the game has been beaten on Hard (see stageIdx).
@@ -271,13 +271,13 @@ export const BIOMES = [
   {
     id: 'waterfall', name: 'Waterfall Valley', seedTex: 909, tex: 'springs', stage: 6,
     groundCols: [[0.18, 0.36, 0.12], [0.28, 0.46, 0.16], [0.32, 0.3, 0.17]], ground: 'pebbles',
-    sky: [0x3d7fd0, 0xd8ecf2], fog: 0xcfe4e6, fogDensity: 0.0068, sun: 0xfff3d8, sunI: 2.6, hemi: [0xcfe6ff, 0x4a7a34], hemiI: 0.95,
+    sky: [0x3d72b8, 0xf4d6ac], fog: 0xd4d4c2, fogDensity: 0.0068, sun: 0xffc486, sunI: 2.8, hemi: [0xcfe6ff, 0x4a7a34], hemiI: 0.95,
     props: ['pine', 'log', 'rock', 'mushroom'], mobTint: 0x7a9a6a,
   },
   {
     id: 'clearing', name: 'Forest Clearing', seedTex: 1010, tex: 'forest', stage: 1,
     groundCols: [[0.14, 0.2, 0.08], [0.24, 0.3, 0.11], [0.2, 0.15, 0.08]], ground: 'pebbles',
-    sky: [0x2f6ac8, 0xf2d29a], fog: 0xb8b29a, fogDensity: 0.0078, sun: 0xffd29a, sunI: 3.0, hemi: [0xa0b8d0, 0x3a3020], hemiI: 0.8,
+    sky: [0x34659f, 0xf2d09a], fog: 0xb8b09a, fogDensity: 0.0078, sun: 0xffc486, sunI: 3.0, hemi: [0xa0b8d0, 0x3a3020], hemiI: 0.95,
     props: ['pine', 'rock', 'log', 'mushroom'], mobTint: 0x6f8f5a,
   },
   {
@@ -289,7 +289,7 @@ export const BIOMES = [
   {
     id: 'ruins', name: 'Misty Ruins', seedTex: 1212, tex: 'meadow', stage: 0,
     groundCols: [[0.22, 0.3, 0.14], [0.3, 0.36, 0.2], [0.3, 0.3, 0.24]], ground: 'pebbles',
-    sky: [0x6688b8, 0xeae8de], fog: 0xc4c8c2, fogDensity: 0.008, sun: 0xffe0b0, sunI: 2.2, hemi: [0xb0c0d0, 0x40402a], hemiI: 0.9,
+    sky: [0x5078b4, 0xf2d2a6], fog: 0xcec6b2, fogDensity: 0.008, sun: 0xffc27e, sunI: 2.6, hemi: [0xb0c0d0, 0x40402a], hemiI: 0.9,
     props: ['pine', 'rock', 'pillar', 'log'], mobTint: 0x8a9a7a,
   },
 ];
@@ -626,7 +626,7 @@ export const POWERUPS = [
   { id: 'rr_secondskin', rr: true, kind: 'stat', icon: '✚', name: 'Second Skin', desc: '+3 HP per second', apply: (s) => { s.regen += 3; } },
   { id: 'rr_echo', rr: true, kind: 'stat', icon: '✚', name: 'Echo', desc: 'Your signature power throws one more', apply: (s) => { s.extra += 1; } },
   { id: 'rr_lucky', rr: true, kind: 'stat', icon: '♣', name: 'Lucky Streak', desc: '+6% double-damage chance and +20% PC from kills', apply: (s) => { s.crit = Math.min(0.75, s.crit + 0.06); s.greed *= 1.2; } },
-  { id: 'phoenix', kind: 'special', lv: false, icon: '♨', crate: 2, name: 'Phoenix Feather', desc: 'Rise again once when you fall (stacks, per run)', apply: (s) => (s.phoenix += 1) },
+  { id: 'phoenix', kind: 'special', lv: false, icon: '♨', crate: 1.5, /* found only in Legendary chests (Nutty 2026-11-28: 2nd life must be rare; it was the most common special) */ name: 'Phoenix Feather', desc: 'Rise again once when you fall (stacks, per run)', apply: (s) => (s.phoenix += 1) },
   { id: 'greed', kind: 'special', lv: false, icon: '¢', crate: 2, name: 'Midas Touch', desc: '+30% PC from kills', apply: (s) => (s.greed *= 1.3) },
   // Crate-only specials: trade-offs and new flavours, so a crate is rarely the same pick twice.
   { id: 'titan', kind: 'special', lv: false, icon: '⛫', crate: 1.5, name: "Titan's Heart", desc: '+60 max HP, but 4% slower', apply: (s) => { s.maxHp += 60; s.speed *= 0.96; } },
@@ -641,7 +641,78 @@ export const POWERUPS = [
   { id: 'feast', kind: 'special', lv: false, icon: '✺', crate: 1.3, name: 'Elemental Feast', desc: 'Every cooldown you cast heals 4% of your health (stacks)', apply: (s) => (s.castHeal += 0.04) },
   { id: 'momentum', kind: 'special', lv: false, icon: '✺', crate: 1.3, name: 'Momentum', desc: 'Every cooldown you cast makes you run 45% faster for 3 seconds (stacks)', apply: (s) => (s.castHaste += 3) },
   { id: 'resonance', kind: 'special', lv: false, icon: '✺', crate: 1.1, name: 'Resonance', desc: 'Every cooldown you cast also bursts your element out around you, hitting everything close (stacks)', apply: (s) => (s.castNova += 1) },
+  /* Element levels (Nutty 2026-11-28): a level-up card that lifts your whole element one level, up to level 10. */
+  { id: 'ellv', kind: 'stat', lv: false, icon: '⬆', name: 'Element Level', desc: 'Your element gains a level', apply: (s) => { if (s.elv >= 9) return; s.elv++; for (const k of ['q', 'r', 'e']) { s.mast[k].dmg *= 1.1; s.mast[k].cd *= 0.96; } } },
   { id: 'heal', kind: 'stat', lv: false, icon: '✚', name: 'Healing Draught', desc: 'Fully healed', apply: (s, p) => (p.hp = s.maxHp) },
+];
+
+/* Gun-only power-ups (Nutty 2026-11-28: at least 20). Each one works while a gun is in your hands; stats are recounted on every weapon swap. */
+const gp = (id, icon, name, desc, fn, crate = 1.4) => ({ id: 'gp_' + id, gun: true, kind: 'special', lv: false, icon, crate, name, desc: 'Guns only: ' + desc + ' (stacks)', apply: (s, p) => { const w = p && p.weapon; if (w && w.kind === 'gun') fn(s); } });
+export const GUN_PUS = [
+  gp('hollow', '⁍', 'Hollow Points', '+12% bullet damage', (s) => (s.dmg *= 1.12)),
+  gp('trigger', '≫', 'Hair Trigger', 'fire 10% faster', (s) => (s.rate *= 1.1)),
+  gp('ap', '➵', 'Armour Piercing', 'every bullet passes through one more enemy', (s) => (s.g.pierce += 1)),
+  gp('steady', '◎', 'Steady Aim', '25% tighter spread', (s) => (s.g.spread *= 0.75)),
+  gp('brake', '⊟', 'Muzzle Brake', '30% less recoil', (s) => (s.g.recoil *= 0.7)),
+  gp('marksman', '⌖', 'Marksman', 'headshots hit 25% harder', (s) => (s.g.head += 0.25)),
+  gp('last', '❶', 'Last Round', 'the last bullet in every magazine hits three times as hard', (s) => (s.g.last += 1)),
+  gp('first', '✪', 'Opening Shot', 'the first shot after a reload hits twice as hard', (s) => (s.g.first += 1)),
+  gp('free', '∞', 'Scavenger Rounds', '12% of your shots cost no ammo', (s) => (s.g.free = Math.min(0.6, s.g.free + 0.12))),
+  gp('killload', '↺', 'Kill Feed', 'every gun kill loads 10% of a magazine back', (s) => (s.g.killload += 0.1)),
+  gp('incend', '🔥', 'Incendiary Rounds', 'bullets set enemies on fire', (s) => (s.elem.fire += 1)),
+  gp('cryo', '❄', 'Cryo Rounds', 'bullets chill enemies and can freeze them', (s) => (s.elem.frost += 1)),
+  gp('shock', '⚡', 'Shock Rounds', 'bullets arc lightning to one more enemy', (s) => (s.elem.storm += 1)),
+  gp('buck', '⁘', 'Extra Buckshot', 'shotguns fire 2 more pellets, other guns hit 6% harder', (s) => { s.g.pellets += 2; s.g.solo *= 1.06; }),
+  gp('stop', '⮕', 'Stopping Power', 'bullets shove enemies back', (s) => (s.kb += 3)),
+  gp('blood', '♥', 'Blood Rounds', 'bullets heal you for 2% of their damage', (s) => (s.lifesteal += 0.02)),
+  gp('slinger', '✧', 'Gunslinger', '+8% critical hit chance', (s) => (s.crit = Math.min(0.75, s.crit + 0.08))),
+  gp('rungun', '➤', 'Run and Gun', 'move 8% faster', (s) => (s.speed *= 1.08)),
+  gp('quick', '↻', 'Quick Draw', 'reload 20% faster', (s) => (s.reload *= 0.8)),
+  gp('deep', '▭', 'Deep Pockets', '+25% magazine', (s) => (s.mag *= 1.25)),
+  gp('blank', '◍', 'Point Blank', '+25% damage within 12 metres', (s) => (s.g.near += 0.25)),
+  gp('long', '⟶', 'Long Shot', '+25% damage beyond 40 metres', (s) => (s.g.far += 0.25)),
+  gp('coup', '☠', 'Coup de Grace', '+35% damage to enemies below a third of their health', (s) => (s.execute += 0.35)),
+];
+
+/* Weapon rarity and evolutions (Nutty 2026-11-28). Every weapon starts a run Common. A Weapon Forge from a chest lifts the weapon in
+   your hands one step; the step after Legendary evolves it: a new name, the biggest damage step and its own perk while you hold it. */
+export const WEAPON_RARITY = [
+  { name: 'Common', css: '#e9e4d6', mul: 1 }, { name: 'Uncommon', css: '#62d86a', mul: 1.15 }, { name: 'Rare', css: '#58aaff', mul: 1.32 },
+  { name: 'Epic', css: '#b86bff', mul: 1.52 }, { name: 'Legendary', css: '#ffb428', mul: 1.75 }, { name: 'Evolved', css: '#ff5a4a', mul: 2.1 },
+];
+const fire = (n) => (s) => (s.elem.fire += n), storm = (n) => (s) => (s.elem.storm += n), frost = (n) => (s) => (s.elem.frost += n);
+export const WEAPON_EVO = {
+  knife: ['Viper Fang', 'attacks 25% faster and every cut burns like venom', (s) => { s.rate *= 1.25; s.elem.fire += 1; }],
+  sword: ['Dawnbreaker', 'the blade burns what it cuts and reaches 20% farther', (s) => { s.elem.fire += 2; s.reach += 0.2; }],
+  fencing: ['Storm Needle', 'every hit arcs lightning to two more enemies', storm(2)],
+  katana: ['Moonlit Edge', '+25% critical hit chance', (s) => (s.crit = Math.min(0.8, s.crit + 0.25))],
+  spear: ['Dragon Lance', 'reaches 25% farther and throws enemies back', (s) => { s.reach += 0.25; s.kb += 8; }],
+  axe: ['Headsman', '+70% damage to enemies below a third of their health', (s) => (s.execute += 0.7)],
+  warhammer: ['Earthshaker', 'enemies it kills explode, and every blow throws them back', (s) => { s.burst += 2; s.kb += 8; }],
+  claws: ['Feral Talons', 'every hit heals you for 6% of its damage', (s) => (s.lifesteal += 0.06)],
+  lucille: ['Lucille Unchained', 'burns what it hits and throws it back', (s) => { s.elem.fire += 2; s.kb += 8; }],
+  machete: ['Jungle Reaper', 'attacks 20% faster and heals you for 4% of its damage', (s) => { s.rate *= 1.2; s.lifesteal += 0.04; }],
+  fireaxe: ['Inferno Axe', 'everything it hits burns for a long time', fire(4)],
+  sledge: ['Titan Maul', 'enemies it kills explode hard', (s) => (s.burst += 3)],
+  chainsaw: ['Ripsaw', 'heals you for 5% of its damage and chills what it tears', (s) => { s.lifesteal += 0.05; s.elem.frost += 1; }],
+  whip: ['Thunder Lash', 'every crack arcs lightning to two more enemies', storm(2)],
+  smg: ['Hornet', 'fires 20% faster with a 40% bigger magazine', (s) => { s.rate *= 1.2; s.mag *= 1.4; }],
+  ar: ['Vanguard', '+20% critical hit chance', (s) => (s.crit = Math.min(0.8, s.crit + 0.2))],
+  ak: ['Red Fury', 'burning rounds that pass through one more enemy', (s) => { s.elem.fire += 2; s.g.pierce += 1; }],
+  shotgun: ["Dragon's Breath", '3 more pellets and every pellet burns', (s) => { s.g.pellets += 3; s.elem.fire += 2; }],
+  coach: ['Thunderclap', 'both barrels arc lightning and throw enemies back', (s) => { s.elem.storm += 2; s.kb += 8; }],
+  pdw: ['Whisper', 'fires 15% faster and headshots hit 40% harder', (s) => { s.rate *= 1.15; s.g.head += 0.4; }],
+  longbow: ['Stormbow', 'every arrow arcs lightning to three more enemies', storm(3)],
+  grenadel: ['Cluster Launcher', 'enemies it kills explode again', (s) => (s.burst += 3)],
+  rocket: ['Doomsday', 'reloads 35% faster', (s) => (s.reload *= 0.65)],
+  minigun: ['Meat Grinder', 'heals you for 3% of its damage and never jams your stride: +10% move speed', (s) => { s.lifesteal += 0.03; s.speed *= 1.1; }],
+  pulse: ['Nova Cannon', 'every pulse chills and arcs lightning', (s) => { s.elem.frost += 1; s.elem.storm += 1; }],
+};
+export const evoOf = (w) => WEAPON_EVO[w.id] || (w.kind === 'gun' ? [w.name + ' Prime', '+15% critical hit chance and 20% faster reload', (s) => { s.crit = Math.min(0.8, s.crit + 0.15); s.reload *= 0.8; }] : [w.name + ' Ascendant', 'reaches 15% farther and heals you for 4% of its damage', (s) => { s.reach += 0.15; s.lifesteal += 0.04; }]);
+export const canForge = (w) => !!w && (w.kind === 'gun' || w.kind === 'melee') && w.tier !== 3 && w.id !== 'bare';
+export const FORGE_PUS = [
+  { id: 'forge', kind: 'special', lv: false, icon: '⚒', crate: 9, name: 'Weapon Forge', desc: 'The weapon in your hands goes up one rarity: Common, Uncommon, Rare, Epic, Legendary. One more forge after Legendary evolves it.', apply: () => {} },
+  { id: 'forge2', kind: 'special', lv: false, icon: '⚒', crate: 2, name: 'Master Forge', desc: 'The weapon in your hands goes up two rarities at once. Past Legendary it evolves.', apply: () => {} },
 ];
 
 // Elemental power-ups: every level-up offers all five and each one stacks without limit.
@@ -653,9 +724,31 @@ export const ELEMENTS = [
   el('earth', '⛰', 'Earth', '#b99062', '+25 max HP and take 6% less damage.', (s) => { s.maxHp += 25; s.armor = 1 - (1 - s.armor) * 0.94; }),
   el('wind', '🌪', 'Wind', '#9fe8c0', '+7% move speed, +6% attack speed and 4% faster cooldowns.', (s) => { s.speed *= 1.07; s.rate *= 1.06; s.cdr *= 0.96; }),
 ];
-export const LEVELUPS = POWERUPS.filter((p) => p.lv !== false && p.id !== 'extra'); // stats, masteries, and the blades/aura/burst/magnet family
+export const CHEST_ONLY = new Set(['orbit', 'aura', 'burst', 'magnet', 'reach', 'rr_twinblades', 'rr_embers', 'rr_deathpop']);
+export const LEVELUPS = POWERUPS.filter((p) => p.lv !== false && p.id !== 'extra' && !CHEST_ONLY.has(p.id)); // stats, masteries, and the blades/aura/burst/magnet family
 // What a special crate can hold: every special above plus the five elements.
-export const CRATE_POOL = [...POWERUPS.filter((p) => p.kind === 'special'), ...ELEMENTS.map((e) => ({ ...e, crate: 1.2 }))];
+export const CRATE_POOL = [...POWERUPS.filter((p) => p.kind === 'special' || CHEST_ONLY.has(p.id)), ...ELEMENTS.map((e) => ({ ...e, crate: 1.2 })), ...GUN_PUS, ...FORGE_PUS];
+
+/* Chest rarity (Nutty 2026-11-28): the chest's colour and the colour of its light tell you what it is; a rarer chest costs more and
+   holds better things. share = how many chests in a hundred are of that kind. */
+export const CHEST_RARITY = [
+  { name: 'Common', css: '#e9e4d6', light: [1.0, 0.95, 0.82], tint: 0xffffff, price: 1, share: 58 },
+  { name: 'Rare', css: '#58aaff', light: [0.3, 0.62, 1.0], tint: 0x5c9cff, price: 1.6, share: 26 },
+  { name: 'Epic', css: '#b86bff', light: [0.68, 0.36, 1.0], tint: 0xa860ff, price: 2.6, share: 12 },
+  { name: 'Legendary', css: '#ffb428', light: [1.0, 0.66, 0.12], tint: 0xffc23a, price: 4, share: 4 },
+];
+const TIER3 = new Set(['phoenix', 'forge2']);
+const TIER2 = new Set(['gp_ap', 'gp_last', 'gp_free', 'gp_shock', 'gp_incend', 'gp_cryo', 'orbit', 'aura', 'burst', 'wildmagic', 'resonance', 'rr_twinblades', 'rr_embers', 'rr_deathpop']);
+const TIER0 = new Set(['forge', 'gp_hollow', 'gp_trigger', 'gp_steady', 'gp_brake', 'gp_rungun', 'gp_quick', 'gp_deep', 'gp_stop', 'titan', 'glass', 'berserk', 'rush', 'siphon', 'bulwark', 'adrenaline', 'greed', 'bigmag', 'fastreload', 'heavy', 'learn']);
+// Which kind of chest a power-up belongs in: 0 Common ... 3 Legendary. The elements and the power-ups for your own cooldowns are Rare.
+export const chestTier = (pu) => (pu.id === 'forge' ? -1 : TIER3.has(pu.id) ? 3 : TIER2.has(pu.id) ? 2 : TIER0.has(pu.id) ? 0 : 1);
+// The rarity of chest number `id` on the map with this seed: the same on every player's screen.
+export function chestRarity(seed, id) {
+  let h = ((seed >>> 0) ^ Math.imul(id + 1, 0x9e3779b1)) >>> 0; h = Math.imul(h ^ (h >>> 15), 0x85ebca6b) >>> 0; h = (h ^ (h >>> 13)) >>> 0;
+  let x = h % 100;
+  for (let i = 0; i < CHEST_RARITY.length; i++) { x -= CHEST_RARITY[i].share; if (x < 0) return i; }
+  return 0;
+}
 
 // Names for the ability masteries depend on the character's own moves.
 // "One More": what the extra cast is depends on the character's Q power.
@@ -668,6 +761,7 @@ export const EXTRA_BY_CLASS = {
   rime: { name: 'More Crystals', desc: 'Ice Shards summons 2 more crystals per cast (stacks)' },
 };
 export function puInfo(pu, cls) {
+  if (pu.id === 'ellv') { const nm = cls && cls.id !== 'none' ? cls.name : 'Element'; return { name: nm + ' Level Up', desc: nm + ' gains a level (up to 10): all three of your cooldowns hit 10% harder and recharge 4% faster' }; }
   if (pu.kind === 'extra') return EXTRA_BY_CLASS[cls.id] || { name: pu.name, desc: pu.desc };
   if (pu.kind !== 'ability') return { name: pu.name, desc: pu.desc };
   const nm = pu.key === 'd' ? 'Dash' : cls[pu.key] ? cls[pu.key].name : 'Power ' + ({ q: 1, r: 2, e: 3 })[pu.key];
@@ -781,11 +875,13 @@ function abPu(cls, ab) {
 }
 export const AB_PUS = CLASSES.flatMap((c) => [c.q, c.r, c.e, ...(c.more || [])].map((ab) => abPu(c, ab)));
 export const AB_PU_BY_AB = Object.fromEntries(AB_PUS.map((p) => [p.ab, p]));
-export const POWERUP_BY_ID = Object.fromEntries([...POWERUPS, ...ELEMENTS, ...DUEL_PICKS, ...AB_PUS].map((p) => [p.id, p]));
+export const POWERUP_BY_ID = Object.fromEntries([...POWERUPS, ...ELEMENTS, ...DUEL_PICKS, ...AB_PUS, ...GUN_PUS, ...FORGE_PUS].map((p) => [p.id, p]));
 
 // Every level-up offers ten cards: six fixed picks, a random physical attack power-up, a random element,
 // a random utility stat and a random power mastery.
-const PHYSICAL = ['orbit', 'aura', 'burst', 'rate', 'leech', 'crit', 'execute', 'bigmag', 'fastreload', 'heavy'];
+/* Level-ups and chests hand out different things (Nutty 2026-11-28). Levels: plain stats, attack perks and masteries. Chests only:
+   Orbiting Blades, the fire ring (Scorching Aura), Soul Burst, Magnet, the elements, the power-ups for your own cooldowns and every special. */
+const PHYSICAL = ['rate', 'leech', 'crit', 'execute', 'bigmag', 'fastreload', 'heavy'];
 const UTILITY = ['hp', 'cd', 'armor', 'learn'];
 const MASTERY = POWERUPS.filter((p) => p.kind === 'ability').map((p) => p.id);
 // Nutty 2026-11-12 14:42: the cards are random every level (ten of them again, Nutty 2026-11-12 21:59; no repeats), and one or two are always elemental
@@ -799,6 +895,7 @@ const EL_OF = { fire: 'pyre', frost: 'rime', storm: 'tempest', earth: 'bastion',
 const CAST_PUS = new Set(['eldmg', 'extra', 'wildmagic', 'feast', 'momentum', 'resonance', 'rr_echo']);
 const SLOT_PUS = { rr_qover: 'q', rr_fover: 'r', rr_gover: 'e' };
 export function puOk(pu, cls, own) {
+  if (pu.id === 'ellv') return !!cls && ['q', 'r', 'e'].some((k) => cls[k]);
   if (!own) return true;
   if (pu.kind === 'abpu') return own.has(pu.cls) && ['q', 'r', 'e'].some((k) => cls && cls[k] && cls[k].id === pu.ab);
   if (pu.kind === 'element') return own.has(EL_OF[pu.el]);
@@ -807,18 +904,21 @@ export function puOk(pu, cls, own) {
   if (CAST_PUS.has(pu.id)) return !!cls && ['q', 'r', 'e'].some((k) => cls[k]);
   return true;
 }
-export function levelOffer(cls, own) {
+export function levelOffer(cls, own, who) {
   const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const mine = cls ? shuffle(['q', 'r', 'e'].map((k) => cls[k] && AB_PU_BY_AB[cls[k].id]).filter(Boolean)) : [];
-  const el = mine.slice(0, mine.length ? 1 + (Math.random() < 0.5 ? 1 : 0) : 0);
-  const pool = shuffle([...['dmg', 'spd', 'jump', 'eldmg', ...(hasSignature(cls) ? ['extra'] : []), 'regen', ...PHYSICAL, ...UTILITY, ...MASTERY].map((id) => POWERUP_BY_ID[id]).filter(Boolean), ...ELEMENTS].filter((p) => puOk(p, cls, own)));
+  const el = []; void mine; // (the power-ups for your own cooldowns come from chests now)
+  const pool = shuffle([...['dmg', 'spd', 'jump', 'eldmg', ...(hasSignature(cls) ? ['extra'] : []), 'regen', ...PHYSICAL, ...UTILITY, ...MASTERY].map((id) => POWERUP_BY_ID[id]).filter(Boolean), ...POWERUPS.filter((p) => p.kind === 'stat' && !p.rr && p.lv !== false && !['dmg', 'spd', 'jump', 'eldmg', 'regen', 'rate', 'leech', 'hp', 'cd', 'armor'].includes(p.id))].filter((p) => !CHEST_ONLY.has(p.id)).filter((p) => puOk(p, cls, own)));
+  /* the element's own level card while it is below level 10, and two gun cards while a gun is carried (who = { elv, guns }) */
+  if (who && who.elv < 9 && cls && ['q', 'r', 'e'].some((k) => cls[k])) el.push(POWERUP_BY_ID.ellv);
+  if (who && who.guns) el.push(...shuffle(GUN_PUS).slice(0, 2));
   return shuffle([...el, ...pool.slice(0, 10 - el.length)]);
 }
 
 // A reroll: ten different picks drawn from the 30 reroll power-ups, never any that are on screen now.
 export function rerollOffer(current, cls, own) {
   const cur = new Set((current || []).map((o) => o.id));
-  const pool = POWERUPS.filter((p) => p.rr && !cur.has(p.id) && (p.id !== 'rr_echo' || hasSignature(cls)) && puOk(p, cls, own));
+  const pool = POWERUPS.filter((p) => p.rr && !CHEST_ONLY.has(p.id) && !cur.has(p.id) && (p.id !== 'rr_echo' || hasSignature(cls)) && puOk(p, cls, own));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   return pool.slice(0, 10);
 }
@@ -835,6 +935,7 @@ export function freshStats() {
     xpGain: 1, elem: { fire: 0, frost: 0, storm: 0, earth: 0, wind: 0 }, orbit: 0, aura: 0, burst: 0, magnet: 0, phoenix: 0, greed: 1,
     jump: 1, extra: 0, reach: 1, crit: 0, execute: 0, mag: 1, reload: 1, kb: 0,
     mast: { q: { dmg: 1, cd: 1 }, r: { dmg: 1, cd: 1 }, e: { dmg: 1, cd: 1 }, d: { dmg: 1, cd: 1 } },
+    elv: 0, wr: {}, g: { pierce: 0, spread: 1, recoil: 1, head: 1, last: 0, first: 0, free: 0, killload: 0, pellets: 0, solo: 1, near: 0, far: 0 }, // element level (0 = level 1), weapon rarity by weapon id, gun-only perks
     ab: {}, wild: 0, castHeal: 0, castHaste: 0, castNova: 0, // elemental chest power-ups (AB_PUS): per-cooldown perks by ability id, and the wild ones that fire on every cast
   };
 }

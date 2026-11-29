@@ -7,13 +7,13 @@ import { updateWeaponFlames } from './flameweapon.js';
 import { spawnDragon } from './dragon.js';
 import { spawnGolem, GOLEM } from './golem.js';
 import { spawnPolaris, POLARIS } from './polaris.js';
-import { CONFIG, DUEL, GRAV, HEAL, FLAME, CLASSES, CLASS_BY_ID, WEAPONS, WEAPON_BY_ID, DASH, freshStats, XP, puInfo, ZONE_K, zoneOf, mixClass, HORDE } from './data.js';
+import { CONFIG, DUEL, GRAV, HEAL, FLAME, CLASSES, CLASS_BY_ID, WEAPONS, WEAPON_BY_ID, DASH, freshStats, XP, puInfo, ZONE_K, zoneOf, mixClass, HORDE, WEAPON_RARITY, evoOf, canForge } from './data.js';
 import { makeHumanoid } from './models.js';
 import { animateWeapon, boltProto } from './weapons.js';
 import { launchArrow } from './longbow.js';
 import { applyMeta, metaPerks } from './meta.js';
 import { CHAR_BY_ID, CHARACTERS, makeCharacterModel, flushSwipes, setCharacterScale, STEP_KIND, stepAccum } from './characters.js';
-import { makeRiderBoard, rideStep, SKATE, newBoard, ollieBoard, groundTilt, RiderAnim, packBoard } from './skate.js';
+import { makeRiderBoard, rideStep, SKATE, newBoard, ollieBoard, groundTilt, RiderAnim, packBoard, trickStick, startTrick, findGrind, GRIND } from './skate.js';
 import { makeJetpack, jetFx, JET } from './jetpack.js';
 import { makeWings, setWings, WING } from './wings.js';
 import { Drone, Turret, TURRET } from './drone.js';
@@ -81,7 +81,7 @@ export class LocalPlayer {
     this.castT = 0;
     this.dash = null;
     this.blessings = [];
-    this.powerups = [];
+    this.powerups = []; this.wrx = {}; this.forgeDmg = 0;
     this.elemPending = 0; // elemental picks waiting for the player
     this.xp = 0; this.level = 0; this.xpNeed = XP.need(0); this.lastPick = null;
     this.orbitT = 0; this.auraT = 0; this.orbitHit = new Map(); this.orbitGroup = null; this.phoenixUsed = 0;
@@ -164,11 +164,34 @@ export class LocalPlayer {
   recomputeStats() {
     const s = this.baseStats();
     for (const b of this.blessings) b.apply(s, this);
+    if (this.forgeDmg) s.dmg *= 1 + 0.05 * this.forgeDmg;
     for (const p of this.powerups) if (p.id !== 'heal') p.apply(s, this);
+    /* weapon rarity (forged up from chests) and the perk of an evolved weapon while it is the one in your hands */
+    s.wr = this.wrx || (this.wrx = {});
+    let hw = null; try { hw = this.weapon; } catch (e) {}
+    if (hw && (s.wr[hw.id] | 0) >= 5) evoOf(hw)[2](s);
+    this._heldK = hw ? hw.id : '';
     s.orbit = Math.min(6, s.orbit); s.aura = Math.min(6, s.aura); // blades and fire ring stop stacking at six
     const ratio = this.hp / this.stats.maxHp;
     this.stats = s;
     this.hp = Math.min(s.maxHp, Math.max(1, ratio * s.maxHp));
+  }
+
+  // Damage multiplier for a hit from weapon wp: your stats, its rarity, and Extra Buckshot's bonus on single-bullet guns.
+  wr(id) { return Math.min(5, (this.wrx && this.wrx[id]) | 0); }
+  wd(wp) { return this.stats.dmg * WEAPON_RARITY[this.wr(wp.id)].mul * (wp.kind === 'gun' && !(wp.pellets > 1) ? this.stats.g.solo : 1); }
+  wname(wp) { return this.wr(wp.id) >= 5 ? evoOf(wp)[0] : wp.name; }
+  hasGun() { return this.weapons.some((id) => { const w = WEAPON_BY_ID[id]; return w && w.kind === 'gun'; }); }
+  // A Weapon Forge lifts the weapon in your hands (or, if that one cannot go higher, the next one you carry).
+  forge(steps) {
+    const ok = (w) => canForge(w) && this.wr(w.id) < 5;
+    let w = this.weapon; if (!ok(w)) w = this.weapons.map((id) => WEAPON_BY_ID[id]).find(ok);
+    const ui = this.game.ui;
+    if (!w) { this.forgeDmg = (this.forgeDmg || 0) + steps; if (ui) ui.toast('⚒ Every weapon is evolved: +' + 5 * steps + '% damage', 'good'); return; }
+    const t = Math.min(5, this.wr(w.id) + steps); (this.wrx || (this.wrx = {}))[w.id] = t;
+    const R = WEAPON_RARITY[t], e = evoOf(w);
+    if (ui) ui.toast(t >= 5 ? '⚒ ' + w.name + ' EVOLVED into ' + e[0] + ': ' + e[1] : '⚒ ' + w.name + ' is now ' + R.name + ' (+' + Math.round((R.mul - 1) * 100) + '% damage)', 'good');
+    if (t >= 5 && this.game.fx) { this.game.fx.shockwave([this.pos.x, this.pos.y + 0.1, this.pos.z], 9, 0xff5a4a, 0.8); this.game.audio.play('crate', 0.9); }
   }
 
   placeAt(x, z) {
@@ -180,6 +203,8 @@ export class LocalPlayer {
   // ---------- per frame ----------
   update(dt, input) {
     this.time += dt;
+    if (!this.board && input) input.trickStick = false;
+    if (this._heldK !== this.weapon.id) this.recomputeStats(); // gun-only power-ups and an evolved weapon's perk follow the weapon in your hands
     const g = this.game;
     const w = g.world;
     for (const k of ['q', 'r', 'e', 'd']) this.cds[k] = Math.max(0, this.cds[k] - dt);
@@ -249,7 +274,7 @@ export class LocalPlayer {
     } else if (this.climb) {
       this.climbStep(dt, f, s, input);
     } else if (this.board) {
-      this.rideBoard(dt, mx, mz, ml, sprint);
+      this.rideBoard(dt, mx, mz, ml, sprint, input);
     } else if (this.swing) {
       this.swingSteer(dt, mx, mz, ml); // on the web line: the swing itself carries you
     } else if (this.flyT > 0 && !this.onGround) {
@@ -264,9 +289,9 @@ export class LocalPlayer {
       this.vel.x += (mx * sp - this.vel.x) * Math.min(1, accel * dt);
       this.vel.z += (mz * sp - this.vel.z) * Math.min(1, accel * dt);
     }
-    if (k.has('Space') && this.onGround && !this.climb && !this.swing) { // (a web line that touches down ends first, not with a bounce)
+    if ((this.board ? input.pressed.has('Space') : k.has('Space')) && this.onGround && !this.climb && !this.swing) { // (a web line that touches down ends first, not with a bounce)
       this.vel.y = CONFIG.jump * (this.board ? SKATE.ollie : 1) * this.stats.jump; this.onGround = false; this.jumpT = this.time; g.audio.play('jump');
-      if (this.board) ollieBoard(this.board, mx, mz, ml); // ollie: the board pops under you (sideways input = kickflip)
+      if (this.board) { ollieBoard(this.board, mx, mz, ml); startTrick(this.board, this.board.kick > 0 ? 'kickflip' : this.board.kick < 0 ? 'heelflip' : 'ollie'); } // ollie: the board pops under you (sideways input = kickflip)
     }
     this.jetStep(dt, input);
     this.wingStep(dt, input, sprint);
@@ -278,20 +303,23 @@ export class LocalPlayer {
     this.btHang = false;
     const btAir = !!this.btHold && !this.onGround && !this.climb && !this.swing && !this.jet.on && !this.wing.soar && !this.dash, btK = btAir ? BT_AIR : 1;
     const sx0 = this.pos.x, sz0 = this.pos.z;
-    if (!this.climb) { if (!this.jet.on && !this.wing.soar) this.vel.y -= CONFIG.gravity * (muOn(LOWGRAV) ? GRAV_K : 1) * dt * btK; /* Low Gravity mutator: moon jumps */ this.pos.addScaledVector(this.vel, dt * btK); }
+    const grinding = !!(this.board && this.board.grind);
+    if (!this.climb && !grinding) { if (!this.jet.on && !this.wing.soar) this.vel.y -= CONFIG.gravity * (muOn(LOWGRAV) ? GRAV_K : 1) * dt * btK; /* Low Gravity mutator: moon jumps */ this.pos.addScaledVector(this.vel, dt * btK); }
     if (this.knock) { // a shove from the other duelist's hit: slides you back, fading over about 0.4 s
       this.pos.x += this.knock.x * dt; this.pos.z += this.knock.z * dt;
       const kd = Math.exp(-(this.onGround ? 5 : 0.3) * dt); this.knock.x *= kd; this.knock.z *= kd; // blown off your feet you keep flying until you land
       if (Math.hypot(this.knock.x, this.knock.z) < 0.3) this.knock = null;
     }
     const bx = this.pos.x, bz = this.pos.z;
-    if (!this.climb) [this.pos.x, this.pos.z] = w.sweep(sx0, sz0, this.pos.x, this.pos.z, 0.45, this.pos.y);
+    if (!this.climb && !grinding) [this.pos.x, this.pos.z] = w.sweep(sx0, sz0, this.pos.x, this.pos.z, 0.45, this.pos.y);
     if (this.board && this.board.s > 3 && Math.hypot(this.pos.x - bx, this.pos.z - bz) > 0.02) this.board.s *= Math.max(0, 1 - 5 * dt); // scraping a wall
     const gy = w.standY(this.pos.x, this.pos.z, this.pos.y);
     // Riding: stay glued to the ground over crests and bumps (only a real drop or an ollie leaves it), so the board glides instead of hopping.
     const glued = this.board && this.onGround && this.time - (this.jumpT || -9) > 0.35 && this.pos.y - gy < 3; // any hill: only an ollie or a real cliff leaves the ground
-    if (this.climb) { this.onGround = false; } else if (glued || this.pos.y <= gy) {
+    if (this.climb || grinding) { this.onGround = false; } else if (glued || this.pos.y <= gy) {
+      if (this.board && !this.onGround) this.boardLand();
       if (!this.onGround && this.vel.y < -12) g.audio.play('land');
+      if (!this.onGround && this.vel.y < -3) { this.landT = this.time; this.landK = Math.max(0.35, Math.min(1, -this.vel.y / 13)); } // the legs take the landing (characters.js)
       this.pos.y = gy; this.vel.y = 0; this.onGround = true; this.flyT = 0;
     } else if (this.onGround && this.vel.y <= 0 && this.pos.y - gy < 0.45 && !this.jet.on && !this.wing.soar) { this.pos.y = gy; this.vel.y = 0; // walking down a stair or off a low step: feet stay on it
     } else if (this.pos.y > gy + 0.3) this.onGround = false;
@@ -328,7 +356,7 @@ export class LocalPlayer {
     }
     if (this.reloadT > 0) {
       this.reloadT -= dt;
-      if (this.reloadT <= 0) { this.ammo[this.cur] = this.magOf(this.weapon); g.audio.play(this.weapon.energy ? 'charged' : 'reloaded'); }
+      if (this.reloadT <= 0) { this.firstShot = true; this.ammo[this.cur] = this.magOf(this.weapon); g.audio.play(this.weapon.energy ? 'charged' : 'reloaded'); }
     }
     const wp = this.weapon;
     this.gunSpin(dt, wp, (input.mouseDown || input.padFire) && !this.dash && this.reloadT <= 0);
@@ -379,7 +407,7 @@ export class LocalPlayer {
       // Stand sideways on the deck; the chest turns to your aim while you shoot or cast.
       const rig = m.userData.rig;
       bd.aimT = this.recoilT > 0 || this.meleeT > 0 || this.castT > 0 ? 0.55 : Math.max(0, bd.aimT - dt);
-      this.rider.pre(m, this.boardObj, bd, dt, { pos: this.pos, yaw: this.yaw, fp: !!(rig && rig.firstPerson), tilt: groundTilt(this.game.world, this.pos.x, this.pos.z, bd.h), vy: this.vel.y });
+      this.rider.pre(m, this.boardObj, bd, dt, { pos: this.pos, yaw: this.yaw, fp: !!(rig && rig.firstPerson), tilt: groundTilt(this.game.world, this.pos.x, this.pos.z, bd.h), vy: bd.grind ? 0 : this.vel.y });
     }
     const wp = this.weapon;
     // Weapon extras: a spinning rotor, a rocket or bolt that shows only while loaded, and the minigun's sound loop.
@@ -403,6 +431,7 @@ export class LocalPlayer {
     if (this.bloom) this.bloom = Math.max(0, this.bloom - dt * 0.05); // automatic fire opens the spread; it closes again in a moment
     m.userData.anim({
       speed: this.board ? 0 : this.speedNow, pitch: this.pitch, gun: wp.kind === 'gun', reload: this.reloadT > 0,
+      air: !this.onGround && !this.board && !this.climb && !this.swing && !this.jet.on && !this.wing.soar && this.time - (this.landT || -9) > 0.1 && this.pos.y - this.game.world.standY(this.pos.x, this.pos.z, this.pos.y) > 0.35, vy: this.vel.y, land: this.board ? null : this.time - (this.landT ?? -9), landK: this.landK || 0,
       weapon: true, melee: this.meleeT > 0 ? 1 - this.meleeT / Math.max(0.2, wp.rate / this.stats.rate) : 0, move: this.meleeMove | 0,
       cast: this.castT, dead: !this.alive, sprint: this.sprinting && this.recoilT === 0 && this.meleeT <= 0, recoil: this.recoilT, arc: wp.kind === 'melee' ? Math.min(360, wp.arc * this.stats.reach) : wp.arc,
       block: !!this.blocking, parry: this.game.now - (this.parryT ?? -9), swing: this.swing ? this.swing.a : null, ads: this.ads || 0, adsUp: wp.adsUp ?? 0.075, adsBack: wp.adsBack ?? 0.78, scope: !!wp.scope, eyes: !!wp.eyes && this.alive, eyeGlow: this.eyeGlow || 0.45,
@@ -485,7 +514,7 @@ export class LocalPlayer {
     const hits = g.rayHit(origin, dir, reach, wp.pierce || 1);
     const end = g.groundRay(origin, dir, reach);
     for (const h of hits) {
-      const dmg = wp.dmg * this.stats.dmg * (ZONE_K[h.zone] || 1);
+      const dmg = wp.dmg * this.wd(wp) * (ZONE_K[h.zone] || 1);
       this.mgAcc = (this.mgAcc || 0) + dmg;
       const show = n % 3 === 0;
       g.damage(h.t, dmg, { at: h.point, zone: h.zone, head: h.head, silent: !show, silentNum: !show, shown: this.mgAcc, wf: this.wf });
@@ -506,7 +535,9 @@ export class LocalPlayer {
     if (wp.spin && this.spinT < wp.spin) return; // rotary gun still spinning up
     if (wp.eyes) return this.shootLaser(wp);
     if (wp.deploy) return this.deployTurret(wp);
-    this.ammo[this.cur]--;
+    const G = this.stats.g;
+    if (!(G.free && Math.random() < G.free)) this.ammo[this.cur]--;
+    const shotK = (G.last && this.ammo[this.cur] === 0 && this.magOf(wp) > 1 ? 1 + 2 * G.last : 1) * (G.first && this.firstShot ? 1 + G.first : 1); this.firstShot = false; // Last Round, Opening Shot
     this.wear(wp);
     this.recoilT = 1;
     this.tapT = g.now;
@@ -517,7 +548,7 @@ export class LocalPlayer {
       // Crossbow: a real bolt flies (and can end up stuck in whoever it hits), not a hitscan line.
       let dir = tmp.copy(g.aim.point).sub(origin).normalize();
       if (dir.dot(g.aim.dir) < 0.3) dir = g.aim.dir.clone();
-      launchArrow(g, [origin.x, origin.y, origin.z], [dir.x, dir.y, dir.z], { speed: wp.boltSpeed || 95, dmg: wp.dmg * this.stats.dmg, pierce: wp.pierce || 1, mine: true, range: 160, proto: boltProto(), wf: this.wf });
+      launchArrow(g, [origin.x, origin.y, origin.z], [dir.x, dir.y, dir.z], { speed: wp.boltSpeed || 95, dmg: wp.dmg * this.wd(wp), pierce: wp.pierce || 1, mine: true, range: 160, proto: boltProto(), wf: this.wf });
       g.audio.play('shot_crossbow', 0.9); g.recoilW(wp, wp.kick ?? 0.4); this.lastShot = g.now;
       const end = origin.clone().addScaledVector(dir, 60);
       g.emitFx(['shot', q10(origin.x), q10(origin.y), q10(origin.z), q10(end.x), q10(end.y), q10(end.z), wp.id]);
@@ -528,14 +559,14 @@ export class LocalPlayer {
     const rapid = !!(wp.spin || wp.rapid), n = (this.shotN = (this.shotN || 0) + 1), reach = wp.range || 160;
     if (rapid) { this.heat = Math.min(1, this.heat + 0.035); this.lastShot = g.now; }
     const spread = wp.spreadMax ? wp.spread + (wp.spreadMax - wp.spread) * this.heat : wp.spread;
-    const pellets = wp.pellets || 1;
+    const pellets = (wp.pellets || 1) + (wp.pellets > 1 ? G.pellets : 0);
     let lastEnd = null, gravAt = null;
     for (let i = 0; i < pellets; i++) {
       const dir = tmp.copy(g.aim.point).sub(origin).normalize();
-      const sp = (spread + (this.bloom || 0)) * (this.speedNow > 7 ? 1.6 : 1) * (this.onGround ? 1 : 2) * (1 - 0.6 * this.ads);
+      const sp = G.spread * (spread + (this.bloom || 0)) * (this.speedNow > 7 ? 1.6 : 1) * (this.onGround ? 1 : 2) * (1 - 0.6 * this.ads);
       dir.x += (Math.random() - 0.5) * sp * 2; dir.y += (Math.random() - 0.5) * sp * 2; dir.z += (Math.random() - 0.5) * sp * 2;
       dir.normalize();
-      const hits = g.rayHit(origin, dir, reach, wp.pierce || 1);
+      const hits = g.rayHit(origin, dir, reach, (wp.pierce || 1) + G.pierce);
       // The Veteran's rounds mend allies: a teammate in the line of fire is healed, not hurt.
       const mate = this.ch.healShots && (!rapid || n % 3 === 0) ? g.teammateOnRay(origin, dir, hits.length ? hits[0].point.distanceTo(origin) : 160) : null;
       let end;
@@ -545,7 +576,7 @@ export class LocalPlayer {
         if (gh) end = gravAt = gh.point;
         else { end = g.groundRay(origin, dir, reach); if (end.hit) gravAt = end; }
       } else if (mate) {
-        const amt = Math.max(4, Math.round(wp.dmg * this.stats.dmg * 0.45)) * (rapid ? 3 : 1);
+        const amt = Math.max(4, Math.round(wp.dmg * this.wd(wp) * 0.45)) * (rapid ? 3 : 1);
         g.healTeammate(mate.id, amt);
         end = mate.point;
         g.fx.tracer([origin.x, origin.y, origin.z], [end.x, end.y, end.z], [0.4, 1, 0.5]);
@@ -554,7 +585,8 @@ export class LocalPlayer {
         g.el.healAura([this.pos.x, this.pos.y, this.pos.z], 0.4);
       } else if (hits.length) {
         for (const h of hits) {
-          const dmg = wp.dmg * this.stats.dmg * (ZONE_K[h.zone] || 1) * rangeK(wp, h.dist ?? h.point.distanceTo(origin));
+          const hd = h.dist ?? h.point.distanceTo(origin);
+          const dmg = wp.dmg * this.wd(wp) * (ZONE_K[h.zone] || 1) * rangeK(wp, hd) * shotK * (h.head ? G.head : 1) * (hd < 12 ? 1 + G.near : hd > 40 ? 1 + G.far : 1);
           if (wp.ice) { this.iceHit(h.t, dmg, wp.ice, h.point, h.head); continue; }
           if (!rapid) { g.damage(h.t, dmg, { at: h.point, zone: h.zone, head: h.head, wf: this.wf }); continue; }
           // Minigun and Pulse Cannon: every bullet counts on the host, but only every third makes a number, blood and a tick.
@@ -643,7 +675,7 @@ export class LocalPlayer {
       }
     }
     const oa = [origin.x, origin.y, origin.z], da = [dir.x, dir.y, dir.z];
-    g.launchProjectile(wp.proj, oa, da, { mine: true, dmg: wp.dmg * this.stats.dmg, radius: wp.radius, falloff: wp.falloff, kb: wp.kb, speed: wp.speed, wf: this.wf });
+    g.launchProjectile(wp.proj, oa, da, { mine: true, dmg: wp.dmg * this.wd(wp), radius: wp.radius, falloff: wp.falloff, kb: wp.kb, speed: wp.speed, wf: this.wf });
     g.fx.muzzle(oa, da);
     // Rocket backblast: a puff of smoke and flame out of the rear venturi.
     const wpn = this.model.userData.weapon;
@@ -689,7 +721,7 @@ export class LocalPlayer {
   looseArrow(a) {
     const g = this.game, wp = this.weapon;
     const speed = (wp.minSpeed || 22) + ((wp.speed || 75) - (wp.minSpeed || 22)) * a;
-    const dmg = wp.dmg * this.stats.dmg * (0.25 + 0.75 * a), pierce = a >= 0.97 ? (wp.pierce || 2) : 1;
+    const dmg = wp.dmg * this.wd(wp) * (0.25 + 0.75 * a), pierce = a >= 0.97 ? (wp.pierce || 2) : 1;
     const origin = this.muzzleWorld();
     const to = tmp.copy(g.aim.point).sub(origin);
     let dir = to.clone().normalize();
@@ -810,7 +842,7 @@ export class LocalPlayer {
       // A wide swing can hit a whole crowd: only the first few hits get numbers, blood and sound.
       // Where the crosshair is on the body picks the hit zone: head = critical, legs = weakest.
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
-      g.damage(t, wp.dmg * dmgMul * this.stats.dmg * (ZONE_K[zone] || 1), { kx: dx / dd * kb, kz: dz / dd * kb, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n >= 4, wf: hot, sd });
+      g.damage(t, wp.dmg * dmgMul * this.wd(wp) * (ZONE_K[zone] || 1), { kx: dx / dd * kb, kz: dz / dd * kb, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n >= 4, wf: hot, sd });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
@@ -866,6 +898,7 @@ export class LocalPlayer {
 
   takePowerup(pu) {
     if (pu.id === 'heal') { this.hp = this.stats.maxHp; return; }
+    if (pu.id === 'forge' || pu.id === 'forge2') this.forge(pu.id === 'forge2' ? 2 : 1);
     this.powerups.push(pu);
     this.recomputeStats();
   }
@@ -913,7 +946,7 @@ export class LocalPlayer {
       this.auraT -= dt;
       if (this.auraT <= 0 && this.alive) {
         this.auraT = 0.5;
-        g.areaDamage([this.pos.x, this.pos.y + 1, this.pos.z], r, (6 + 4 * s.aura) * s.dmg, { silentNum: true, burn: 1 + 0.3 * s.aura });
+        g.areaDamage([this.pos.x, this.pos.y + 1, this.pos.z], r + 0.3 + 0.2 * s.aura, (6 + 4 * s.aura) * s.dmg, { silentNum: true, burn: 1 + 0.3 * s.aura });
         const e = g.fx.spark;
         for (let i = 0; i < 3 + s.aura; i++) { const a = Math.random() * 6.283; e.emit({ p: [this.pos.x + Math.sin(a) * r, this.pos.y + 0.5, this.pos.z + Math.cos(a) * r], v: [(Math.random() - 0.5), 2 + Math.random() * 3, (Math.random() - 0.5)], life: 1.1, s0: 0.12, s1: 0.03, c0: [1, 0.65, 0.2, 1], c1: [1, 0.2, 0, 0], turb: 2 }); }
       }
@@ -1262,7 +1295,7 @@ export class LocalPlayer {
     this.boardObj.userData.setColor(ci);
     this.rider.reset();
     this.game.audio.play('ui');
-    this.game.ui.toast('On the board. Hold forward to kick-push, let go to coast, hold back to drag a foot, ' + this.game.ui.ctl('jump') + ' to ollie (sideways + ' + this.game.ui.ctl('jump') + ' = kickflip).', '');
+    this.game.ui.toast('On the board. ' + this.game.ui.ctl('jump') + ' to ollie, keep it held over any edge or rail to grind and balance with left / right. Tricks: right stick (or arrow keys) back then flick forward. A full grind meter + Sprint fires the rocket.', '');
   }
 
   dismountBoard() {
@@ -1275,13 +1308,37 @@ export class LocalPlayer {
     this.model.rotation.set(0, this.yaw, 0);
   }
 
-  rideBoard(dt, mx, mz, ml, boost = false) {
+  rideBoard(dt, mx, mz, ml, boost = false, input = null) {
     const b = this.board, w = this.game.world;
     const maxS = CONFIG.sprint * SKATE.maxMul * this.stats.speed * (this.hasteUntil > this.game.now ? 1.3 : 1);
     const dx = Math.sin(b.h), dz = Math.cos(b.h);
     const rise = (w.heightAt(this.pos.x + dx * 0.9, this.pos.z + dz * 0.9) - w.heightAt(this.pos.x - dx * 0.9, this.pos.z - dz * 0.9)) / 1.8;
     const slope = rise > 0 ? rise * 0.25 : rise; // uphill drags less than downhill pulls, so small hills don't stop you
-    const ev = rideStep(b, dt, mx, mz, ml, maxS, slope, this.onGround, boost || this.sprinting);
+    /* --- the trick stick (right stick, or the arrow keys), grinding, the grind meter and its rocket (Nutty 2026-11-28) --- */
+    const K = input ? input.keys : null, ads = !!(input && (input.aimHeld || (K && K.has('PadClose'))));
+    if (input) input.trickStick = !ads;
+    let tx = input && input.padOn && !ads ? input.rsx || 0 : 0, ty = input && input.padOn && !ads ? input.rsy || 0 : 0;
+    if (K) { tx += (K.has('ArrowRight') ? 1 : 0) - (K.has('ArrowLeft') ? 1 : 0); ty += (K.has('ArrowUp') ? 1 : 0) - (K.has('ArrowDown') ? 1 : 0); const tm = Math.hypot(tx, ty); if (tm > 1) { tx /= tm; ty /= tm; } }
+    b.grindCd = Math.max(0, b.grindCd - dt); b.callT = Math.max(0, b.callT - dt);
+    if (b.trick) { b.trick.t += dt; if (b.trick.t > b.trick.dur + 0.6 && (this.onGround || b.grind)) b.trick = null; }
+    const tid = b.grind ? null : trickStick(b, tx, ty, dt);
+    if (tid && !b.trick) {
+      if (this.onGround) { this.vel.y = CONFIG.jump * (tid === 'ollie' || tid === 'nollie' ? 0.95 : 0.9) * this.stats.jump; this.onGround = false; this.jumpT = this.time; this.game.audio.play('jump'); startTrick(b, tid); }
+      else if (tid !== 'ollie' && tid !== 'nollie' && this.pos.y - w.standY(this.pos.x, this.pos.z, this.pos.y) > 0.5) startTrick(b, tid); // a late flip, already in the air
+    }
+    // the camera swings round behind the board while the right stick is the trick stick
+    if (input && input.padOn && !ads && b.s > 2.5 && !b.grind) { let dy = b.h - this.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); if (Math.abs(dy) < 2.6) this.yaw += dy * Math.min(1, dt * 1.6); }
+    // the rocket: a full meter and Sprint lights it
+    if (b.rocket > 0) b.rocket -= dt;
+    else if (b.meter >= 1 && boost && !b.grind) { b.rocket = GRIND.boostT; b.meter = 0; b.call = 'ROCKET BOOST'; b.callT = 1.6; this.game.audio.play('roar', 0.5); this.game.shake(0.25); }
+    if (b.grind) return this.grindStep(dt, mx, mz, ml, tx, ty, K);
+    if (!this.onGround && K && K.has('Space') && b.grindCd <= 0 && this.vel.y < 2.5 && (!b.trick || b.trick.t > b.trick.dur * 0.7)) {
+      const seg = findGrind(w, this.pos.x, this.pos.y, this.pos.z, b.h);
+      if (seg) return this.grindStart(seg);
+    }
+    const rk = b.rocket > 0;
+    const ev = rideStep(b, dt, mx, mz, ml, maxS * (rk ? GRIND.boostMul : 1), slope, this.onGround, boost || this.sprinting || rk);
+    if (rk) { b.s = Math.min(maxS * GRIND.boostMul, b.s + 16 * dt); this.rocketFx(dt, dx, dz); }
     if (ev & 1) this.game.audio.footstep(STEP_KIND[this.ch.id] || 'boot', 0.5); // the push foot hits the road
     this.vel.x = Math.sin(b.h) * b.s; this.vel.z = Math.cos(b.h) * b.s;
     // Sprinting on the board: wind whips past, streaks trail behind and a speed haze fills the screen edges.
@@ -1295,6 +1352,61 @@ export class LocalPlayer {
       }
       if (Math.random() < 0.5) fx.smoke.emit({ p: [this.pos.x - dx * 0.6, this.pos.y + 0.1, this.pos.z - dz * 0.6], v: [-dx * 2 + (Math.random() - 0.5), 0.4, -dz * 2 + (Math.random() - 0.5)], life: 0.5, s0: 0.25, s1: 0.8, c0: [0.8, 0.85, 0.9, 0.18], c1: [0.8, 0.85, 0.9, 0] });
     }
+  }
+
+  // Landing on the board: a trick still spinning is a bail, a finished one pays into the meter.
+  boardLand() {
+    const b = this.board, t = b.trick; if (!t) return;
+    b.trick = null;
+    if (t.t < t.dur * 0.82) { b.s *= 0.45; b.meter = Math.max(0, b.meter - 0.15); b.call = 'Bail'; b.callT = 1; this.game.audio.play('land'); this.game.shake(0.2); return; }
+    if (t.flip || t.shove || t.id === 'nollie') { b.meter = Math.min(1, b.meter + t.pts / 100); b.call = t.name; b.callT = 1.4; }
+  }
+  grindStart(seg) {
+    const b = this.board;
+    b.trick && this.boardLand();
+    b.grind = { ...seg, bal: (Math.random() - 0.5) * 0.3, balV: 0, t: 0, ph: Math.random() * 6.28, pitch: 0, name: seg.slide ? 'Boardslide' : '50-50' };
+    b.s = Math.max(b.s, 4.2); b.h = Math.atan2((seg.bx - seg.ax) * seg.dir, (seg.bz - seg.az) * seg.dir);
+    this.vel.y = 0; b.call = b.grind.name; b.callT = 1.2;
+    this.game.audio.play('hit_melee', 0.35);
+  }
+  grindEnd(hop, bail) {
+    const b = this.board, gr = b.grind; if (!gr) return;
+    b.grind = null; b.grindCd = GRIND.cd;
+    this.vel.x = Math.sin(b.h) * b.s; this.vel.z = Math.cos(b.h) * b.s;
+    if (bail) { b.s *= 0.35; b.meter = Math.max(0, b.meter - 0.2); b.call = 'Bail'; b.callT = 1; this.vel.y = 1.5; const side = gr.bal > 0 ? 1 : -1; this.pos.x += Math.cos(b.h) * 0.5 * side; this.pos.z -= Math.sin(b.h) * 0.5 * side; this.game.audio.play('land'); this.game.shake(0.25); }
+    else { this.vel.y = hop ? CONFIG.jump * 0.62 * this.stats.jump : 1.2; if (hop) { b.ollieN++; b.kick = 0; this.game.audio.play('jump'); } }
+    this.jumpT = this.time; this.onGround = false;
+  }
+  // Riding a rail or an edge: you slide along it, your balance drifts and you hold it with left / right; the meter fills as you go.
+  grindStep(dt, mx, mz, ml, tx, ty, K) {
+    const b = this.board, gr = b.grind, g = this.game;
+    gr.t += dt;
+    b.s = Math.max(0, b.s - (b.rocket > 0 ? -6 : 0.9) * dt); b.air = false; b.lean = 0; b.pushT = -1; b.brake = false;
+    gr.u += gr.dir * b.s * dt / gr.len;
+    const u = Math.max(0, Math.min(1, gr.u));
+    this.pos.set(gr.ax + (gr.bx - gr.ax) * u, gr.y, gr.az + (gr.bz - gr.az) * u);
+    this.vel.set(Math.sin(b.h) * b.s, 0, Math.cos(b.h) * b.s);
+    // nose grind / 5-0: the trick stick forward or back tips the board onto one truck (worth more, harder to hold)
+    const want = ty > 0.5 ? 1 : ty < -0.5 ? -1 : 0;
+    if (want !== gr.pitch && !gr.slide) { gr.pitch = want; gr.name = want > 0 ? 'Nosegrind' : want < 0 ? '5-0 Grind' : '50-50'; b.call = gr.name; b.callT = 1.2; }
+    const hard = (1 + gr.t * 0.22) * (gr.pitch ? 1.5 : 1) * (gr.slide ? 1.2 : 1);
+    const lat = ml > 0.05 ? mx * Math.cos(b.h) - mz * Math.sin(b.h) : 0; // steering left / right of the way you travel
+    gr.balV += (Math.sin(gr.t * 1.7 + gr.ph) * 0.9 + Math.sin(gr.t * 4.1 + gr.ph * 2) * 0.35 + gr.bal * 1.5) * hard * dt + (lat + tx * 0.8) * 4.6 * dt;
+    gr.balV *= Math.max(0, 1 - 1.6 * dt); gr.bal += gr.balV * dt;
+    b.meter = Math.min(1, b.meter + b.s * dt * GRIND.fill * (gr.pitch ? 1.5 : gr.slide ? 1.3 : 1) / 1);
+    // sparks off the trucks
+    if (g.fx && !g.headless && Math.random() < Math.min(1, b.s / 9)) g.fx.spark.emit({ p: [this.pos.x, this.pos.y + 0.03, this.pos.z], v: [-Math.sin(b.h) * b.s * 0.4 + (Math.random() - 0.5) * 2, 0.6 + Math.random() * 1.4, -Math.cos(b.h) * b.s * 0.4 + (Math.random() - 0.5) * 2], life: 0.3 + Math.random() * 0.2, s0: 0.05, s1: 0.01, c0: [1, 0.8, 0.4, 1], c1: [1, 0.3, 0, 0], g: 6 });
+    if ((this.grSnd = (this.grSnd || 0) - dt) <= 0) { this.grSnd = 0.16; g.audio.footstep('boot', 0.25); }
+    if (Math.abs(gr.bal) > 1) return this.grindEnd(false, true);
+    if (gr.u <= 0 || gr.u >= 1 || b.s < 1.2) return this.grindEnd(false, false);
+    if (K && !K.has('Space')) return this.grindEnd(true, false); // let go of the button: hop off
+  }
+  rocketFx(dt, dx, dz) {
+    const g = this.game, fx = g.fx; if (!fx || g.headless) return;
+    const bx = this.pos.x - dx * 0.75, bz = this.pos.z - dz * 0.75, by = this.pos.y + 0.12, s = this.board.s;
+    for (let i = 0; i < 2; i++) fx.fire.emit({ p: [bx, by, bz], v: [-dx * (4 + Math.random() * 3) + (Math.random() - 0.5), 0.3 + Math.random() * 0.6, -dz * (4 + Math.random() * 3) + (Math.random() - 0.5)], life: 0.2 + Math.random() * 0.12, s0: 0.22, s1: 0.05, c0: [1, 0.75, 0.4, 0.9], c1: [1, 0.2, 0, 0], turb: 2 });
+    if (Math.random() < 0.6) fx.smoke.emit({ p: [bx - dx * 0.5, by + 0.1, bz - dz * 0.5], v: [-dx * 2 + (Math.random() - 0.5), 0.7, -dz * 2 + (Math.random() - 0.5)], life: 0.8, s0: 0.3, s1: 1.1, c0: [0.5, 0.5, 0.52, 0.3], c1: [0.6, 0.6, 0.62, 0] });
+    void s;
   }
 
   forward() { return [Math.sin(this.yaw), 0, Math.cos(this.yaw)]; }
@@ -2550,6 +2662,7 @@ export class LocalPlayer {
       if (dmg <= 0) return false;
     }
     this.hp -= dmg;
+    g.rumble(Math.min(1, 0.45 + dmg / 60), 170); /* being hit is felt too */
     this.hurtAt = g.now;
     g.ui.hurt(dmg / this.stats.maxHp, src);
     if (g.player === this && g.ui.hitDir) { const at = from || g.attackerPos(src); if (at && Math.hypot(at[0] - this.pos.x, at[1] - this.pos.z) > 0.3) g.ui.hitDir(at[0], at[1], dmg / this.stats.maxHp); } /* which way it came from */
@@ -2657,7 +2770,7 @@ export class LocalPlayer {
   // Fresh fighter for a duel (also a rematch): full health, no power-ups, no revives, nothing carried over.
   resetDuel() {
     const g = this.game;
-    this.blessings = []; this.powerups = []; this.elemPending = 0; this.cratesOpened = 0;
+    this.blessings = []; this.powerups = []; this.wrx = {}; this.forgeDmg = 0; this.elemPending = 0; this.cratesOpened = 0;
     this.beds = 0; this.revives = 0; this.phoenixUsed = 0; this.bedPos = null;
     this.alive = true; this.out = false; this.deadT = 0; this.freeRise = false;
     this.stats = this.baseStats();

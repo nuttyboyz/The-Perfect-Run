@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { ANISO, track } from './aniso.js';
 import { hashInt, mulberry32 } from './rng.js';
+import { scanPic } from './scan.js';
 
 const sm = (t) => t * t * (3 - 2 * t);
 const c01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -275,7 +276,7 @@ function recipe(biome) {
     ];
     case 'frozen': return [
       { kind: 'snow', colors: [[0.82, 0.88, 0.95], [0.97, 0.98, 1.0], [0.6, 0.72, 0.88]], scale: 7, rough: 0.6 },
-      { kind: 'ice', colors: [[0.45, 0.65, 0.85], [0.7, 0.86, 0.98], [0.9, 0.96, 1.0]], scale: 6, rough: 0.2 },
+      { kind: 'ice', colors: [[0.56, 0.68, 0.8], [0.76, 0.85, 0.93], [0.92, 0.96, 1.0]], scale: 6, rough: 0.34 }, // (frosted grey-blue: it was swimming-pool cyan)
       { kind: 'snow', colors: [[0.9, 0.94, 1.0], [1.0, 1.0, 1.0], [0.72, 0.82, 0.94]], scale: 4.5, rough: 0.55 },
       { kind: 'rock', colors: [[0.2, 0.22, 0.27], [0.44, 0.47, 0.53], [0.7, 0.76, 0.82]], scale: 6, rough: 0.88 },
     ];
@@ -334,11 +335,14 @@ function rockHeight(seed, size) {
     const w = worley(u, v, 5, seed + 21), edge = 1 - step(0.0, 0.1, w.f2 - w.f1);
     const st = 0.5 + 0.5 * Math.sin(v * 22 * Math.PI + fbmT(u, v, 5, 3, 3, seed + 4) * 9);
     const grain = tn(u, v, 128, 128, seed + 2) * 0.5 + tn(u, v, 64, 64, seed + 6) * 0.5;
-    h[i] = c01(0.5 * f + 0.14 * st + 0.18 * grain + 0.18 * (1 - crack) - edge * 0.3 - crack * 0.4);
+    // weathered stone: fine grain, bedding and hairline fractures at two sizes (the round cells with dark rims around them
+    // made every column, pebble and headstone look like a cartoon cobble wall)
+    const crack2 = Math.pow(ridgeT(u, v, 9, 9, 3, seed + 17), 7);
+    h[i] = c01(0.52 * f + 0.14 * st + 0.2 * grain + 0.18 * (1 - crack) - edge * 0.04 - crack * 0.34 - crack2 * 0.2);
     strata[i] = st;
     lich[i] = c01((fbmT(u, v, 9, 9, 4, seed + 33) - 0.6) * 5);
   }
-  const res = { h, strata, lich, normal: dataTex(normalBytes(h, new Float32Array(size * size).fill(0.9), size, 6), size, false) };
+  const res = { h, strata, lich, normal: dataTex(normalBytes(h, new Float32Array(size * size).fill(0.9), size, 4.6), size, false) };
   cache.set(key, res);
   return res;
 }
@@ -397,14 +401,21 @@ export function ringMaps() {
 // Ribbed cactus skin with spine dots.
 export function cactusMaps() {
   if (cache.has('cactus')) return cache.get('cactus');
-  const size = 128, a = new Uint8Array(size * size * 4), h = new Float32Array(size * size);
+  // Saguaro skin: dusty grey-green on the rib crests, dark in the creases between them, pale blotches of sun-scald and
+  // cork, and a row of cream spine cushions down every crest (it was one bright green with scattered dots: a toy).
+  const size = 256, a = new Uint8Array(size * size * 4), h = new Float32Array(size * size);
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const u = x / size, v = y / size, i = y * size + x, j = i * 4;
-    const rib = 0.5 + 0.5 * Math.cos(u * Math.PI * 2 * 8), f = fbmT(u, v, 8, 8, 4, 4);
-    const sp = worley(u * 1, v * 1, 14, 9), spine = sp.f1 < 0.12 && rib > 0.7 ? 1 : 0;
-    h[i] = rib * 0.8 + f * 0.2;
-    const k = 0.6 + rib * 0.4 + (f - 0.5) * 0.4;
-    a[j] = c01(mix(0.2 * k, 0.8, spine)) * 255; a[j + 1] = c01(mix(0.4 * k, 0.75, spine)) * 255; a[j + 2] = c01(mix(0.18 * k, 0.55, spine)) * 255; a[j + 3] = 255;
+    const rib = 0.5 + 0.5 * Math.cos(u * Math.PI * 2 * 12), f = fbmT(u, v, 8, 8, 4, 4), f2 = fbmT(u + 0.37, v + 0.11, 3, 3, 3, 3);
+    const av = (v * 22) % 1, du = Math.abs(((u * 12 + 0.5) % 1) - 0.5), ar = Math.hypot(du * 2.2, (av - 0.5) * 1.1);
+    const areole = ar < 0.11 ? 1 : 0, spine = !areole && ar < 0.42 && rib > 0.55 && (Math.abs(du * 2.2 - Math.abs(av - 0.5) * 1.1) < 0.035 || Math.abs(av - 0.5) < 0.03 || du < 0.012) ? 1 : 0;
+    h[i] = Math.pow(rib, 0.7) * 0.85 + f * 0.15 + areole * 0.2;
+    const k = 0.55 + Math.pow(rib, 0.8) * 0.5 + (f - 0.5) * 0.35, scald = Math.max(0, f2 - 0.62) * 2.2;
+    let r = 0.3 * k, g = 0.42 * k, b = 0.25 * k;
+    r = mix(r, 0.5, scald * 0.6); g = mix(g, 0.47, scald * 0.6); b = mix(b, 0.3, scald * 0.6);
+    if (spine) { r = mix(r, 0.6, 0.45); g = mix(g, 0.58, 0.45); b = mix(b, 0.44, 0.45); }
+    if (areole) { r = 0.56; g = 0.53; b = 0.4; }
+    a[j] = c01(r) * 255; a[j + 1] = c01(g) * 255; a[j + 2] = c01(b) * 255; a[j + 3] = 255;
   }
   const res = { map: dataTex(a, size, true), normalMap: dataTex(normalBytes(h, new Float32Array(size * size).fill(0.7), size, 4), size, false) };
   cache.set('cactus', res);
@@ -449,23 +460,43 @@ export function sprayMaps(kind, seed = 3) {
   const rnd = mulberry32(seed + kind.length * 13);
   const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
   let res;
-  if (kind === 'pine' || kind === 'snowpine') {
+  if ((kind === 'pine' || kind === 'snowpine') && scanPic('fir_bough') && scanPic('fir_bough_a')) {
+    // One bough, from the scanned fir itself: its real twigs and needles rendered side-on (scan-tools/bough.py), with the
+    // alpha and a normal map from the same render. The snow version has snow lying on whatever faces up.
+    const im = scanPic(kind === 'snowpine' && scanPic('fir_bough_snow') ? 'fir_bough_snow' : 'fir_bough'), al = scanPic('fir_bough_a'), nm = scanPic('fir_bough_n');
+    const draw = (img) => { const c = cvs(im.width, im.height); c.getContext('2d').drawImage(img, 0, 0, im.width, im.height); return c; };
+    res = { map: sprayTex(draw(im), true), alphaMap: sprayTex(draw(al), false), real: true };
+    if (nm) res.normalMap = sprayTex(draw(nm), false);
+  } else if (kind === 'pine' || kind === 'snowpine') {
+    // One bough: a woody stem, side twigs raked toward the tip, and every twig bristling with fine needles (dark inside,
+    // lighter at the ends). It used to be a few dozen broad brush strokes, which is what made the trees look painted.
     const snow = kind === 'snowpine';
-    const W = 128, H = 256;
-    const greens = snow ? ['#2d5a38', '#356a40', '#244c30', '#e6eef2', '#d2e0e8', '#f4f8fa', '#bfd2de'] : ['#1b4425', '#235a2e', '#2e6c38', '#17381f', '#357a3d', '#2a6030'];
-    res = dual(W, H, snow ? '#4a6a58' : '#1d4a26', (d) => {
-      const cx = W / 2;
-      d.line(cx, H - 2, cx + 3, H * 0.04, 4.5, snow ? '#4b4034' : '#3a2a1a');
-      for (let pass = 0; pass < 2; pass++) {
-        for (let y = H - 8; y > H * 0.07; y -= pass ? 3.4 : 5.2) {
-          const t = 1 - y / H;
-          const env = (0.38 + 0.62 * Math.sin(Math.min(1, t * 1.05 + 0.1) * Math.PI * 0.92 + 0.15)) * (W * 0.46) * (1 - t * 0.28);
-          for (const side of [-1, 1]) {
-            const ang = (0.95 + rnd() * 0.45) + t * 0.15;
-            const len = env * (0.75 + rnd() * 0.35) * (pass ? 0.7 : 1);
-            const x1 = cx + side * Math.sin(ang) * len, y1 = y - Math.cos(ang) * len * 0.55 + len * 0.25;
-            const col = snow && (t > 0.15 && rnd() < 0.55) ? pick(greens.slice(3)) : pick(greens.slice(0, snow ? 3 : greens.length));
-            d.line(cx + 1, y, x1, y1, pass ? 2.1 : 2.8, col);
+    const W = 384, H = 768, cx = W / 2, S = W / 256; // (256 wide showed its pixels on the boughs beside the camera)
+    const dark = ['#11301a', '#163a1f', '#1a4324', '#133220'], mid = ['#215629', '#27602f', '#1d4d27', '#2b6734'], tip = ['#3a773c', '#468243', '#336c38'];
+    res = dual(W, H, '#1c4725', (d) => {
+      const needles = (x0, y0, x1, y1, len, lw) => {
+        const dx = x1 - x0, dy = y1 - y0, L = Math.hypot(dx, dy) || 1, ux = dx / L, uy = dy / L, n = Math.max(3, Math.round(L / (3 * S)));
+        for (let i = 0; i <= n; i++) {
+          const t = i / n, px = x0 + dx * t, py = y0 + dy * t;
+          for (const s of [-1, 1]) {
+            const a = 0.5 + rnd() * 0.55, l = len * (0.7 + rnd() * 0.5) * (1 - t * 0.3), ca = Math.cos(a), sa = Math.sin(a) * s;
+            d.line(px, py, px + (ux * ca - uy * sa) * l, py + (uy * ca + ux * sa) * l, lw, pick(t > 0.72 ? tip : rnd() < 0.5 ? mid : dark));
+          }
+        }
+      };
+      d.line(cx, H - 2, cx, H * 0.03, 3.4 * S, snow ? '#4b4034' : '#3a2a1a');
+      needles(cx, H - 6, cx, H * 0.03, 12 * S, 1.5 * S);
+      for (let y = H - 16 * S; y > H * 0.07; y -= 14 * S) {
+        const t = 1 - y / H;
+        const env = (0.4 + 0.6 * Math.sin(Math.min(1, t * 1.05 + 0.1) * Math.PI * 0.92 + 0.15)) * (W * 0.47) * (1 - t * 0.25);
+        for (const side of [-1, 1]) {
+          const ang = 0.8 + rnd() * 0.4, len = env * (0.8 + rnd() * 0.3), yy = y + (rnd() - 0.5) * 8 * S;
+          const x1 = cx + side * Math.sin(ang) * len, y1 = Math.max(3, yy - Math.cos(ang) * len);
+          d.line(cx, yy, x1, y1, 1.9 * S, snow ? '#40372c' : '#33261a');
+          needles(cx, yy, x1, y1, 10 * S, 1.35 * S);
+          if (snow && t > 0.1) for (let k = 0; k < 2; k++) { // snow lies in clumps along the top of a twig (three wide ones a twig striped the bough like a feather)
+            const u0 = 0.1 + rnd() * 0.6, u1 = Math.min(1, u0 + 0.1 + rnd() * 0.2);
+            d.line(cx + (x1 - cx) * u0, yy + (y1 - yy) * u0, cx + (x1 - cx) * u1, yy + (y1 - yy) * u1, (3.2 + rnd() * 3) * S, pick(['#eef4f8', '#dfe9f0', '#f6fafc', '#cfdde8']));
           }
         }
       }
@@ -498,23 +529,43 @@ export function sprayMaps(kind, seed = 3) {
         d.path([[bx - w, H], [cx - w * 0.5, cy, tx, ty], [cx + w * 0.5, cy, bx + w, H]], pick(pals), [0, H, 0, ty]);
       }
     });
+  } else if (kind.startsWith('fine')) {
+    // Thin blades for real ground cover (grassfield.js): a fan of about forty blades a few millimetres wide, olive at the
+    // root and paler and drier toward the tip. Drawn large so a blade is still a blade when the card is half a metre wide.
+    const W = 256, H = 256;
+    const pals = {
+      finegrass: [['#4a5a22', '#8f9a48'], ['#526226', '#a6a658'], ['#44561e', '#7f903e'], ['#5a6428', '#bdb06a'], ['#4c5e22', '#98a04c']],
+      finedead: [['#4f4830', '#9c9060'], ['#5a5136', '#b3a678'], ['#454027', '#857a50'], ['#565034', '#bfb48c']],
+      finedry: [['#6a5630', '#c9b57a'], ['#7a6638', '#dccb92'], ['#5c4a2a', '#b39e66'], ['#6f5c34', '#e2d4a2']],
+      finefrost: [['#6e7f78', '#cbd9d9'], ['#7f9189', '#e6efef'], ['#5f6f68', '#b2c4c4'], ['#75867f', '#f0f6f6']],
+    }[kind];
+    res = dual(W, H, pals[0][1], (d) => {
+      for (let i = 0; i < 64; i++) {
+        const bx = W * 0.5 + (rnd() - 0.5) * W * 0.78, h = H * (0.32 + rnd() * 0.64), lean = (bx - W / 2) * 0.5 + (rnd() - 0.5) * 56, w = 0.9 + rnd() * 1.15;
+        const tx = bx + lean, ty = H - h, cx = bx + lean * 0.28, cy = H - h * 0.55;
+        d.path([[bx - w, H], [cx - w * 0.55, cy, tx, ty], [cx + w * 0.55, cy, bx + w, H]], pick(pals), [0, H, 0, ty]);
+      }
+    });
   } else if (kind === 'fern') {
-    const W = 128, H = 128;
-    const greens = ['#1f4a1a', '#2b5f22', '#357328', '#25541d'];
-    res = dual(W, H, '#1f4a1a', (d) => {
-      for (let f = 0; f < 6; f++) {
-        const a0 = -0.4 + f * 0.16 + (rnd() - 0.5) * 0.1, L = H * (0.62 + rnd() * 0.3), bx = W / 2 + (rnd() - 0.5) * 16;
-        let px = bx, py = H - 2, ang = Math.PI / 2 - a0 * 1.3;
-        const N = 18;
+    // Seven fronds from one crown, each a thin arching midrib with thirty pairs of narrow leaflets that shorten to a point
+    // (it was eighteen fat strokes a frond at half the size: a zigzag cut-out).
+    const W = 256, H = 256;
+    const greens = ['#2f5527', '#3a652d', '#447233', '#33592a', '#3d6a30'], tips = ['#5c8a42', '#68954a', '#527f3b'];
+    res = dual(W, H, '#2f5527', (d) => {
+      for (let f = 0; f < 7; f++) {
+        const a0 = -0.45 + f * 0.15 + (rnd() - 0.5) * 0.1, L = H * (0.6 + rnd() * 0.32), bx = W / 2 + (rnd() - 0.5) * 22;
+        let px = bx, py = H - 3, ang = Math.PI / 2 - a0 * 1.3;
+        const N = 30;
         for (let i = 0; i < N; i++) {
           const t = i / N;
-          ang += 0.045 * (1 + t * 1.5) * (a0 < 0 ? -1 : 1);
+          ang += 0.028 * (1 + t * 1.6) * (a0 < 0 ? -1 : 1);
           const nx = px + Math.cos(ang) * L / N, ny = py - Math.sin(ang) * L / N;
-          d.line(px, py, nx, ny, 2.2 - t * 1.1, '#3a5a22');
-          const ll = (W * 0.2) * Math.sin(Math.min(1, t * 1.15 + 0.1) * Math.PI) * (1 - t * 0.35) + 2;
-          for (const s of [-1, 1]) {
-            const la = ang + s * (1.15 - t * 0.35);
-            d.line(px, py, px + Math.cos(la) * ll, py - Math.sin(la) * ll, 3.2 - t * 1.5, pick(greens));
+          d.line(px, py, nx, ny, 2.4 - t * 1.4, '#4a6a2a');
+          const ll = (W * 0.17) * Math.sin(Math.min(1, t * 1.1 + 0.08) * Math.PI) * (1 - t * 0.3) + 2;
+          if (i > 1) for (const s of [-1, 1]) {
+            const la = ang + s * (1.2 - t * 0.4) + (rnd() - 0.5) * 0.12, ex = px + Math.cos(la) * ll, ey = py - Math.sin(la) * ll;
+            d.line(px, py, ex, ey, 2.7 - t * 1.5, pick(greens));
+            d.line(px + (ex - px) * 0.55, py + (ey - py) * 0.55, ex, ey, 1.5 - t * 0.7, pick(tips));
           }
           px = nx; py = ny;
         }

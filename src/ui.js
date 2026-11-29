@@ -4,7 +4,7 @@ import { renderPShop, gemURL } from './metashop.js';
 import { MUTATORS, muOn, BOTTOMLESS } from './mutators.js';
 import { getMeta } from './meta.js';
 import { Profile } from './profile.js';
-import { DUEL_BIOMES, clipName, STAGE_POOL, AB_CLASS } from './data.js';
+import { DUEL_BIOMES, clipName, STAGE_POOL, AB_CLASS, WEAPON_RARITY, canForge } from './data.js';
 import { CONFIG, CLASSES, CLASS_BY_ID, WEAPONS, WEAPON_BY_ID, NPCS, NPC_TYPES, BIOMES, BOSSES, DASH, DUEL, POWERUP_BY_ID, puInfo, TIER, splitLoadout, loadoutFull, HORDE } from './data.js';
 import { shopSvg, SHOP_ICON } from './hordeshops.js';
 import { JET } from './jetpack.js';
@@ -1438,8 +1438,12 @@ export class UI {
     this.$('#shop-close').onclick = () => g.toggleShop(false);
     this.$('#sq-yes').onclick = () => { g.audio.play('ui'); g.answerSpace(true); };
     this.$('#sq-no').onclick = () => { g.audio.play('ui'); g.answerSpace(false); };
-    this.$('#sum-lobby').onclick = () => { this.$('#summary').classList.remove('on'); g.backToLobby(); };
-    this.$('#sum-menu').onclick = () => { this.$('#summary').classList.remove('on'); g.leaveParty(); };
+    /* (Nutty 2026-11-28: the end screens stayed up after the click.) Leaving a match is heavy work that used to run inside the click,
+       so the screen could not be taken down until it finished. Now the screen goes first and the work starts once that is painted. */
+    const after = (id, fn) => { this.$(id).classList.remove('on'); requestAnimationFrame(() => setTimeout(fn, 0)); };
+    this._after = after;
+    this.$('#sum-lobby').onclick = () => { g.audio.play('ui'); after('#summary', () => g.backToLobby()); };
+    this.$('#sum-menu').onclick = () => { g.audio.play('ui'); after('#summary', () => g.leaveParty()); };
     this.$$('#vote [data-vote]').forEach((b) => (b.onclick = () => g.castVote(b.dataset.vote)));
   }
 
@@ -1534,6 +1538,20 @@ export class UI {
     const sh = p.eyeOn() ? (p.eye.until - g.now) / p.eye.dur : p.shield.until > g.now ? (p.shield.rock ? (p.shield.until - g.now) / (p.shield.dur || 10) : p.shield.hp / 200) : 0;
     this.setW('#hp-shield', Math.min(1, sh));
     this.setT('#hp-text', Math.ceil(p.hp) + ' / ' + Math.round(p.stats.maxHp));
+    { /* Skateboard (Nutty 2026-11-28): the grind meter while you ride, the balance bar while you grind, the name of the trick you just threw */
+      const b = p.board; let el = this._sk;
+      if (b && !el) { el = this._sk = document.createElement('div'); el.id = 'skatehud'; el.innerHTML = '<div class="sk-call"></div><div class="sk-bal"><b></b><i></i></div><div class="sk-meter"><i></i><span>GRIND</span></div>'; (document.getElementById('hud') || this.root).appendChild(el); el._c = el.querySelector('.sk-call'); el._b = el.querySelector('.sk-bal'); el._bi = el.querySelector('.sk-bal i'); el._m = el.querySelector('.sk-meter'); el._mi = el.querySelector('.sk-meter i'); el._ms = el.querySelector('.sk-meter span'); }
+      if (el) {
+        const on = b ? '1' : '0'; if (el._on !== on) { el._on = on; el.style.display = b ? '' : 'none'; }
+        if (b) {
+          const mw = Math.round(b.meter * 100) + '%'; if (el._mw !== mw) { el._mw = mw; el._mi.style.width = mw; }
+          const st = b.rocket > 0 ? 'rocket' : b.meter >= 1 ? 'full' : ''; if (el._st !== st) { el._st = st; el._m.className = 'sk-meter ' + st; el._ms.textContent = st === 'rocket' ? 'ROCKET' : st === 'full' ? 'BOOST READY · ' + this.ctl('sprint') : 'GRIND'; }
+          const gr = b.grind, g1 = gr ? '1' : '0'; if (el._g !== g1) { el._g = g1; el._b.style.opacity = gr ? '1' : '0'; }
+          if (gr) { el._bi.style.left = (50 + Math.max(-1, Math.min(1, gr.bal)) * 50) + '%'; const dg = Math.abs(gr.bal) > 0.7 ? '1' : '0'; if (el._dg !== dg) { el._dg = dg; el._b.classList.toggle('danger', dg === '1'); } }
+          const call = b.callT > 0 ? b.call : ''; if (el._call !== call) { el._call = call; el._c.textContent = call; el._c.classList.toggle('on', !!call); }
+        }
+      }
+    }
     this.setC(this.root, 'lowhp', hpF < 0.3 && p.alive);
     for (const k of ['d', 'q', 'e', 'r']) {
       const cd = k !== 'd' && !p.cls[k] ? 0 : p.cds[k], max = (k === 'd' ? DASH.cd : p.cls[k] ? p.cls[k].cd : 1) * p.stats.cdr * p.stats.mast[k].cd;
@@ -1545,6 +1563,7 @@ export class UI {
       this.setC(el, 'ready', cd <= 0 && !B);
       this.setC(el, 'back', B > 0);
       this.setT(el._n ||= this.$('.ab-cd', el), B > 0 ? B.toFixed(1) : cd > 0 ? Math.ceil(cd) : '');
+      if (k !== 'd') { const lv = p.cls[k] ? 'Lv ' + (1 + (p.stats.elv | 0)) : ''; if (el._lv !== lv) { el._lv = lv; el.dataset.lv = lv; } } // element level badge
     }
     const wp = p.weapon;
     // Three slots: two weapons and the tier-3 gear (a passive piece shows what it does instead of ammo).
@@ -1562,7 +1581,8 @@ export class UI {
         const shot = (g.menu.weaponShots(g.renderer) || {})[w.id];
         this.$('.ws-img', el).style.backgroundImage = shot ? `url(${shot})` : '';
       }
-      this.setT(el._nm ||= this.$('.ws-name', el), w.name);
+      this.setT(el._nm ||= this.$('.ws-name', el), p.wname ? p.wname(w) : w.name);
+      { const rc = p.wr && canForge(w) ? WEAPON_RARITY[p.wr(w.id)].css : ''; if (el._rc !== rc) { el._rc = rc; el._nm.style.color = rc; el.style.setProperty('--wr', rc || 'transparent'); el.dataset.wr = rc ? String(p.wr(w.id)) : ''; } } // rarity colour (Nutty 2026-11-28)
       { // Horde Mode durability: a bar along the bottom that runs from green to red, and a bloody X once the weapon is broken
         const d = p.dur && !gear && w.tier !== 3 ? p.dur[i] : null;
         let bar = el._dur;
@@ -2051,7 +2071,7 @@ export class UI {
     this.$('#de-stats').innerHTML = info.stats.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(String(v))}</b></div>`).join('');
     this.$('#de-wait').textContent = '';
     this.$('#de-rematch').onclick = () => { this.game.audio.play('ui'); this.game.rematch(); this.$('#de-wait').textContent = this.game.isHost ? '' : 'Rematch requested…'; };
-    this.$('#de-lobby').onclick = () => { this.game.audio.play('ui'); this.game.backToLobby(); };
+    this.$('#de-lobby').onclick = () => { this.game.audio.play('ui'); this._after('#duelend', () => this.game.backToLobby()); };
   }
 
   renderDaily() {

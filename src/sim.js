@@ -493,7 +493,7 @@ export class HostSim {
       this.wells.push({ from, x: x / 10, y: y / 10, z: z / 10, k: Math.max(0.3, Math.min(4, k / 100)), t: 0, bossMoved: 0 });
     } else if (kind === 'crate') {
       this.opened.add(arg | 0);
-    } else if (kind === 'early' && !this.horde && this.phase === 'play' && (this.roundLen <= 0 || this.tl <= 0.5)) {
+    } else if (kind === 'early' && !this.horde && this.phase === 'play') { // any time (Nutty 2026-11-28), not only once the clock has run out
       this.startBoss(); // no way out: the altar only calls the boss, and only after the round clock has run out
     }
   }

@@ -39,8 +39,13 @@ export function placeDice(world) {
     if (ok(x, z)) spots.push({ x, z, y: world.heightAt(x, z), taken: false });
   }
   const ringMat = new THREE.MeshBasicMaterial({ color: 0xffd34a, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const beamMat = new THREE.MeshBasicMaterial({ color: 0xffd34a, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-  const ringGeo = new THREE.RingGeometry(0.6, 0.78, 24).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.1, 0.4, 5, 10, 1, true).translate(0, 2.5, 0);
+  // the marker light: brightest at the die, gone by the top, soft at its sides (it was a flat-sided yellow cone)
+  const beamMat = new THREE.ShaderMaterial({
+    vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ vUv = uv; vec4 mv = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -mv.xyz; gl_Position = projectionMatrix * mv; }`,
+    fragmentShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; void main(){ float f = abs(dot(normalize(vN), normalize(vV))); float a = pow(1.0 - vUv.y, 2.2) * 0.2 * smoothstep(0.0, 0.7, f); gl_FragColor = vec4(vec3(1.0, 0.83, 0.29) * a, a); }`,
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+  });
+  const ringGeo = new THREE.RingGeometry(0.6, 0.78, 24).rotateX(-Math.PI / 2), beamGeo = new THREE.CylinderGeometry(0.1, 0.4, 5, 20, 1, true).translate(0, 2.5, 0);
   for (const s of spots) {
     const grp = new THREE.Group();
     grp.position.set(s.x, s.y, s.z);
@@ -48,7 +53,7 @@ export function placeDice(world) {
     d.position.y = 0.9;
     grp.add(d, new THREE.Mesh(ringGeo, ringMat), new THREE.Mesh(beamGeo, beamMat));
     s.mesh = grp; s.die = d; s.ph = r() * 6;
-    grp.noSolid = true; world.group.add(grp);
+    grp.noSolid = true; grp.noBake = true; world.group.add(grp);
   }
   world.animated.push((t) => {
     ringMat.opacity = 0.45 + 0.2 * Math.sin(t * 3);

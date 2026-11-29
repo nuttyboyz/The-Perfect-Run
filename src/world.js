@@ -1,12 +1,14 @@
 // Seeded open-world generation: terrain, biome props, crates, spawn and boss arena.
 // Every player regenerates the identical map from the round seed.
+import { buildGrassField } from './grassfield.js';
+import { buildBackdrop } from './backdrop.js';
 import { installSolids } from './solidvox.js';
 import * as THREE from 'three';
 import { mulberry32, makeNoise } from './rng.js';
 import * as TX from './textures.js';
-import { BIOMES, CONFIG, DUEL, DUEL_BIOMES } from './data.js';
+import { BIOMES, CONFIG, DUEL, DUEL_BIOMES, CHEST_RARITY, chestRarity } from './data.js';
 import { duelHeight, buildDunes, buildFrost, buildGrave, buildDuelScenery } from './arenas.js';
-import { placeBoards } from './skate.js';
+import { placeBoards, placeSkateItems } from './skate.js';
 import { placeDice } from './dice.js';
 import { chestParts, chestMats } from './chest.js';
 import { propLibrary, stoneMat, WIND, crystalCluster } from './props.js';
@@ -70,13 +72,16 @@ export class World {
     this.buildCrates();
     if (!this.duel) this.buildSpawn();
     this.boards = this.duel ? [] : placeBoards(this);
+    this.rails = []; if (!this.duel) { try { placeSkateItems(this); } catch (e) { console.warn('skate items', e); } }
     this.dice = this.duel ? [] : placeDice(this);
     if (this.duel) this.buildDuelCover();
     if (this.duel && this.arenaIdx) buildDuelScenery(this); // the new arenas' backdrop: buttes, ice crystals, pines
     if (!this.duel) buildStageExtras(this); // water, trees, the crashed UFO...
     if (!this.duel) { if (this.horde) buildHordeWorks(this); else buildLandmarks(this); }
+    try { buildBackdrop(this); } catch (e) { console.warn('backdrop failed', e); }
     this.buildContactShadows();
     this.buildClutter();
+    try { buildGrassField(this, this.quality); } catch (e) { console.warn('grass field failed', e); }
     this.buildAmbient();
     this.buildSolidIndex(); // what is drawn is what is solid (solidvox.js)
     scene.add(this.group);
@@ -96,7 +101,9 @@ export class World {
     if (this.biome.id === 'frozen' || this.biome.id === 'volcanic' || this.biome.id === 'volcano') h += Math.pow(n.ridged(x * 0.015, z * 0.015, 4), 3) * 9;
     const d = Math.hypot(x, z);
     const edge = 172 + (n2.noise2(Math.atan2(z, x) * 6, 3) - 0.5) * 16;
-    if (d > edge) h += Math.pow(d - edge, 1.35) * 0.32;
+    // The rim: the same first steep metres that turn you back, then it eases off into a low rise about 16 m high
+    // instead of climbing forever (it used to tower over half the sky; the skyline is built in backdrop.js now).
+    if (d > edge) { const u = d - edge; h += u < 12 ? Math.pow(u, 1.35) * 0.32 : 9.16 + 7 * (1 - Math.exp(-(u - 12) / 6.8)); }
     return h;
   }
 
@@ -157,11 +164,11 @@ export class World {
     }
     switch (id) {
       case 'graveyard':
-        b = Math.max(pk * 0.95, smoothstep(0.6, 0.78, n2) * 0.9, camp * 0.85, arK * 0.9);
+        b = Math.max(pk, smoothstep(0.6, 0.78, n2) * 0.9, camp, arK * 0.9);
         s = smoothstep(0.68, 0.86, n3 * 0.55 + n1 * 0.45) * (1 - b) * 0.9;
         break;
       case 'forest':
-        b = Math.max(pk, smoothstep(0.62, 0.8, n1), camp * 0.85, arK * 0.9);
+        b = Math.max(pk, smoothstep(0.62, 0.8, n1), camp, arK * 0.9);
         s = smoothstep(0.5, 0.75, n3 * 0.5 + (1 - clamp((y + 3) / 7)) * 0.5) * (1 - b);
         break;
       case 'meadow':
@@ -177,7 +184,7 @@ export class World {
         s = smoothstep(0.55, 0.72, n2 * 0.5 + n3 * 0.5) * (1 - b) * 0.8; // wind-packed drifts
         break;
       case 'desert':
-        b = Math.max(smoothstep(0.58, 0.74, n1) * 0.9, pk * 0.9, camp * 0.85, arK * 0.9);
+        b = Math.max(smoothstep(0.58, 0.74, n1) * 0.9, pk, camp, arK * 0.9);
         s = smoothstep(0.55, 0.72, n2 * 0.5 + clamp((y + 1) / 5) * 0.5) * (1 - b);
         break;
       case 'frozen':
@@ -185,11 +192,11 @@ export class World {
         s = Math.max(smoothstep(0.5, 0.7, clamp((y - 3) / 10) * 0.7 + n3 * 0.3), camp * 0.7, arK * 0.5) * (1 - b);
         break;
       case 'volcanic':
-        b = Math.max(smoothstep(0.55, 0.72, n1), pk * 0.9, camp * 0.9);
+        b = Math.max(smoothstep(0.55, 0.72, n1), pk, camp * 0.9);
         s = smoothstep(0.55, 0.72, n2 * 0.5 + clamp((y - 4) / 10) * 0.5) * (1 - b);
         break;
       default:
-        b = Math.max(smoothstep(0.55, 0.72, n1), camp * 0.85);
+        b = Math.max(smoothstep(0.55, 0.72, n1), camp);
         s = smoothstep(0.55, 0.72, n2 * 0.5 + clamp((y - 3) / 10) * 0.5) * (1 - b);
     }
     return [Math.min(1, b), Math.min(1, s), 0];
@@ -488,6 +495,7 @@ export class World {
           const vi = pickVar(i);
           items.push({ m, x: px, z: pz, vi });
           if (BLOB[type] && !def.float) this.blobs.push({ x: px, z: pz, y: this.heightAt(px, pz), r: BLOB[type] * s });
+          if (type === 'lantern') (this.glows ||= []).push({ x: px, z: pz, y: this.heightAt(px, pz), r: 6.5 }); // each lamp throws a warm pool on the ground (buildContactShadows)
           if (def.r) { this.addCollider(px, pz, def.r * s, y + (def.climb ? def.climb + 3.5 : 6) * s); // trees are about climb + 3.5 tall
             // Shots and arrows stop at the thing itself, not at a tall invisible column over it: a rock, stump or log is only as high as its
             // model, and rounded off toward the top (Nutty 2026-11-13: arrows hung in the air above rocks).
@@ -531,21 +539,55 @@ export class World {
 
   emitProps(type, def, variants, items, fork, lavaMat) {
     if (fork.length && def.fork) {
+      // The deck is stood on through its own platform (above). It is left out of the solid grid so it never stops a shot:
+      // it sits inside the crown, and a shot through a tree's leaves must carry on (Nutty 2026-11-28). The trunk still stops shots.
       const fm = this.addInstanced([{ geo: def.fork, mat: def.forkMat }], fork);
-      void fm;
+      for (const m of [].concat(fm || [])) if (m && typeof m === 'object') m.noSolid = true;
     }
     variants.forEach((parts, vi) => {
       const mine = items.filter((it) => it.vi === vi);
       if (mine.length) this.addInstanced(parts, mine, { cast: !def.flat && !def.noShadow, lavaMat });
     });
-    if (type === 'lantern' || type === 'mushroom') this.glowPoints = (this.glowPoints || []).concat(items.map((it) => new THREE.Vector3().setFromMatrixPosition(it.m)));
+    if (type === 'lantern') this.glowPoints = (this.glowPoints || []).concat(items.map((it) => new THREE.Vector3().setFromMatrixPosition(it.m)));
   }
 
   // Cheap contact darkening: a soft dark blob under every grounded prop (stands in for SSAO).
   buildContactShadows() {
+    const tilt = (b) => {
+      const dx = this.heightAt(b.x + 0.8, b.z) - this.heightAt(b.x - 0.8, b.z), dz = this.heightAt(b.x, b.z + 0.8) - this.heightAt(b.x, b.z - 0.8);
+      return new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dx / 1.6, 1, -dz / 1.6).normalize());
+    };
+    if (this.glows && this.glows.length) { // lamplight on the ground: a lamp that lights nothing reads as a sticker
+      const gg = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
+      const gm = new THREE.MeshBasicMaterial({ map: TX.blobTexture(), color: 0xff9a48, transparent: true, opacity: 0.42, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, fog: false });
+      const gi = this.glows.map((b) => ({ m: new THREE.Matrix4().compose(new THREE.Vector3(b.x, b.y + 0.07, b.z), tilt(b), new THREE.Vector3(b.r, 1, b.r)), x: b.x, z: b.z }));
+      for (const im of this.addInstanced([{ geo: gg, mat: gm }], gi, { cast: false, receive: false })) { im.renderOrder = 1; im.noBake = true; }
+    }
     if (!this.blobs.length) return;
+    // Baked: the soft dark patch under every tree, rock, wall and tomb is painted ONCE into one picture of the whole map that the
+    // ground (and the grass on it) reads, instead of a see-through card laid on the ground under each of them and redrawn every frame.
+    const TU = this.terrain && this.terrain.material.userData.uniforms;
+    if (TU && TU.tShade && this.terrain.geometry.parameters && this.terrain.geometry.parameters.width) {
+      const N = 1024, SPAN = this.terrain.geometry.parameters.width, occ = new Float32Array(N * N), k = N / SPAN;
+      for (const b of this.blobs) {
+        if (b.y > this.heightAt(b.x, b.z) + 1.5) continue; // (a patch up on a roof or platform is not on the ground)
+        const R = Math.max(0.6, b.r * 1.1), cx = (b.x / SPAN + 0.5) * N, cz = (b.z / SPAN + 0.5) * N, rp = R * k;
+        const x0 = Math.max(0, Math.floor(cx - rp)), x1 = Math.min(N - 1, Math.ceil(cx + rp)), z0 = Math.max(0, Math.floor(cz - rp)), z1 = Math.min(N - 1, Math.ceil(cz + rp));
+        for (let iz = z0; iz <= z1; iz++) for (let ix = x0; ix <= x1; ix++) {
+          const d = Math.hypot(ix + 0.5 - cx, iz + 0.5 - cz) / rp; if (d >= 1) continue;
+          const t = 1 - d, v = t * t * (3 - 2 * t) * 0.62, o = iz * N + ix;
+          occ[o] = 1 - (1 - occ[o]) * (1 - v);
+        }
+      }
+      const data = new Uint8Array(N * N); for (let i = 0; i < data.length; i++) data[i] = Math.min(255, occ[i] * 255);
+      const tex = new THREE.DataTexture(data, N, N, THREE.RedFormat); tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
+      TU.tShade.value = tex; TU.uShade.value.set(0.92, 1 / SPAN);
+      this.groundShade = { tex, span: SPAN };
+      this.terrain.geometry.addEventListener('dispose', () => tex.dispose());
+      return;
+    }
     const geo = new THREE.PlaneGeometry(2, 2).rotateX(-Math.PI / 2);
-    const mat = new THREE.MeshBasicMaterial({ map: TX.blobTexture(), color: 0x000000, transparent: true, opacity: 0.5, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, fog: false });
+    const mat = new THREE.MeshBasicMaterial({ map: TX.blobTexture(), color: 0x000000, transparent: true, opacity: 0.6, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3, fog: false });
     const items = this.blobs.map((b) => {
       const dx = this.heightAt(b.x + 0.8, b.z) - this.heightAt(b.x - 0.8, b.z), dz = this.heightAt(b.x, b.z + 0.8) - this.heightAt(b.x, b.z - 0.8);
       const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(-dx / 1.6, 1, -dz / 1.6).normalize());
@@ -593,7 +635,7 @@ export class World {
         g.translate(0, 0.5, 0);
         const p = g.attributes.position;
         const col = new Float32Array(p.count * 3), nor = new Float32Array(p.count * 3);
-        for (let i = 0; i < p.count; i++) { const y = p.getY(i), c = 0.68 + 0.32 * y; col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c; nor[i * 3] = 0; nor[i * 3 + 1] = 1; nor[i * 3 + 2] = 0; }
+        for (let i = 0; i < p.count; i++) { const y = p.getY(i), c = 0.42 + 0.58 * y; col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = c; nor[i * 3] = 0; nor[i * 3 + 1] = 1; nor[i * 3 + 2] = 0; }
         g.setAttribute('color', new THREE.BufferAttribute(col, 3));
         g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
         g.rotateY((k / 3) * Math.PI);
@@ -604,12 +646,14 @@ export class World {
     for (const [kind, sz, counts] of spec.tufts) {
       const n = Math.round(counts[Q] * (this.duel ? 1 : 1.5));
       if (!n) continue;
-      const tex = TX.sprayMaps(kind);
-      const mat = new THREE.MeshStandardMaterial({ map: tex.map, alphaMap: tex.alphaMap, alphaTest: 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.9, alphaToCoverage: Q >= 1 });
+      // The scattered clumps are now the taller tussocks standing in the fine field (grassfield.js): the same thin blades, half the old size.
+      const fine = { grass: 'finegrass', deadgrass: 'finedead', drygrass: 'finedry', frostgrass: 'finefrost' }[kind], fk = fine ? 0.52 : 1;
+      const tex = TX.sprayMaps(fine || kind);
+      const mat = new THREE.MeshStandardMaterial({ map: tex.map, alphaMap: tex.alphaMap, alphaTest: fine ? 0.3 : 0.45, side: THREE.DoubleSide, vertexColors: true, roughness: 0.9, alphaToCoverage: Q >= 1 });
       windifyGrass(mat);
       const items = [];
       for (let i = 0, tries = 0; i < n && tries < n * 3; tries++) {
-        const x = (rng() * 2 - 1) * 166, z = (rng() * 2 - 1) * 166, s = sz[0] + rng() * (sz[1] - sz[0]), yaw = rng() * 6.28, tv = rng(), tw = rng();
+        const x = (rng() * 2 - 1) * 166, z = (rng() * 2 - 1) * 166, s = (sz[0] + rng() * (sz[1] - sz[0])) * fk, yaw = rng() * 6.28, tv = rng(), tw = rng();
         const h = ok(x, z, 0.35);
         if (h === null) continue;
         i++;
@@ -661,19 +705,19 @@ export class World {
       graveyard: { n: 420, size: 0.13, col: [0.7, 0.75, 0.95], a: 0.22, vel: [0.1, 0.03, 0.06], add: true, box: [60, 22, 60], blink: 0 },
       forest: { n: 380, size: 0.1, col: [0.8, 1.0, 0.4], a: 0.9, vel: [0.1, 0.05, 0.07], add: true, box: [56, 14, 56], blink: 1 },
       crypt: { n: 320, size: 0.1, col: [1.0, 0.86, 0.6], a: 0.4, vel: [0.3, 0.06, 0.15], add: true, box: [60, 18, 60], blink: 0 },
-      meadow: { n: 260, size: 0.09, col: [1.0, 0.95, 0.7], a: 0.55, vel: [0.35, 0.08, 0.2], add: false, box: [56, 14, 56], blink: 0 },
+      meadow: { n: 260, size: 0.05, col: [1.0, 0.93, 0.7], a: 0.32, vel: [0.35, 0.08, 0.2], add: false, box: [56, 14, 56], blink: 0 },
       dunes: { n: 380, size: 0.1, col: [0.95, 0.82, 0.55], a: 0.3, vel: [2.4, 0.05, 0.8], add: false, box: [60, 16, 60], blink: 0 },
       frost: { n: 420, size: 0.1, col: [1, 1, 1], a: 0.85, vel: [0.5, -1.0, 0.3], add: false, box: [50, 24, 50], blink: 0 },
       desert: { n: 520, size: 0.1, col: [0.85, 0.72, 0.5], a: 0.22, vel: [3.2, 0.05, 1.1], add: false, box: [60, 16, 60], blink: 0 },
       frozen: { n: 1100, size: 0.1, col: [1, 1, 1], a: 0.85, vel: [0.7, -1.3, 0.35], add: false, box: [50, 24, 50], blink: 0 },
       volcanic: { n: 420, size: 0.09, col: [3.0, 0.9, 0.2], a: 1, vel: [0.35, 1.4, 0.2], add: true, box: [56, 20, 56], blink: 0.5 },
       abyss: { n: 380, size: 0.12, col: [0.7, 0.4, 1.5], a: 0.9, vel: [0.05, 0.25, 0.04], add: true, box: [56, 22, 56], blink: 0.5 },
-      springs: { n: 300, size: 0.09, col: [1.0, 0.95, 0.75], a: 0.6, vel: [0.3, 0.1, 0.2], add: false, box: [56, 14, 56], blink: 0 },
+      springs: { n: 300, size: 0.05, col: [1.0, 0.93, 0.72], a: 0.32, vel: [0.3, 0.1, 0.2], add: false, box: [56, 14, 56], blink: 0 },
       space: { n: 420, size: 0.1, col: [2.4, 0.9, 0.3], a: 0.95, vel: [0.5, 1.1, 0.3], add: true, box: [56, 20, 56], blink: 0.4 },
-      waterfall: { n: 320, size: 0.1, col: [0.95, 0.98, 1.0], a: 0.45, vel: [0.4, -0.15, 0.25], add: false, box: [56, 16, 56], blink: 0 },
-      clearing: { n: 360, size: 0.1, col: [1.0, 0.92, 0.6], a: 0.7, vel: [0.25, 0.08, 0.15], add: true, box: [56, 14, 56], blink: 0.6 },
+      waterfall: { n: 320, size: 0.06, col: [0.95, 0.98, 1.0], a: 0.28, vel: [0.4, -0.15, 0.25], add: false, box: [56, 16, 56], blink: 0 },
+      clearing: { n: 360, size: 0.055, col: [1.0, 0.9, 0.6], a: 0.42, vel: [0.25, 0.08, 0.15], add: true, box: [56, 14, 56], blink: 0.6 },
       volcano: { n: 520, size: 0.09, col: [3.0, 0.9, 0.2], a: 1, vel: [0.4, 1.5, 0.25], add: true, box: [56, 22, 56], blink: 0.5 },
-      ruins: { n: 340, size: 0.14, col: [0.85, 0.88, 0.86], a: 0.3, vel: [0.3, 0.02, 0.15], add: false, box: [60, 12, 60], blink: 0 },
+      ruins: { n: 340, size: 0.07, col: [0.85, 0.88, 0.86], a: 0.18, vel: [0.3, 0.02, 0.15], add: false, box: [60, 12, 60], blink: 0 },
     }[id];
     const n = Math.round(P.n * [0.25, 0.5, 1][Q]);
     const seed = new Float32Array(n * 4), pos = new Float32Array(n * 3), r = mulberry32(this.seed + 31);
@@ -767,7 +811,7 @@ export class World {
   runeDecal(x, y, z, size, color) {
     const runeMat = new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 }, col: { value: new THREE.Color(color) } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p; }`,
+      vertexShader: `varying vec2 vUv; varying vec3 vC; void main(){ vUv=uv; vC=vec3(1.0,0.8,0.35); vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvC=instanceColor;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p; }`,
       fragmentShader: `uniform float uT; uniform vec3 col; varying vec2 vUv;
         void main(){ vec2 p = vUv-0.5; float r = length(p)*2.; float a = atan(p.y,p.x);
           float ring = smoothstep(0.03,0.0,abs(r-0.92)) + smoothstep(0.02,0.0,abs(r-0.78));
@@ -1047,12 +1091,12 @@ export class World {
     const P = chestParts(), M = chestMats();
     const beamMat = new THREE.ShaderMaterial({
       uniforms: { uT: { value: 0 } },
-      vertexShader: `varying vec2 vUv; void main(){ vUv=uv; vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p; }`,
-      fragmentShader: `uniform float uT; varying vec2 vUv; void main(){ float a = pow(1.0-vUv.y, 2.0) * 0.16 * (0.75+0.25*sin(uT*3.0+vUv.y*10.)); gl_FragColor = vec4(vec3(1.0,0.8,0.35)*a, a); }`,
+      vertexShader: `varying vec2 vUv; varying vec3 vC; void main(){ vUv=uv; vC=vec3(1.0,0.8,0.35); vec4 p=vec4(position,1.);\n#ifdef USE_INSTANCING\np=instanceMatrix*p;\n#endif\n#ifdef USE_INSTANCING_COLOR\nvC=instanceColor;\n#endif\ngl_Position=projectionMatrix*modelViewMatrix*p; }`,
+      fragmentShader: `uniform float uT; varying vec2 vUv; varying vec3 vC; void main(){ float a = pow(1.0-vUv.y, 2.0) * 0.1 * (0.75+0.25*sin(uT*3.0+vUv.y*10.)); gl_FragColor = vec4(vC*a, a); }`,
       transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     });
-    const seamMat = M.seam.clone();
-    this.animated.push((t) => { beamMat.uniforms.uT.value = t; seamMat.opacity = 0.55 + 0.35 * Math.sin(t * 2.6); });
+    const seamMat = M.seam.clone(); seamMat.color.set(0xffffff); /* each chest's own colour comes from its rarity (instance colours below) */
+    this.animated.push((t) => { beamMat.uniforms.uT.value = t; seamMat.opacity = 0.34 + 0.22 * Math.sin(t * 2.6); });
     const beamGeo = new THREE.CylinderGeometry(0.15, 0.45, 9, 12, 1, true).translate(0, 4.5, 0);
     // There are many chests, so each part is one instanced mesh and an opened chest is hidden by collapsing its
     // instances (the opening itself is a separate animated model, ChestFx).
@@ -1062,6 +1106,7 @@ export class World {
     const seams = new THREE.InstancedMesh(P.seam, seamMat, N);
     const beams = new THREE.InstancedMesh(beamGeo, beamMat, N);
     woods.castShadow = woods.receiveShadow = irons.castShadow = irons.receiveShadow = true;
+    woods.noBake = irons.noBake = true; // they vanish when opened: never baked into the map's shadow picture (bake.js)
     const all = [woods, irons, seams, beams];
     for (const m of all) { m.frustumCulled = false; m.count = 0; m.noSolid = true; this.group.add(m); } // a chest keeps its own round body: it vanishes when opened
     const root = new THREE.Object3D(), none = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -1075,18 +1120,34 @@ export class World {
       for (const m of all) m.instanceMatrix.needsUpdate = true;
     };
     let id = 0;
+    const add = (x, z, y, ry, inside) => {
+      const c = { id: id++, x, z, y, ry, opened: false };
+      c.rar = this.horde ? 0 : Math.max(inside ? 1 : 0, chestRarity(this.seed, c.id)); /* a chest kept indoors is never a Common one */
+      c.mesh = { get visible() { return !c.opened; }, set visible(v) { place(c, v); } };
+      this.crates.push(c);
+      place(c, true);
+      this.addCollider(x, z, 0.7, y + 0.95); c.col = this.colliders[this.colliders.length - 1];
+      return c;
+    };
+    /* A chest inside every walk-in building, temple and tomb (Nutty 2026-11-28): against the side, clear of the doorways. */
+    if (!this.horde) for (const s of this.landSites || []) {
+      if (!['cabin', 'chapel', 'crypt', 'adobe', 'keep', 'temple'].includes(s.kind)) continue;
+      const cy = Math.cos(s.yaw), sy = Math.sin(s.yaw), lx = s.kind === 'temple' ? 3.4 : 1.5, x = s.x + cy * lx, z = s.z - sy * lx;
+      add(x, z, this.heightAt(s.x, s.z) - 0.05 + (s.kind === 'temple' ? 1.0 : 0.02), s.yaw + Math.PI / 2, true);
+    }
     for (let tries = 0; this.crates.length < N && tries < 14000; tries++) {
       const x = (r() * 2 - 1) * 160, z = (r() * 2 - 1) * 160;
       if (!this.clearOf(x, z, 2) || this.blocked(x, z, 1.5)) continue;
       const y = this.heightAt(x, z);
-      const c = { id: id++, x, z, y, ry: r() * Math.PI, opened: false };
-      c.mesh = { get visible() { return !c.opened; }, set visible(v) { place(c, v); } };
-      this.crates.push(c);
-      place(c, true);
-      this.addCollider(x, z, 0.7, y + 0.95); // the chest is under a metre tall: a jump (or a flight) clears it
+      add(x, z, y, r() * Math.PI, false); // the chest is under a metre tall: a jump (or a flight) clears it
       this.blobs.push({ x, z, y, r: 1.1 });
     }
     for (const m of all) m.count = this.crates.length;
+    /* Rarity colours (Nutty 2026-11-28): the iron, the light in the seam and the beam over the chest are white-gold, blue, purple or gold. */
+    { const col = new THREE.Color(), lc = new THREE.Color();
+      for (const c of this.crates) { const R = CHEST_RARITY[c.rar | 0]; col.set(R.tint); lc.setRGB(R.light[0], R.light[1], R.light[2]);
+        irons.setColorAt(c.id, col); woods.setColorAt(c.id, col.clone().lerp(new THREE.Color(0xffffff), c.rar ? 0.2 : 1)); /* the wood itself is stained the rarity colour, so it reads from far off */ seams.setColorAt(c.id, lc); beams.setColorAt(c.id, lc); }
+      for (const m of all) if (m.instanceColor) m.instanceColor.needsUpdate = true; }
   }
 
   buildSpawn() {

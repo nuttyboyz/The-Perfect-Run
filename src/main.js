@@ -2,6 +2,7 @@ import { Game } from './game.js';
 import { UI } from './ui.js';
 import { loadAssets } from './assets.js';
 import { Profile } from './profile.js';
+import { runModeGate } from './modegate.js';
 
 const loading = document.getElementById('loading');
 // A pristine copy of the seat markup, for the second couch co-op seat.
@@ -63,7 +64,8 @@ requestAnimationFrame(() => setTimeout(async () => {
   const bar = loading.querySelector('.ld-bar i'), txt = loading.querySelector('.ld-text');
   txt.textContent = 'Loading characters…';
   // No sign-in any more (Nutty 2026-11-23): everyone who opens the game is Admin, with everything unlocked.
-  const who = Promise.resolve(Profile.enterAdmin());
+  // The sign-in screen is one switch, Admin or Regular, no passwords (Nutty 2026-11-28); it shows while the game loads.
+  const who = runModeGate();
   await loadAssets((f) => { if (bar) { bar.style.animation = 'none'; bar.style.transition = 'width .2s'; bar.style.width = Math.round(f * 100) + '%'; } });
   await who;
   txt.textContent = 'Forging the world…';

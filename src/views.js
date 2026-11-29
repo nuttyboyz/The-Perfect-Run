@@ -350,7 +350,12 @@ export class MobView {
       }
     }
     const amb = bd < 60 && this.onScreen !== false; // burning, frozen and shocked bodies off screen cost nothing
-    if (amb && this.flags & 2 && Math.random() < 0.5) fx.fire.emit({ p: [this.x + (Math.random() - 0.5) * 0.6, this.y + Math.random() * H, this.z + (Math.random() - 0.5) * 0.6], v: [0, 2.5, 0], life: 0.4, s0: 0.7, s1: 0.2, c0: [1, 0.8, 0.4, 1], c1: [1, 0.2, 0, 0], turb: 4 });
+    if (amb && this.flags & 2) { /* on fire (Nutty 2026-11-28: it must show): flames up the whole body, embers flying off it, dark smoke off the head */
+      const R = (this.base.radius || 0.5) * 0.9, n = bd < 25 ? 2 : 1;
+      for (let i = 0; i < n; i++) { const a = Math.random() * 6.283, yy = Math.random(); fx.fire.emit({ p: [this.x + Math.sin(a) * R * (1 - yy * 0.4), this.y + yy * H, this.z + Math.cos(a) * R * (1 - yy * 0.4)], v: [(Math.random() - 0.5) * 0.6, 2.2 + Math.random() * 1.6, (Math.random() - 0.5) * 0.6], life: 0.38 + Math.random() * 0.2, s0: 0.3 + Math.random() * 0.22, s1: 0.08, c0: [0.95, 0.5, 0.12, 0.7], c1: [0.7, 0.1, 0, 0], turb: 4 }); }
+      if (Math.random() < 0.25) fx.spark.emit({ p: [this.x + (Math.random() - 0.5) * R, this.y + H * (0.4 + Math.random() * 0.6), this.z + (Math.random() - 0.5) * R], v: [(Math.random() - 0.5) * 2.5, 2.5 + Math.random() * 2.5, (Math.random() - 0.5) * 2.5], life: 0.8, s0: 0.09, s1: 0.02, c0: [1, 0.7, 0.25, 1], c1: [1, 0.25, 0, 0], g: 2, turb: 2 });
+      if (fx.smoke && Math.random() < 0.3) fx.smoke.emit({ p: [this.x, this.y + H * 1.02, this.z], v: [(Math.random() - 0.5) * 0.4, 1.4, (Math.random() - 0.5) * 0.4], life: 1.1, s0: 0.5, s1: 1.5, c0: [0.08, 0.07, 0.07, 0.5], c1: [0.1, 0.1, 0.1, 0], turb: 1.5 });
+    }
     if (amb && this.flags & 1 && Math.random() < 0.4) fx.shard.emit({ p: [this.x + (Math.random() - 0.5) * 0.8, this.y + Math.random() * H, this.z + (Math.random() - 0.5) * 0.8], v: [0, 0.3, 0], life: 0.6, s0: 0.35, s1: 0.1, c0: [0.8, 0.95, 1, 1], c1: [0.6, 0.85, 1, 0] });
     else if (amb && this.flags & 4 && Math.random() < 0.2) fx.glow.emit({ p: [this.x, this.y + 0.3, this.z], v: [0, 0.4, 0], life: 0.6, s0: 1.2, s1: 1.6, c0: [0.6, 0.85, 1, 0.3], c1: [0.6, 0.85, 1, 0] });
   }

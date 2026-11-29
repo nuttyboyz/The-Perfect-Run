@@ -160,13 +160,14 @@ export const Profile = {
   get cur() { return cur || { kind: 'guest', id: 'guest', name: 'Guest' }; },
   isAdmin() { return !!cur && cur.kind === 'admin'; },
   isGuest() { return !cur || cur.kind === 'guest'; },
+  isRegular() { return !!cur && cur.kind === 'regular'; },
   // The name this profile plays under (null for Guest, who picks their own).
   playName() { return cur && cur.kind === 'user' ? cur.name : null; }, // Admin (everyone now) types their own name
 
   // Storage for a progress key such as 'perfectrun.meta'.
   scoped(k) {
     const c = this.cur;
-    return c.kind === 'admin' ? k.replace(/^perfectrun\./, 'perfectrun.admin.') : c.kind === 'user' ? k.replace(/^perfectrun\./, 'perfectrun.u.' + c.id + '.') : null;
+    return c.kind === 'admin' ? k.replace(/^perfectrun\./, 'perfectrun.admin.') : c.kind === 'regular' ? k.replace(/^perfectrun\./, 'perfectrun.reg.') : c.kind === 'user' ? k.replace(/^perfectrun\./, 'perfectrun.u.' + c.id + '.') : null;
   },
   get(k) {
     if (cur && cur.cloud) return cloudData.has(k) ? cloudData.get(k) : null;
@@ -277,6 +278,8 @@ export const Profile = {
   },
   // Admin needs no password (Nutty 2026-11-06): anyone can open it.
   enterAdmin() { this.begin({ kind: 'admin', id: 'admin', name: 'Admin' }); },
+  // Regular mode (Nutty 2026-11-28): no password either; things are locked until earned, and progress is kept on this device.
+  enterRegular() { this.begin({ kind: 'regular', id: 'regular', name: 'Player' }); },
   // Admin only. Device accounts are deleted with everything they saved. Online accounts are taken off this device's list
   // (deleting one for good is done in the Firebase console, since Admin has no password).
   deleteUser(id) {

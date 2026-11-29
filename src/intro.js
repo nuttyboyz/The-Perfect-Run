@@ -397,12 +397,16 @@ export class PressStart {
     this.game = game; this.alive = true; this.padWas = true; this.t = 0;
     const ov = (this.ov = document.createElement('div'));
     ov.id = 'press-start';
-    ov.innerHTML = `<div class="ps-logo"><h1><em>The</em>PERFECT<span>RUN</span></h1></div><div class="ps-press">Press any button</div>`;
+    /* (Nutty 2026-11-28: livelier lettering, no lag, gone the instant you press.) Every letter is its own piece that drops in and
+       then rides a wave; only transform and opacity move, so the browser never repaints the big gradient text. */
+    const L = (s, d0, step) => [...s].map((c, i) => c === ' ' ? '<i class="sp"></i>' : `<i style="animation-delay:${(d0 + i * step).toFixed(2)}s">${c}</i>`).join('');
+    ov.innerHTML = `<div class="ps-logo"><em>The</em><h1>${L('PERFECT', 0.1, 0.06)}</h1><h2>${L('RUN', 0.6, 0.1)}</h2></div><div class="ps-press">${L('PRESS ANY BUTTON', 0, 0.07)}</div>`;
+    this.born = performance.now();
     game.root.appendChild(ov);
     document.body.classList.add('ps-on');
-    this.onKey = (e) => { if (!this.alive) return; e.preventDefault(); e.stopPropagation(); if (this.t > 0.35 && !e.repeat) this.go(); };
+    this.onKey = (e) => { if (!this.alive) return; e.preventDefault(); e.stopPropagation(); if (this.ok() && !e.repeat) this.go(); };
     window.addEventListener('keydown', this.onKey, true);
-    ov.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.t > 0.35) this.go(); });
+    ov.addEventListener('pointerdown', (e) => { e.preventDefault(); e.stopPropagation(); if (this.ok()) this.go(); });
     ov.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); });
     game.audio.startLobbyMusic(); // heard right away if sound is already allowed (the skip press allows it)
   }
@@ -413,9 +417,11 @@ export class PressStart {
     if (g.mode !== 'menu') { this.remove(); return; }
     let down = false;
     try { for (const p of navigator.getGamepads ? navigator.getGamepads() : []) { if (!p) continue; if (p.buttons.some((b) => b.pressed || b.value > 0.5)) down = true; } } catch {}
-    if (down && !this.padWas && this.t > 0.35) this.go();
+    if (down && !this.padWas && this.ok()) this.go();
     this.padWas = down;
   }
+  /* Real time, not game time: on a slow first frame the old game-time guard swallowed the press and the screen stayed up. */
+  ok() { return performance.now() - this.born > 200; }
   go() {
     if (!this.alive) return;
     const g = this.game; g.audio.unlock(); g.audio.startLobbyMusic(); g.audio.play('ui');
@@ -427,7 +433,7 @@ export class PressStart {
     this.alive = false;
     window.removeEventListener('keydown', this.onKey, true);
     document.body.classList.remove('ps-on');
-    this.ov.classList.add('out'); setTimeout(() => this.ov.remove(), 400);
+    this.ov.classList.add('out'); setTimeout(() => this.ov.remove(), 160);
     if (this.game.ps === this) this.game.ps = null;
   }
 }

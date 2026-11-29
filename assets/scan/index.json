@@ -79,5 +79,26 @@
    "diff": "dead_quiver_trunk_diff.webp",
    "nor_gl": "dead_quiver_trunk_nor_gl.webp"
   }
+ },
+ "wooden_crate_01": {
+  "variants": [
+   "wooden_crate_01_0",
+   "wooden_crate_01_2"
+  ],
+  "maps": {
+   "diff": "wooden_crate_01_diff.webp",
+   "nor_gl": "wooden_crate_01_nor_gl.webp",
+   "arm": "wooden_crate_01_arm.webp"
+  }
+ },
+ "wooden_barrels_01": {
+  "variants": [
+   "wooden_barrels_01_0"
+  ],
+  "maps": {
+   "diff": "wooden_barrels_01_diff.webp",
+   "nor_gl": "wooden_barrels_01_nor_gl.webp",
+   "arm": "wooden_barrels_01_arm.webp"
+  }
  }
 }

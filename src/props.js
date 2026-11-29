@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
 import * as TX from './textures.js';
 import { iceMat } from './elements.js';
-import { scanReady, scanGeo, scanMat, scanVariants } from './scan.js';
+import { scanReady, scanGeo, scanMat, scanVariants, groundTex } from './scan.js';
 import { rockGeo, softBox, tube, limbs, spray, clump, lathe, finish, paint, merge, noise3, setColor, clamp, lerp } from './geo.js';
 
 const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -44,12 +44,18 @@ export function stoneMat(tint, extra = {}) {
   return stdMat({ map: m.map, normalMap: m.normalMap, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.93, ...extra });
 }
 function barkMat(tint) {
+  if (scanReady()) { // scanned pine bark (Poly Haven pine_bark), tinted toward the map's own trunk colour
+    const g = groundTex('pine_bark'); g.albedo.repeat.set(1, 2); g.normal.repeat.set(1, 2);
+    const k = 2.4, c = new THREE.Color(Math.min(1, tint[0] * k), Math.min(1, tint[1] * k * 1.08), Math.min(1, tint[2] * k * 1.2));
+    return stdMat({ map: g.albedo, normalMap: g.normal, normalScale: new THREE.Vector2(1.3, 1.3), roughness: 0.95, color: c });
+  }
   const bk = TX.barkMaps(tint);
   return stdMat({ map: bk.map, normalMap: bk.normalMap, normalScale: new THREE.Vector2(1.5, 1.5), roughness: 0.96 });
 }
 function foliageMat(kind, Q, tint, fade) {
   const m = TX.sprayMaps(kind);
-  const mat = stdMat({ map: m.map, alphaMap: m.alphaMap, alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.8, color: tint || 0xffffff, alphaToCoverage: Q >= 1 });
+  const mat = stdMat({ map: m.map, alphaMap: m.alphaMap, alphaTest: m.real ? 0.3 : 0.42, side: THREE.DoubleSide, roughness: 0.8, color: tint || 0xffffff, alphaToCoverage: Q >= 1 });
+  if (m.normalMap) { mat.normalMap = m.normalMap; mat.normalScale = new THREE.Vector2(0.7, 0.7); }
   return windify(mat, { amp: 0.0014, fade });
 }
 
@@ -162,13 +168,13 @@ export function propLibrary(biome, Q = 2) {
     return parts;
   });
   // Photo-scanned rocks (Poly Haven): mossy sets in green biomes, bare boulders elsewhere, tinted per biome.
-  const SCAN_TINT = { desert: [1.08, 0.94, 0.8], dunes: [1.1, 0.96, 0.82], frozen: [0.86, 0.9, 0.98], frost: [0.95, 1, 1.08], volcanic: [0.34, 0.31, 0.3], abyss: [0.5, 0.44, 0.66], space: [0.72, 0.72, 0.75], graveyard: [0.82, 0.84, 0.8] };
+  const SCAN_TINT = { desert: [1.08, 0.94, 0.8], dunes: [1.1, 0.96, 0.82], frozen: [0.86, 0.9, 0.98], frost: [0.95, 1, 1.08], volcanic: [0.34, 0.31, 0.3], abyss: [0.5, 0.44, 0.66], space: [0.72, 0.72, 0.75], graveyard: [0.82, 0.84, 0.8], springs: [0.74, 0.78, 0.8], waterfall: [0.74, 0.78, 0.8], clearing: [0.8, 0.82, 0.8], meadow: [0.84, 0.86, 0.84], ruins: [0.8, 0.82, 0.82] };
   const green = id === 'forest' || id === 'meadow' || id === 'springs' || id === 'graveyard';
   const scanRocks = (caps) => {
     if (!scanReady()) return null;
     const tint = SCAN_TINT[id] || null, vars = [];
     const add = (mid, picks, sink = 0) => {
-      const files = scanVariants(mid), mat = scanMat(mid, { tint, desat: id === 'space' ? 0.9 : 0 });
+      const files = scanVariants(mid), mat = scanMat(mid, { tint, desat: id === 'space' ? 0.9 : id === 'springs' || id === 'waterfall' ? 0.4 : 0 });
       if (!mat) return;
       for (const k of picks) {
         const g = files[k] && scanGeo(files[k], { radius: 1 });
@@ -307,14 +313,14 @@ export function propLibrary(biome, Q = 2) {
     const vars = [0, 1].map((v) => {
       const seed = 40 + v + (snow ? 10 : 0), rnd = mulberry32(seed);
       const H = 10.4 + v * 0.8;
-      const trunk = trunkTube(H, 0.34, 0.03, 0.4 + v * 0.3, seed, Q >= 1 ? 9 : 7);
+      const trunk = trunkTube(H, 0.4, 0.04, 0.1 + v * 0.08, seed, Q >= 1 ? 9 : 7); // (nearly plumb: the boughs hang from a straight line, so a leaning trunk poked out of its own crown)
       paint(trunk, (x, y) => 0.95 - 0.42 * sm(clamp((y - 1) / 3)));
-      const layers = [8, 10, 14][Q], segs = [2, 3, 4][Q], sprays = [];
+      const layers = [8, 12, 18][Q], segs = [2, 3, 4][Q], sprays = []; // (fuller crowns: more whorls, more boughs in each)
       const center = V3(0, 5, 0);
       for (let i = 0; i < layers; i++) {
         const t = i / (layers - 1), y = 1.8 + t * 8.3;
-        const Lb = 2.9 * Math.pow(1 - t, 0.85) + 0.38;
-        const nb = Math.max(3, Math.round(lerp(8, 4, t) * [0.7, 0.8, 1][Q]));
+        const Lb = 2.9 * Math.pow(1 - t, 0.72) + 0.6; // (the top stays clothed: it thinned to a bare pole)
+        const nb = Math.max(3, Math.round(lerp(10, 5, t) * [0.7, 0.8, 1][Q]));
         const off = i * 0.97 + rnd();
         for (let k = 0; k < nb; k++) {
           const a = (k / nb) * Math.PI * 2 + off + (rnd() - 0.5) * 0.4, ln = Lb * (0.85 + rnd() * 0.3);
@@ -323,7 +329,7 @@ export function propLibrary(biome, Q = 2) {
         }
       }
       // Leader tip.
-      for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI * 2 + rnd(); sprays.push(spray({ base: V3(0, H - 0.9, 0), out: V3(Math.cos(a), 0, Math.sin(a)), len: 0.7, width: 0.5, droop: -0.9, segs: 2, ao0: 0.8, ao1: 1, tint: [1, 1, 1], center: V3(0, H - 2, 0) })); }
+      for (let k = 0; k < 3; k++) { const a = (k / 3) * Math.PI * 2 + rnd(); sprays.push(spray({ base: V3(0, H - 0.75, 0), out: V3(Math.cos(a), 0, Math.sin(a)), len: 0.5, width: 0.42, droop: -1.2, segs: 2, ao0: 0.8, ao1: 1, tint: [1, 1, 1], center: V3(0, H - 2, 0) })); }
       return [{ geo: trunk, mat: bark }, { geo: merge(sprays), mat: foliageMat(snow ? 'snowpine' : 'pine', Q) }];
     });
     return { variants: vars, r: 0.7, s: [0.9, 1.7], n: 110, climb: 4.0, fork: forkGeo(0.7, 3), forkMat: bark };
@@ -387,22 +393,26 @@ export function propLibrary(biome, Q = 2) {
     for (let i = 0; i <= 10; i++) { const th = (i / 10) * (Math.PI / 2); prof.push([0.6 * Math.cos(th) * (1 - 0.0), 0.9 + 0.38 * Math.sin(th)]); }
     const cap = lathe(prof.map((p) => [Math.max(p[0], 0.001), p[1]]), { seg: 16, noiseAmp: 0.05, seed: 8, crease: 70 });
     const nz = noise3(12);
-    paint(cap, (x, y, z) => { const s = nz.n(x * 9, y * 9, z * 9); return s > 0.78 ? [0.55, 0.9, 1] : 0.8 + 0.3 * clamp((y - 0.8) * 2); });
+    paint(cap, (x, y, z) => { const s = nz.n(x * 9, y * 9, z * 9); return s > 0.78 ? [1.5, 1.4, 1.15] : 0.72 + 0.4 * clamp((y - 0.8) * 2) + (nz.n(x * 3, y * 3, z * 3) - 0.5) * 0.25; });
     paint(stem, (x, y) => 0.55 + 0.45 * clamp(y / 0.8));
-    return { parts: [{ geo: stem, mat: stdMat({ color: 0xd8d0c0, roughness: 0.75 }) }, { geo: cap, mat: stdMat({ color: 0x1a8a9a, emissive: 0x2fe8ff, emissiveIntensity: 1.5, roughness: 0.55 }) }], r: 0, s: [0.6, 1.8], n: 90, cluster: 5 };
+    return { parts: [{ geo: stem, mat: stdMat({ color: 0xd8d0c0, roughness: 0.75 }) }, { geo: cap, mat: stdMat({ color: 0x8c5230, roughness: 0.84 }) }], r: 0, s: [0.6, 1.8], n: 90, cluster: 5 };
   };
 
   // ---------- desert ----------
   lib.cactus = () => {
     const cm = TX.cactusMaps();
-    const mat = stdMat({ map: cm.map, normalMap: cm.normalMap, normalScale: new THREE.Vector2(1.2, 1.2), roughness: 0.65 });
-    const rib = (R, k) => (t, a) => { const e = t > 0.88 ? Math.sqrt(Math.max(0, 1 - ((t - 0.88) / 0.12) ** 2)) : 1; return R * e * (1 + 0.08 * Math.cos(a * 8)) * (t < 0.06 ? 1 + (0.06 - t) * 3 : 1) * k; };
+    const mat = stdMat({ map: cm.map, normalMap: cm.normalMap, normalScale: new THREE.Vector2(0.8, 0.8), roughness: 0.88 });
+    // Round, twelve-ribbed saguaro with domed tips (it was eight coarse facets with a pointed cone top: a green prism).
+    const rib = (R, prof) => (t, a) => { const i = Math.round(t * (prof.length - 1)); return R * prof[i] * (1 + 0.1 * (Math.pow(0.5 + 0.5 * Math.cos(a * 12), 0.7) - 0.55)); };
+    const dome = (pts, dir, R, prof) => { const last = pts[pts.length - 1]; for (let k = 1; k <= 5; k++) { const th = (k / 5) * Math.PI / 2; pts.push(last.clone().addScaledVector(dir, R * Math.sin(th))); prof.push(Math.max(0.03, Math.cos(th))); } };
     const nz = noise3(3);
-    const main = []; for (let i = 0; i <= 10; i++) main.push(V3(Math.sin(i * 0.5) * 0.04, i * 0.4, Math.cos(i * 0.4) * 0.03));
-    const list = [tube(main, rib(0.4, 1), 16, { uRep: 1, vScale: 0.3 })];
+    const main = [], mp = []; for (let i = 0; i <= 9; i++) { main.push(V3(Math.sin(i * 0.5) * 0.04, i * 0.4, Math.cos(i * 0.4) * 0.03)); mp.push(i === 0 ? 1.12 : 1 - 0.012 * i); }
+    dome(main, V3(0, 1, 0), 0.4, mp);
+    const list = [tube(main, rib(0.4, mp), 48, { uRep: 1, vScale: 0.3 })];
     const arm = (h, dir, up, R) => {
-      const pts = [V3(0, h, 0), V3(dir * 0.5, h + 0.04, 0), V3(dir * 0.85, h + 0.35, 0), V3(dir * 0.95, h + 0.9, 0), V3(dir * 0.98, h + up, 0)];
-      return tube(pts, rib(R, 1), 12, { uRep: 1, vScale: 0.3 });
+      const pts = [V3(0, h, 0), V3(dir * 0.42, h + 0.02, 0), V3(dir * 0.72, h + 0.12, 0), V3(dir * 0.9, h + 0.36, 0), V3(dir * 0.96, h + 0.7, 0), V3(dir * 0.98, h + up, 0)], pr = [0.9, 1, 1, 1, 1, 0.97];
+      dome(pts, V3(0, 1, 0), R, pr);
+      return tube(pts, rib(R, pr), 36, { uRep: 1, vScale: 0.3 });
     };
     list.push(arm(2.0, 1, 1.5, 0.22), arm(2.7, -1, 1.1, 0.2));
     const g = merge(list);
@@ -432,7 +442,7 @@ export function propLibrary(biome, Q = 2) {
       const cap = softBox(1.55, 0.35, 1.55, { r: 0.07, seed: 5 + v }).translate(0, 4.95, 0);
       const nz = noise3(30 + v);
       const p = col.attributes.position;
-      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > 4.3) p.setY(i, y - Math.max(0, (nz.fbm(p.getX(i) * 2, 3, p.getZ(i) * 2, 3) - 0.35)) * 1.3 * ((y - 4.3) / 0.5)); }
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (v && y > 4.3) p.setY(i, y - Math.max(0, (nz.fbm(p.getX(i) * 2, 3, p.getZ(i) * 2, 3) - 0.35)) * 1.3 * ((y - 4.3) / 0.5)); }
       const g = merge([col, base, v ? softBox(1.0, 0.3, 1.0, { r: 0.06, seed: 9 }).translate(0, 5.0, 0.0).rotateZ(0.0) : cap]);
       mossy(g, 50 + v, 1.0, 0.5);
       return [{ geo: g, mat: stone }];
@@ -512,7 +522,9 @@ export function propLibrary(biome, Q = 2) {
     const base2 = softBox(1.6, 0.4, 1.6, { r: 0.06, seed: 9 }).translate(0, 0.62, 0);
     const g = merge([bodyG, tip, base, base2]);
     paint(g, (x, y) => 0.5 + 0.5 * clamp(y / 3));
-    // Rune plates.
+    // Rune plates. Outside the void stages the obelisk is weathered standing stone with faint carved runes (a glossy black
+    // slab with neon writing stood in the middle of a sunlit village).
+    const oldStone = id !== 'abyss' && id !== 'space' && id !== 'volcanic';
     const rune = TX.sprayMaps('rune');
     const plates = [];
     for (let i = 0; i < 4; i++) {
@@ -525,7 +537,7 @@ export function propLibrary(biome, Q = 2) {
       }
     }
     return {
-      parts: [{ geo: g, mat: stdMat({ color: 0x14101c, roughness: 0.32, metalness: 0.55, envMapIntensity: 1.4 }) }, { geo: merge(plates), mat: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: 0xa060ff, emissiveMap: rune.map, emissiveIntensity: 3, alphaMap: rune.map, alphaTest: 0.2, transparent: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }],
+      parts: [{ geo: g, mat: oldStone ? stone : stdMat({ color: 0x14101c, roughness: 0.32, metalness: 0.55, envMapIntensity: 1.4 }) }, { geo: merge(plates), mat: new THREE.MeshStandardMaterial({ color: 0x000000, emissive: oldStone ? 0x8a7ad0 : 0xa060ff, emissiveMap: rune.map, emissiveIntensity: oldStone ? 0.35 : 3, alphaMap: rune.map, alphaTest: 0.2, transparent: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }) }],
       r: 1.0, s: [0.8, 1.4], n: 20,
     };
   };

@@ -21,28 +21,18 @@
   <filter id="cb-deutan" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1 0 0 0 0  -0.438 1.438 0 0 0  0.262 -0.562 1.3 0 0  0 0 0 1 0"/></filter>
   <filter id="cb-tritan" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" values="1.05 -0.382 0.332 0 0  0 1.234 -0.234 0 0  0 0 1 0 0  0 0 0 1 0"/></filter>
 </defs></svg>
-<div id="login" class="login pad-root">
-  <div class="login-panel">
+<div id="login" class="login">
+  <div class="login-panel mg">
     <div class="login-logo"><em>The</em> PERFECT RUN</div>
-    <div id="lg-home">
-      <h2>Who's playing?</h2>
-      <div id="lg-users" class="lg-users"></div>
-      <button class="btn primary" id="lg-new">+ Add new user</button>
-      <button class="btn" id="lg-signin" style="display:none">Sign in to my account <small>made it on another device? sign in with your name and password</small></button>
-      <button class="btn" id="lg-guest">Play as Guest <small>jump straight in · progress is not saved</small></button>
+    <h2>Choose how you play</h2>
+    <div class="mg-switch" id="mg-switch" data-mode="admin">
+      <span class="mg-knob"></span>
+      <button type="button" data-mode="admin"><b>★ Admin</b><small>everything unlocked</small></button>
+      <button type="button" data-mode="regular"><b>Regular</b><small>earn your unlocks</small></button>
     </div>
-    <form id="lg-form" class="lg-form" style="display:none" autocomplete="on">
-      <h2 id="lg-title"></h2>
-      <p class="muted" id="lg-sub"></p>
-      <label class="field" id="lg-name-f"><span>Name</span><input id="lg-name" class="pad-text pad-nav pad-first" maxlength="16" autocomplete="username" spellcheck="false"></label>
-      <label class="field"><span>Password</span><input id="lg-pw" class="pad-text pad-nav pad-first" type="password" maxlength="64" autocomplete="current-password"></label>
-      <label class="field" id="lg-pw2-f"><span>Confirm password</span><input id="lg-pw2" class="pad-text pad-nav" type="password" maxlength="64" autocomplete="new-password"></label>
-      <p class="lg-err" id="lg-err"></p>
-      <button class="btn primary" type="submit" id="lg-go">Sign in</button>
-      <button class="btn small ghost" type="button" id="lg-back" data-back>Back</button>
-    </form>
-    <div id="lg-osk" class="lg-osk pad-modal"><div class="osk-show" id="osk-show"></div><div class="osk-keys" id="osk-keys"></div></div>
-    <p class="lg-padhint" id="lg-padhint">🎮 Controller: <b>✕</b> select · <b>○</b> back · on a text box <b>✕</b> opens the keyboard</p>
+    <p class="mg-note" id="mg-note"></p>
+    <button class="btn primary big" id="mg-go">Enter</button>
+    <p class="muted mg-hint">No password. ← → to switch · Enter or ✕ / A to start</p>
   </div>
 </div>
 <div id="loading" class="on"><div class="ld-logo">THE PERFECT RUN</div><div class="ld-bar"><i></i></div><div class="ld-text">Forging the world…</div></div>

@@ -81,6 +81,7 @@ export class Governor {
     }
     r.shadowMap.autoUpdate = false;
     r.shadowMap.needsUpdate = true;
+    if (g.bake) g.bake.tier(); // which shadows the live picture still has to carry (bake.js)
     this.samples = []; this.winT = 0; this.goodT = 0; this.settleT = 1.2;
   }
 
