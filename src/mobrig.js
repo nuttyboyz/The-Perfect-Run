@@ -16,6 +16,7 @@ import { real } from './realmat.js';
 import { solidOf } from './solid.js';
 import { MocapLayer, MOCAP, mocapReady } from './mocap.js';
 import { muOn, BIG_HEAD, HEAD_SCALE } from './mutators.js';
+import { WING_KINDS, wingParts } from './mobwings.js';
 
 // h: standing height in metres. hunch: forward lean of the spine (radians).
 // float: hover height for spirits. bulk: horizontal thickening.
@@ -61,8 +62,8 @@ export const MOB_LOOKS = {
   juggernaut: { file: 'soldier.glb', h: 3.4, hunch: 0.12, tint: 0x7c7f8c, bulk: 1.25, visor: 0xff3a1a },
   banshee: { file: 'sorceress.glb', h: 1.95, hunch: 0.05, ghost: 0xff8ad0, float: 0.6, cast: true },
   // Flyers: a winged imp that dives, and a bone archer that hovers and shoots.
-  gloomwing: { file: 'm10.glb', tposeArms: true, h: 1.55, hunch: 0.35, bulk: 0.9, fly: true, wings: { membrane: 0x9a62b0, bone: 0x3a2430, span: 0.95 } }, // #10 red flesh
-  skyhunter: { file: 'xbot.glb', build: 'skeleton', eye: 0x9fe8ff, h: 1.9, hunch: 0.15, fly: true, wings: { membrane: 0xb9c6d4, bone: 0xe8e0cc, span: 1.25, alpha: 0.72 } },
+  gloomwing: { file: 'm10.glb', tposeArms: true, h: 1.55, hunch: 0.35, bulk: 0.9, fly: true, wings: { kind: 'bat', membrane: 0x8a4a6a, bone: 0x2a1820, span: 1 } }, // #10 red flesh
+  skyhunter: { file: 'xbot.glb', build: 'skeleton', eye: 0x9fe8ff, h: 1.9, hunch: 0.15, fly: true, hand: 0x9fe8ff, wings: { kind: 'feather', membrane: 0xcfd6dc, bone: 0xd8d0bc, span: 1 } },
   // Summoned from hell by the Zombie Staff: the rigged veteran avatar rotted green-grey (see rotDress), arms out in front, glowing eyes.
   // Variants. gear: rigid props (see buildGear). tele: glow colour while winding up an ability. aura: ambient particles.
   bulwark: { file: 'soldier.glb', h: 2.2, hunch: 0.08, tint: 0x6486bb, bulk: 1.2, visor: 0xffc040, gear: ['tower'], tele: [0.9, 0.9, 1] },
@@ -103,8 +104,8 @@ export const MOB_LOOKS = {
   lizardman: { file: 'xbot.glb', build: 'reptilian', h: 1.95, hunch: 0.12 }, /* the old playable Scalefang, now an enemy (Nutty 2026-11-16): one carries a spear, one throws purple plasma */
   warmaiden: { file: 'm17.glb', tposeArms: true, h: 1.85, hunch: 0.1 }, // #17 armoured warrior woman
   riot: { file: 'm21.glb', tposeArms: true, h: 1.9, hunch: 0.1, bulk: 1.05 }, // #21 SWAT trooper
-  surgeon: { file: 'surgeon.glb', tposeArms: true, h: 2.6, hunch: 0.2, fly: true, wings: { membrane: 0xd8f0f4, bone: 0x3a4a50, span: 1.2, alpha: 0.75 } },
-  wasp: { file: 'm29.glb', tposeArms: true, h: 2.8, hunch: 0.35, bulk: 0.95, fly: true, wings: { membrane: 0xffb830, bone: 0x2a1a00, span: 1.1, alpha: 0.8 } }, // #29 striped alien
+  surgeon: { file: 'surgeon.glb', tposeArms: true, h: 2.6, hunch: 0.2, fly: true, wings: { kind: 'moth', membrane: 0xc9b89a, bone: 0x3a3028, span: 1 } },
+  wasp: { file: 'm29.glb', tposeArms: true, h: 2.8, hunch: 0.35, bulk: 0.95, fly: true, wings: { kind: 'insect', membrane: 0xcfe6ee, bone: 0x1a1408, span: 1, alpha: 0.5 } }, // #29 striped alien
   // The Hot Springs Valley's boss and the hidden space map's boss, The Visitor (boss rigs are boss + BOSSES index).
   boss7: { file: 'gus.glb', tposeArms: true, h: 8.6, hunch: 0.3, bulk: 1.0, slam: true, hands: 0x9aff6a }, // old Mossback body retired (goblin body removed 2026-11-05)
   boss8: { file: 'm10.glb', tposeArms: true, build: 'alien', h: 10.5, hunch: 0.08, bulk: 1.0, aim: true, float: 2.4 }, // Nutty 2026-11-14: the new Visitor (Mixamo #10, grey, black eyes); // floats; views.js puts the weapon wall's own Alien Blaster in its hand (Nutty 2026-11-11)
@@ -994,6 +995,28 @@ function buildGear(tpl, look, names = look.gear, shared = null) {
 }
 
 const tplCache = new Map();
+/* Bodies rigged with fewer finger bones than a hand has (a mitten rig: one chain bends all four fingers; or only two chains) could not close
+   on a weapon at all: everything that fits a fist reads the knuckle row from Index, Middle and Pinky (Nutty 2026-11-29: the Cave Troll's axe
+   lay against an open hand). The missing chains are added as plain bones beside the real ones. They carry no skin, but they give the hand
+   its full knuckle row, so the fit runs and the real chain closes the fingers round the handle. */
+function fillFingers(scene) {
+  const B = bonesOf(scene);
+  for (const sd of ['Left', 'Right']) {
+    const g = (n) => B.get(sd + 'Hand' + n), H = g(''); if (!H) continue;
+    const has = ['Index', 'Middle', 'Ring', 'Pinky'].filter((f) => g(f + '1'));
+    if (!has.length || (g('Index1') && g('Middle1') && g('Pinky1'))) continue;
+    const src = has[0], sp = g(src + '1').position, d = sp.clone().normalize(), L = sp.length();
+    let k = null, slots = {};
+    if (has.length >= 2) { const o = g(has[has.length - 1] + '1').position; k = sp.clone().sub(o); /* toward the first finger from the last one there is */
+      const order = ['Index', 'Middle', 'Ring', 'Pinky'], i0 = order.indexOf(src), i1 = order.indexOf(has[has.length - 1]), step = k.clone().multiplyScalar(1 / (i1 - i0));
+      for (const f of order) if (!g(f + '1')) slots[f] = sp.clone().addScaledVector(step, -(order.indexOf(f) - i0));
+    } else { const T = g('Thumb1'); k = T ? T.position.clone().sub(sp) : new THREE.Vector3(sd === 'Left' ? -1 : 1, 0, 0); k.addScaledVector(d, -k.dot(d)); if (k.lengthSq() < 1e-10) continue; k.normalize();
+      const w = L * 0.75; let n = 0; for (const f of ['Index', 'Middle', 'Ring', 'Pinky']) { if (f !== src) { n++; slots[f] = sp.clone().addScaledVector(k, -w * n / 6); } } }
+    for (const f in slots) { let par = H;
+      for (let j = 1; j <= 4; j++) { const o = g(src + j); if (!o) break; const b = new THREE.Bone(); b.name = o.name.replace(src, f); b.position.copy(j === 1 ? slots[f] : o.position); b.quaternion.copy(o.quaternion); b.scale.copy(o.scale); par.add(b); par = b; } }
+  }
+  scene.updateMatrixWorld(true);
+}
 function mobTemplate(kind) {
   if (tplCache.has(kind)) return tplCache.get(kind);
   const look = MOB_LOOKS[kind];
@@ -1001,6 +1024,7 @@ function mobTemplate(kind) {
   const def = { id: 'mob_' + kind, file: look.file, tposeArms: look.tposeArms, build: look.build, design: look.design, body: look.body, lizard: look.lizard, eye: look.eye, height: look.h };
   const tpl = getTemplate(def);
   look.ck = kind;
+  if (tpl && !tpl.scene.userData.fingersFilled) { tpl.scene.userData.fingersFilled = true; fillFingers(tpl.scene); }
   if (tpl) { if (look.rot) rotDress(tpl, look); dress(tpl, look); if (look.gear) buildGear(tpl, look, (MOB_ARM_POOL[kind] ? look.gear.filter((n) => !WEAPON_GEAR.has(n)) : look.gear.filter((n) => n !== 'bow')).filter((n) => n !== 'kite')); collapse(tpl.scene); }
   tplCache.set(kind, tpl);
   return tpl;
@@ -1229,7 +1253,7 @@ export class MobRig {
       for (const e of fistCurl(bonesOf(this.model), sd, fk, tk)) { if (to && /Thumb1$/.test(e[0].name)) e[1].multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), to)); this.grip.push(e); e[0].quaternion.copy(e[1]); } }
   }
   // Where this mob's shot leaves its weapon (world space); false when it carries nothing that shoots.
-  muzzleWorld(out) { if (!this.muz) return false; this.muz.getWorldPosition(out); return true; }
+  muzzleWorld(out) { const m = this.muz || this.sup; if (!m) return false; m.getWorldPosition(out); return true; }
   // Two-bone reach: bend the elbow (F) to the right length, then swing the whole arm (U) so the wrist (H) lands just short of G (world).
   reach(U, F, H, G, pad) {
     const S = _ik[0].setFromMatrixPosition(U.matrixWorld), E = _ik[1].setFromMatrixPosition(F.matrixWorld), W = _ik[2].setFromMatrixPosition(H.matrixWorld);
@@ -1455,18 +1479,19 @@ export class MobRig {
     }
     if (this.look.horns) this.addHorns();
     if (this.look.wings) this.addWings();
+    if (this.look.hand && !this.muz) { /* a caster with empty hands holds its bolt as a small light in the right palm: the shot leaves from there (game.js 'p') */
+      const H = this.b.get('RightHand'), M = this.b.get('RightHandMiddle1') || H; if (H) { const o = new THREE.Mesh(new THREE.SphereGeometry(0.05, 10, 8), new THREE.MeshBasicMaterial({ color: this.look.hand })); o.name = 'muzzle'; this.root.updateMatrixWorld(true); const wp = M.getWorldPosition(new THREE.Vector3()); H.add(o); o.position.copy(H.worldToLocal(wp)); const ws = H.getWorldScale(new THREE.Vector3()); o.scale.setScalar(1.4 * this.h / (ws.x || 1)); this.muz = o; this.handOrb = o; } }
     this.acc = 1; this.dieT = -1; // (1, not 0: a far-off body is posed on its very first frame; it stood arms-out for a third of a second)
   }
 
   addWings() {
-    const w = this.look.wings, S = (this.look.h / 1.8) * 0.8 * (w.span || 1);
-    const key = w.bone + '/' + w.membrane;
-    const geo = _wingGeo[key] || (_wingGeo[key] = wingGeometry(w.bone, w.membrane));
-    this.wings = [];
-    this.wingT = Math.random() * 6; this.wingFold = 0;
-    for (const side of [1, -1]) {
-      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: 0.7, metalness: 0, transparent: !!w.alpha, opacity: w.alpha || 1 });
-      mat.emissive = new THREE.Color(w.membrane).multiplyScalar(0.16);
+    /* (Nutty 2026-11-29: every flyer had the same flat wing. Each kind now has its own, built in mobwings.js, and its own beat.) */
+    const w = this.look.wings, K = WING_KINDS[w.kind] || WING_KINDS.bat, S = this.look.h * K.size * (w.span || 1) / 3.5;
+    this.wingK = K; this.wings = [];
+    this.wingT = Math.random() * 6; this.wingFold = 0; this.wingGl = 0; this.wingBeat = 0; this.wingSeed = Math.random() * 40;
+    for (const part of wingParts(w.kind || 'bat', w.bone, w.membrane)) for (const side of [1, -1]) {
+      const mat = new THREE.MeshStandardMaterial({ vertexColors: true, side: THREE.DoubleSide, roughness: w.kind === 'insect' ? 0.25 : 0.75, metalness: 0, transparent: !!w.alpha, opacity: w.alpha || 1, depthWrite: !w.alpha });
+      mat.emissive = new THREE.Color(w.membrane).multiplyScalar(w.kind === 'insect' ? 0.22 : 0.06);
       const flap = { value: 0 };
       mat.userData.flap = flap;
       mat.onBeforeCompile = (sh) => {
@@ -1479,32 +1504,38 @@ export class MobRig {
             transformed.x *= 1.0 - 0.1 * abs(uFlap) * wx;`);
       };
       mat.customProgramCacheKey = () => 'mobwing' + (w.alpha ? 'a' : '');
-      const m = new THREE.Mesh(geo, mat);
-      m.frustumCulled = false; m.castShadow = false;
+      const m = new THREE.Mesh(part.geo, mat);
+      m.frustumCulled = false; m.castShadow = !w.alpha;
       const g = new THREE.Group();
       g.add(m);
       g.scale.set(S * side, S, S);
-      g.position.set(0.12 * S * side, this.look.h * 0.72, -0.04 * S);
-      g.userData.side = side;
+      g.position.set(0.05 * this.look.h * side, this.look.h * (0.72 + (part.y || 0)), this.look.h * (-0.03 + (part.z || 0) * 0.3));
+      g.userData.side = side; g.userData.lag = part.lag || 0;
       this.pivot.add(g);
       this.wings.push(g);
     }
   }
 
   animWings(dt, st) {
-    const climb = THREE.MathUtils.clamp(st.vy || 0, -12, 12);
-    // Dives tuck the wings back; climbing and hovering beat hard.
-    const glide = THREE.MathUtils.smoothstep(-climb, 2, 9);
-    this.wingT += dt * (8 + Math.max(0, climb) * 0.5 + (1 - glide) * 2);
-    const dead = this.dieT >= 0;
-    this.wingFold += ((dead ? 1 : glide) - this.wingFold) * Math.min(1, dt * 8);
+    const K = this.wingK, climb = THREE.MathUtils.clamp(st.vy || 0, -12, 12), sp = st.speed || 0;
+    // Dives sweep the wings back; climbing and hovering beat hard; a bird or a bat at speed holds them out and coasts between bursts of beats.
+    const dive = THREE.MathUtils.smoothstep(-climb, 2, 9), dead = this.dieT >= 0;
+    const coast = K.glide && !dead && sp > 3 && climb < 1.5 ? Math.max(0, Math.sin(this.t * 0.9 + this.wingSeed)) * K.glide : 0;
+    this.wingGl += (Math.min(1, coast * 1.6) - this.wingGl) * Math.min(1, dt * 3);
+    const gl = this.wingGl, live = (1 - dive * 0.85) * (1 - gl * 0.9);
+    this.wingT += dt * K.rate * (1 + Math.max(0, climb) * 0.05 + (K.flutter ? 0.35 * Math.sin(this.t * 3.1 + this.wingSeed) : 0)) * (0.35 + 0.65 * live + (K.buzz ? 0.6 : 0));
+    this.wingFold += ((dead ? 1 : dive) - this.wingFold) * Math.min(1, dt * 8);
     const f = this.wingFold;
-    const a = dead ? -0.9 : (0.18 - f * 0.45) + Math.sin(this.wingT) * 0.62 * (1 - f * 0.9);
-    const bend = dead ? 0.3 : -Math.cos(this.wingT) * (1 - f * 0.8);
+    this.wingBeat = dead ? 0 : Math.sin(this.wingT) * live; /* (hoverPose: the body rises on the down-stroke) */
     for (const g of this.wings) {
+      const ph = this.wingT - g.userData.lag, amp = K.amp * (K.buzz ? 1 : live);
+      /* the down-stroke is quicker than the lift back up (a real wing beat is not a pendulum) */
+      const sw = Math.sin(ph + 0.35 * Math.sin(ph));
+      const a = dead ? -1.0 : K.mid + gl * 0.12 - f * 0.4 + sw * amp;
       g.rotation.z = a * g.userData.side;
-      g.rotation.y = f * 0.7 * -g.userData.side;
-      g.children[0].material.userData.flap.value = bend;
+      g.rotation.y = (f * K.sweep + gl * 0.08 - (K.buzz ? 0 : 0.12 * Math.cos(ph) * live)) * -g.userData.side; /* swept back in a dive; forward on the way down, back on the way up */
+      g.rotation.x = K.buzz ? 0.25 + 0.3 * Math.cos(ph) : 0.1 * Math.cos(ph) * live - gl * 0.05; /* the wing twists: leading edge down as it pushes down */
+      g.children[0].material.userData.flap.value = dead ? 0.3 : -Math.cos(ph) * K.bend * (K.buzz ? 0.6 : live) + gl * 0.12;
     }
   }
 
@@ -1535,16 +1566,27 @@ export class MobRig {
   // Pitch, bank and sway of the whole body for things that hang in the air. The body tips about
   // its middle, not its feet, so a bank reads as a lean and not as a sideways slide.
   hoverPose(dt, st) {
-    const L = this.look, k = 1 - Math.exp(-dt * 6);
-    const pitchT = L.fly ? (st.pitch || 0) : clamp(this.spf * 0.03, 0, 0.3);
+    const L = this.look, k = 1 - Math.exp(-dt * 6), K = this.wingK;
+    /* A flyer is carried by its wings (Nutty 2026-11-29: "they fly straight and stiff ... from far away you can barely tell if they're moving"):
+       it leans into the way it is going, rolls hard into every turn, rises on each down-stroke and sinks between them, and drifts and
+       yaws a little all the time, the way nothing in the air ever hangs dead still. */
+    const pitchT = L.fly ? clamp((st.pitch || 0) + clamp(this.spf * 0.045, 0, 0.4), -0.7, 1.15) : clamp(this.spf * 0.03, 0, 0.3);
     this.pP += (pitchT - this.pP) * k;
-    const bankT = clamp(-this.yr * (L.fly ? 0.16 : 0.05), -0.5, 0.5);
-    this.pB += (bankT - this.pB) * k;
-    const sway = Math.sin(this.t * (L.fly ? 2.1 : 1.3) + this.ph) * (L.fly ? 0.03 : 0.04);
+    const bankT = clamp(-this.yr * (L.fly ? 0.34 : 0.05), L.fly ? -0.85 : -0.5, L.fly ? 0.85 : 0.5);
+    this.pB += (bankT - this.pB) * (L.fly ? 1 - Math.exp(-dt * 3.5) : k);
+    const sway = Math.sin(this.t * (L.fly ? 1.7 : 1.3) + this.ph) * (L.fly ? 0.07 : 0.04);
     const piv = this.pivot, cy = L.h * 0.6;
-    piv.rotation.set(this.pP, 0, this.pB + sway);
+    let bob = 0, yawW = 0, drift = 0, nod = 0;
+    if (L.fly && K && this.dieT < 0) {
+      const b = this.wingBeat || 0;
+      this.bobY = (this.bobY || 0) + ((K.buzz ? Math.sin(this.t * 3.3 + this.ph) * 0.05 + Math.sin(this.t * 7.1 + this.ph * 2) * 0.02 : -Math.cos(this.wingT - 0.5) * K.bob * (0.35 + 0.65 * Math.abs(b) + 0.2)) * L.h - (this.bobY || 0)) * Math.min(1, dt * 14);
+      bob = this.bobY + Math.sin(this.t * 0.8 + this.ph * 1.3) * 0.06 * L.h;
+      yawW = Math.sin(this.t * 1.1 + this.ph * 2.1) * 0.12; drift = Math.sin(this.t * 0.7 + this.ph) * 0.07 * L.h;
+      nod = K.buzz ? 0 : Math.sin(this.wingT + 0.4) * 0.05 * Math.abs(b);
+    }
+    piv.rotation.set(this.pP + nod, yawW, this.pB + sway);
     _v1.set(0, cy, 0).applyEuler(piv.rotation);
-    piv.position.set(-_v1.x, cy - _v1.y, -_v1.z + this.lungeZ);
+    piv.position.set(-_v1.x + drift, cy - _v1.y + bob, -_v1.z + this.lungeZ);
   }
 
   // st: { speed, attack (1 -> 0 as the swing plays), frozen, hit, pitch/vy (flyers) }
@@ -1728,7 +1770,18 @@ export class MobRig {
     if (L.float || L.fly) {
       // Spirits and flyers hang with their legs trailing behind.
       const tr = -0.35 - sp * 0.04 - this.spf * 0.012;
-      rv(N.lul, tr, 0, 0); rv(N.rul, tr, 0, 0); rv(N.lll, 0.5, 0, 0); rv(N.rll, 0.5, 0, 0);
+      if (L.fly) { /* the legs hang loose and are left behind: they swing back as it speeds up, kick with each wing beat, trail to the outside of a turn, one knee always a little more bent than the other */
+        const b = this.wingBeat || 0, lagP = clamp(0.25 - this.pP * 0.9 - this.spf * 0.03, -0.9, 0.5), kick = Math.cos(this.wingT - 1.1) * 0.1 * Math.abs(b), out = this.pB * 0.5, dng = Math.sin(tt * 1.3 + ph) * 0.07;
+        rv(N.lul, lagP + kick + dng, 0, -0.07 + out); rv(N.rul, lagP - kick * 0.6 - dng, 0, 0.07 + out);
+        rv(N.lll, 0.55 + kick * 1.6 + Math.max(0, this.pP) * 0.5, 0, 0); rv(N.rll, 0.85 - kick + Math.max(0, this.pP) * 0.5, 0, 0);
+        rv(N.sp, -this.pP * 0.18 + Math.cos(this.wingT - 0.7) * 0.05 * Math.abs(b), 0, -this.pB * 0.2); /* the back arches against the lean and gives with each beat */
+        rv(N.neck, -this.pP * 0.35, 0, -this.pB * 0.3); rv(N.head, -this.pP * 0.35, 0, -this.pB * 0.3); /* the head stays level, eyes on the prey */
+        if (u < 0 && !frozen) { /* arms: held ready below the chest, claws forward; reaching out ahead in a dive */
+          const dv = clamp((this.pP - 0.35) * 2, 0, 1), fl = Math.cos(this.wingT - 0.9) * 0.08 * Math.abs(b);
+          rv(N.lua, -0.35 - dv * 0.95 + fl, -0.25 + dv * 0.15, 0); rv(N.rua, -0.35 - dv * 0.95 - fl, 0.25 - dv * 0.15, 0);
+          rv(N.lfa, -1.05 + dv * 0.75 + dng, 0, 0); rv(N.rfa, -1.05 + dv * 0.75 - dng, 0, 0);
+        }
+      } else { rv(N.lul, tr, 0, 0); rv(N.rul, tr, 0, 0); rv(N.lll, 0.5, 0, 0); rv(N.rll, 0.5, 0, 0); }
     }
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
@@ -1742,6 +1795,16 @@ export class MobRig {
     if (mcOn && N.rh && !frozen && this.lod < 2 && this.sup) { const T = this.atkT, W = this.mcWind; /* (the arm is an actor's cast, and the wrist levels the staff at the target as the hand-built one did) */
       this.aimPoint(ss(T, W - 0.22, W - 0.05) * (1 - ss(T, W + 0.3, W + 0.6)), -0.12); }
     if (u >= 0 && !mcOn) {
+      if (L.fly && L.hand) { /* the flying caster throws from its right hand: the arm is already out at the target as the bolt leaves it, then drawn back to the shoulder for the next */
+        const out = 1 - ss(u, 0.12, 0.5), back = ss(u, 0.3, 0.6) * (1 - ss(u, 0.75, 1));
+        rv(N.rua, -1.45 * out - 0.3 + 0.9 * back, 0.18 * out + 0.5 * back, 0); rv(N.rfa, -0.12 * out - 1.5 * back - 0.5 * (1 - out) * (1 - back), 0, 0);
+        rv(N.lua, -0.3 + 0.35 * out, -0.35, 0); rv(N.lfa, -0.9, 0, 0); rv(N.sp2, 0, -0.3 * out + 0.25 * back, 0);
+      } else if (L.fly) { /* a diving flyer rakes with both claws: arms flung wide and high, then torn down and in across the prey */
+        const w0 = ss(u, 0, 0.22), cut = ss(u, 0.22, 0.42), rec = ss(u, 0.6, 1), up = w0 * (1 - cut), dn = cut * (1 - rec);
+        rv(N.lua, -1.5 * up - 0.75 * dn - 0.35 * rec, -0.7 * up + 0.55 * dn, 0); rv(N.rua, -1.5 * up - 0.75 * dn - 0.35 * rec, 0.7 * up - 0.55 * dn, 0);
+        rv(N.lfa, -0.5 * up - 1.2 * dn - 1.0 * rec, 0, 0); rv(N.rfa, -0.5 * up - 1.2 * dn - 1.0 * rec, 0, 0);
+        rv(N.sp1, -0.25 * up + 0.45 * dn, 0, 0); rv(N.lll, 0.9 * dn, 0, 0); rv(N.rll, 0.9 * dn, 0, 0); rv(N.lul, -0.7 * dn, 0, 0); rv(N.rul, -0.7 * dn, 0, 0); /* the feet come forward with the claws, like a striking hawk */
+      } else
       if (L.slam && this.atkKind === 1 && !this.newSw) {
         rv(N.rua, armRaise * 1.1, 0, 0); rv(N.rfa, foreBend, 0, 0); rv(N.lua, armRaise * 0.15, 0, 0); // one-handed overhead cleave
       } else if (L.slam && !this.atkKind) {
@@ -1841,58 +1904,104 @@ export class MobRig {
     k.quaternion.copy(this.root.getWorldQuaternion(new THREE.Quaternion()).invert().multiply(wq));
   }
 
-  // Collapse: tip over like a falling weight (slow start, hard landing, small rebound), arms flung, head lagging;
-  // a runner pitches forward and slides, a flyer tumbles. Returns true while still playing.
+  // Killed. HOW it goes down follows how it was killed (Nutty 2026-11-29: "die depending on how they were killed ... match the weapon used, how
+  // it was swung, where it hit, and with a gun the same rules apply"). this.kill = { gun, w (weight of the blow: 0.7 light .. 2 a blast), zone },
+  // set by the view from the last blow, and flX/flY/flZ = the way that blow travelled in the body's own frame (x to its side, y up, z < 0 from the front):
+  //   launch  a blast, a shotgun up close, a great weapon swung level: thrown off its feet the way the blow went, turning in the air, landing and sliding
+  //   crush   a blow from above: the knees give and it is driven straight down, folding forward onto its face
+  //   head    a bullet in the head: the head snaps away, everything goes slack at once and it drops where it stood
+  //   leg     a leg taken out: that leg is kicked from under it and it pitches over it onto its side
+  //   spin    a cut or shot across the body, or in the arm: turned right round by it, corkscrewing down the way the blow went
+  //   fold    a thrust: doubles over the point, hangs a moment, slides off backward
+  //   (else)  hit from the front falls back, from behind falls forward: a recorded fall where there is one, turned toward the blow
+  // Flyers fold their wings and tumble out of the sky. The body lies where it fell for a few seconds before it sinks. Returns true while still playing.
   die(dt) {
-    const first = this.dieT < 0;
+    const first = this.dieT < 0, L = this.look;
     if (first) {
-      this.dieT = 0; for (const o of this.orbs) o.visible = false;
-      this.rot0 = this.pivot.rotation.x; this.rotZ0 = this.pivot.rotation.z; this.pos0 = this.pivot.position.clone();
-      const fast = this.spf / (this.root.scale.x || 1) > this.stride.vr * 0.9 && !this.look.fly;
-      this.fallDir = Math.random() < 0.5 ? 1 : -1;
+      this.dieT = 0; for (const o of this.orbs) o.visible = false; if (this.handOrb) this.handOrb.visible = false;
+      this.rot0 = this.pivot.rotation.x; this.rotZ0 = this.pivot.rotation.z; this.rotY0 = this.pivot.rotation.y; this.pos0 = this.pivot.position.clone();
+      const fast = this.spf / (this.root.scale.x || 1) > this.stride.vr * 0.9 && !L.fly;
+      const K = this.kill || {}, X = this.flX || 0, Y = this.flY || 0, Z = this.flZ ?? -1, wt = K.w || 1, air = !!(L.fly || L.float || this.hover || this.wings);
+      this.fallDir = Math.abs(X) > 0.2 ? Math.sign(X) : Math.random() < 0.5 ? 1 : -1;
+      const big = !!L.slam || this.look.h >= 3.4; /* (a giant is not thrown about like a man) */
+      let dk = '';
+      if (air) dk = '';
+      else if ((wt >= 1.9 || (!K.gun && wt >= 1.5 && Y > -0.5)) && !big) dk = 'launch';
+      else if (Y < -0.5) dk = 'crush';
+      else if (K.zone === 'head' && K.gun) dk = 'head';
+      else if (K.zone === 'leg') dk = 'leg';
+      else if (Math.abs(X) > 0.55 || K.zone === 'arm') dk = 'spin';
+      else if (K.melee && Z < -0.8 && Math.abs(X) < 0.3 && K.thrust) dk = 'fold';
+      this.dk = dk;
       const r = Math.random();
-      this.fallKind = this.look.fly ? 2 : fast ? (r < 0.8 ? 1 : 2) : (r < 0.62 ? 0 : r < 0.82 ? 1 : 2);
+      this.fallKind = L.fly ? 2 : dk ? 0 : fast ? (r < 0.8 ? 1 : 2) : Z > 0.3 ? 1 : 0; /* (0 onto its back, 1 onto its face, 2 onto its side) */
       this.slide = fast ? Math.min(2.2, this.spf * 0.25) * this.h * 0.5 : 0;
-      this.fallT = this.look.slam ? 0.85 : 0.55;
+      this.fallT = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : L.slam ? 0.85 : 0.55;
       this.impact = false;
-      /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run */
-      const L = this.look; this.dmc = null; this.mc = null; this.rc = null;
-      if (this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !L.fly && !L.float && !this.hover && !this.wings && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : (this.flZ || -1) > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
+      this.kx = X; this.kz = Z; this.kw = wt; this.kside = Math.random() < 0.5 ? 1 : -1;
+      /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
+      this.dmc = null; this.mc = null; this.rc = null;
+      if (!dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : Z > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
     }
     this.dieT += dt;
-    const t = this.dieT, T = this.fallT, p = Math.min(1, t / T);
+    const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0; /* (a thrust: held on the point first) */
+    const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
     // gravity-like topple: eases in, then a damped rebound after the impact
     const e = p * p * (1.5 - 0.5 * p);
-    const after = Math.max(0, t - T), reb = 1 - 0.07 * Math.sin(Math.min(1, after * 2.2) * Math.PI) * Math.exp(-after * 1.5);
+    const after = Math.max(0, tf - T), reb = 1 - 0.07 * Math.sin(Math.min(1, after * 2.2) * Math.PI) * Math.exp(-after * 1.5);
     const f = e * (after > 0 ? reb : 1);
-    const piv = this.pivot, kind = this.fallKind, d = this.fallDir;
-    const dmc = this.dmc, rx = dmc ? 0 : kind === 0 ? -1.45 : kind === 1 ? 1.45 : 0.35 * d, rz = dmc ? 0 : kind === 2 ? 1.45 * d : 0.12 * d * (kind === 0 ? 1 : -1);
+    const piv = this.pivot, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3;
+    const dmc = this.dmc;
+    let rx = dmc ? 0 : kind === 0 ? -1.45 : kind === 1 ? 1.45 : 0.35 * d, rz = dmc ? 0 : kind === 2 ? 1.45 * d : 0.12 * d * (kind === 0 ? 1 : -1), ry = 0, mx = 0, mz = 0, my = 0, limp = 1;
+    if (dmc) ry = clamp(Math.atan2(X, -Z) * (back ? -1 : 1), -0.9, 0.9) * ss(t, 0, 0.3) * (Math.abs(X) > 0.2 ? 1 : 0); /* (the recorded fall is turned toward where the blow sent it) */
+    if (dk === 'launch') { const far = (1.6 + this.kw * 0.9) * this.h * 1.8, q = 1 - Math.exp(-tf * 3.2); /* thrown: up and away, turning over, then sliding to a stop */
+      rx = back ? -1.5 : 1.5; rz = 0.25 * d; ry = X * 1.6 * e; mx = X * far * q * 0.55; mz = Z * far * q * 0.55; my = Math.sin(Math.PI * p) * 0.42 * this.h * 1.8 * (p < 1 ? 1 : 0); }
+    else if (dk === 'crush') { rx = 1.42; rz = 0.1 * d; my = -0.34 * this.look.h * Math.sin(Math.PI * Math.min(1, p * 1.0)) * (1 - p); mz = 0.12 * this.look.h * e; limp = 0.5; } /* driven down: sinks at the knees before the body tips over them */
+    else if (dk === 'head') { rx = back ? -1.47 : 1.47; rz = 0.2 * d * (back ? 1 : -1); mz = (back ? -1 : 1) * 0.16 * this.look.h * e; limp = 0.25; }
+    else if (dk === 'leg') { rx = 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = 0.2 * this.look.h * e; limp = 0.6; }
+    else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * 1.15 * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
+    else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
+    piv.rotation.order = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; /* (turned first, then tipped over: the body always ends flat on the ground whichever way the blow span it) */
     const blendIn = ss(t, 0, 0.12); // continue smoothly from the pose the mob died in
-    piv.rotation.x = (this.rot0 * (1 - blendIn) + rx * f * blendIn) ;
+    piv.rotation.x = (this.rot0 * (1 - blendIn) + rx * f * blendIn);
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
+    piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
-    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1;
-    const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4) + (dmc ? ((this.flZ || -1) > 0.3 ? 0.28 : -0.42) * this.h * (1 - Math.exp(-t * 5)) : 0); /* the blow carries a dying body a step the way it was hit before it goes down */
-    piv.position.set(this.pos0.x * (1 - blendIn), this.pos0.y * (1 - blendIn) + lift - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + slide);
-    if (this.mixer) {
+    const LIE = 3.6; /* seconds the body lies where it fell before the ground takes it */
+    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = (dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE;
+    const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4) + (dmc ? (!back ? 0.28 : -0.42) * this.h * (1 - Math.exp(-t * 5)) : 0); /* the blow carries a dying body a step the way it was hit before it goes down */
+    piv.position.set(this.pos0.x * (1 - blendIn) + mx + (dmc ? X * 0.3 * this.h * (1 - Math.exp(-t * 5)) : 0), this.pos0.y * (1 - blendIn) + lift + my - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + slide + mz);
+    if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
       this.mixer.update(dt * Math.max(0, 1 - t * 2));
       for (const [b, sc] of this.keepScale) b.scale.copy(sc);
       this.headSize();
       if (dmc) this.mo.apply(dmc, Math.min(dmc.dur, t * dmc.sp), ss(t, 0, 0.16), dt, null, 1, null);
       this.root.updateMatrixWorld(true);
       // limbs go slack: arms fling out and trail, head lags the fall
-      const b = this.b, w = dmc ? 0 : Math.sin(Math.PI * Math.min(1, t / 0.9)) * (1 - ss(t, 0.9, 1.6) * 0.4);
+      const b = this.b, w = dmc ? 0 : Math.sin(Math.PI * Math.min(1, t / 0.9)) * (1 - ss(t, 0.9, 1.6) * 0.4) * limp;
+      const E = piv.matrixWorld.elements, rs = this.root.scale.x || 1;
+      const Sx = E[0] / rs, Sy = E[1] / rs, Sz = E[2] / rs, Fx = E[8] / rs, Fy = E[9] / rs, Fz = E[10] / rs;
+      const pitch = (bone, a) => rotVec(bone, Sx * a, Sy * a, Sz * a), sp = b.get('Spine'), sp1 = b.get('Spine1'), sp2 = b.get('Spine2'), neck = b.get('Neck'), head = b.get('Head');
+      if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
+        const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.6;
+        if (dk === 'head') { pitch(neck, (back ? 0.5 : -0.4) * hit); chain(neck, head); pitch(head, (back ? 0.75 : -0.6) * hit); pitch(sp2, (back ? 0.2 : -0.2) * hit); } /* (+ = thrown back) */
+        else if (dk === 'crush') { const k = hit * ease; pitch(sp, -0.3 * k); chain(sp, sp1, sp2); pitch(sp1, -0.35 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head); pitch(head, -0.5 * k);
+          const kn = Math.sin(Math.PI * Math.min(1, p)) * 1.0; for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.9 * kn); chain(ul, ll); pitch(ll, 1.7 * kn); } }
+        else if (dk === 'fold') { const k = ss(t, 0, 0.12) * (1 - ss(tf, 0.05, T * 0.9) * 0.75); pitch(sp, -0.35 * k); chain(sp, sp1, sp2); pitch(sp1, -0.4 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder')); pitch(head, -0.4 * k);
+          for (const sd of ['Left', 'Right']) { const ua = b.get(sd + 'Arm'); chain(ua); pitch(ua, -0.7 * k); } } /* (hands come to the wound) */
+        else if (dk === 'leg') { const sd = this.kside > 0 ? 'Left' : 'Right', ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), k = hit * ease; pitch(ul, 0.8 * k); chain(ul, ll); pitch(ll, 1.3 * k); pitch(sp1, -0.3 * k); }
+        else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, 0, -sg * 0.5 * k, 0); chain(sp1, sp2); rotVec(sp2, 0, -sg * 0.4 * k, 0); chain(sp2, neck, head); rotVec(head, 0, sg * 0.5 * k, 0); } /* (the shoulders are turned by it, the head left behind) */
+        chain(sp, sp1, sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder'));
+      }
       if (w > 0.01) {
-        const E = piv.matrixWorld.elements, fl = w * (kind === 1 ? -1 : 1);
-        const Sx = E[0] / (this.root.scale.x || 1), Sy = E[1] / (this.root.scale.x || 1), Sz = E[2] / (this.root.scale.x || 1);
-        const Fx = E[8] / (this.root.scale.x || 1), Fy = E[9] / (this.root.scale.x || 1), Fz = E[10] / (this.root.scale.x || 1);
-        rotVec(b.get('Head'), Sx * -0.5 * fl, Sy * -0.5 * fl, Sz * -0.5 * fl);
-        chain(b.get('Neck'), b.get('Head'), b.get('LeftShoulder'), b.get('RightShoulder'));
+        const fl = w * (kind === 1 ? -1 : 1);
+        if (dk !== 'head' && dk !== 'crush') rotVec(head, Sx * -0.5 * fl, Sy * -0.5 * fl, Sz * -0.5 * fl);
+        chain(neck, head, b.get('LeftShoulder'), b.get('RightShoulder'));
         rotVec(b.get('LeftArm'), Sx * -0.7 * fl + Fx * 0.9 * w, Sy * -0.7 * fl + Fy * 0.9 * w, Sz * -0.7 * fl + Fz * 0.9 * w);
         rotVec(b.get('RightArm'), Sx * -0.7 * fl - Fx * 0.9 * w, Sy * -0.7 * fl - Fy * 0.9 * w, Sz * -0.7 * fl - Fz * 0.9 * w);
       }
     }
-    return t < (this.dmc ? sinkT + 1.1 : 2.2);
+    return t < sinkT + 1.1;
   }
 }
 

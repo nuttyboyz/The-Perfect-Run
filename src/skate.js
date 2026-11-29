@@ -3,7 +3,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { mulberry32 } from './rng.js';
-import { stoneMat } from './stages.js';
 
 export const DECKS = [0xe4572e, 0x29a8c4, 0xf2c14e, 0x7bc950, 0xb868e0, 0xf2f2f2, 0xff7aa8, 0x2b2d42];
 export const BOARD_SCALE = 1.25; // board units -> metres
@@ -202,18 +201,6 @@ export function makeRiderBoard(ci = 0) {
   const meshes = KINDS.map((k) => { const m = new THREE.Mesh(boardParts(ci).deck, boardMats[k]); m.castShadow = k !== 'wheel'; inner.add(m); return m; });
   g.userData.mesh = spin;
   g.userData.ci = ci;
-  { /* the rocket a full grind meter pays out: a steel motor strapped under the tail, lit only while the boost burns */
-    const thr = new THREE.Group(), steel = new THREE.MeshStandardMaterial({ color: 0x8c9198, metalness: 0.9, roughness: 0.35 }), dark = new THREE.MeshStandardMaterial({ color: 0x2a2c30, metalness: 0.7, roughness: 0.5 });
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.2, 14).rotateX(Math.PI / 2), steel);
-    const noz = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.04, 0.07, 14, 1, true).rotateX(Math.PI / 2).translate(0, 0, -0.13), dark);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.033, 0.033, 0.02, 14).rotateX(Math.PI / 2).translate(0, 0, 0.05), dark);
-    const fmat = new THREE.ShaderMaterial({ uniforms: { uT: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-      vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
-      fragmentShader: 'uniform float uT; varying vec2 vUv; float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); } float nz(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + vec2(1, 1)), f.x), f.y); } void main(){ float y = vUv.y; float n = nz(vec2(vUv.x * 9., y * 5. - uT * 22.)); float a = (1. - y) * (1. - y) * (.55 + .6 * n) * smoothstep(0., .05, y); vec3 c = mix(vec3(1., .35, .05), vec3(.75, .88, 1.), smoothstep(.45, 1., (1. - y) * (.7 + .4 * n))); gl_FragColor = vec4(c * a * 1.6, a); }' });
-    const flame = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.036, 0.55, 14, 6, true).rotateX(-Math.PI / 2).translate(0, 0, -0.44), fmat);
-    thr.add(body, noz, band, flame); thr.position.set(0, DECK_Y - 0.045, -0.2); thr.visible = false;
-    inner.add(thr); g.userData.thruster = thr; g.userData.flame = flame;
-  }
   g.userData.setColor = (c) => {
     c = ((c | 0) % DECKS.length + DECKS.length) % DECKS.length;
     if (c === g.userData.ci) return;
@@ -304,7 +291,7 @@ export const SKATE = {
 const PUSH_HIT = 0.27, PUSH_END = 0.62;
 
 export function newBoard(h, s, ci = 0) {
-  return { h, s, lean: 0, pushT: -1, pushCd: 0, brake: false, air: false, ollieN: 0, kick: 0, aimT: 0, ci, meter: 0, rocket: 0, grind: null, grindCd: 0, trick: null, tk: null, call: '', callT: 0 };
+  return { h, s, lean: 0, pushT: -1, pushCd: 0, brake: false, air: false, ollieN: 0, kick: 0, aimT: 0, ci };
 }
 
 // Advance a board's heading and speed. (mx, mz) is the wanted direction, ml its strength (0 = no input).
@@ -500,9 +487,7 @@ export class RiderAnim {
     let c = 0.09 + 0.05 * Math.abs(rs.lean) * clamp(spd / 6, 0, 1) + 0.05 * clamp(spd / 14, 0, 1) + 0.045 * rs.brakeA;
     if (pushing) c += 0.05 * Math.sin(Math.PI * clamp(b.pushT, 0, 1));
     if (rs.popT >= 0 && rs.popT < 0.14) c += 0.11 * (1 - smoothstep(0, 0.14, rs.popT)) - 0.05 * smoothstep(0, 0.1, rs.popT);
-    if (rs.air && !b.grind) c += 0.1 * smoothstep(0.1, 0.3, rs.airT);
-    if (b.grind) c += 0.08 + 0.05 * Math.abs(b.grind.bal);
-    if (b.tk && b.tk.ph === 1) c += 0.09; // the stick is pulled back: knees load for the pop
+    if (rs.air) c += 0.1 * smoothstep(0.1, 0.3, rs.airT);
     if (rs.landT >= 0) c += 0.17 * Math.sin(Math.PI * clamp(rs.landT / 0.3, 0, 1));
     rs.crouch += (c - rs.crouch) * ease(20);
 
@@ -523,13 +508,11 @@ export class RiderAnim {
     model.position.set(o.pos.x, o.pos.y + (sole - rs.crouch) * w, o.pos.z);
     _q.setFromAxisAngle(UP, rs.U);
     _v.set(Math.sin(h), 0, Math.cos(h));
-    _q2.setFromAxisAngle(_v, -rs.lean * 0.13 * w * clamp(spd / 5, 0.3, 1) + (b.grind ? b.grind.bal * 0.3 : 0)); // on a rail the whole body tips with your balance
+    _q2.setFromAxisAngle(_v, -rs.lean * 0.13 * w * clamp(spd / 5, 0.3, 1));
     model.quaternion.copy(_q2.multiply(_q));
 
     // Board: follows the ground, rolls onto its edge in carves, pops nose-up on the ollie.
-    const gr = b.grind;
-    rs.grP = (rs.grP || 0) + ((gr ? gr.pitch || 0 : 0) - (rs.grP || 0)) * ease(10); rs.grB = (rs.grB || 0) + ((gr ? gr.bal : 0) - (rs.grB || 0)) * ease(16);
-    const t = gr ? { pitch: -rs.grP * 0.3, roll: rs.grB * 0.3 } : o.tilt || { pitch: 0, roll: 0 };
+    const t = o.tilt || { pitch: 0, roll: 0 };
     let pop = 0;
     if (rs.popT >= 0) pop = rs.popT < 0.07 ? 0.62 * Math.sin(Math.PI / 2 * rs.popT / 0.07) : 0.62 * (1 - smoothstep(0.1, 0.34, rs.popT));
     const airPitch = rs.air ? -clamp((o.vy || 0) * 0.025, -0.22, 0.22) : 0;
@@ -547,12 +530,7 @@ export class RiderAnim {
     _q.copy(model.quaternion).invert();
     boardObj.position.copy(rs.Pb).sub(model.position).applyQuaternion(_q);
     boardObj.quaternion.copy(_q.multiply(rs.Qb));
-    { const tr = b.trick, gr = b.grind, M = boardObj.userData.mesh; let fz = 0, fy = 0;
-      if (tr) { const e = smoothstep(0.05, 0.95, tr.t / tr.dur); fz = tr.flip * Math.PI * 2 * e; fy = tr.shove * Math.PI * e; }
-      else if (rs.flipT >= 0) fz = rs.flipDir * Math.PI * 2 * smoothstep(0.08, 0.62, rs.flipT);
-      rs.slideA = (rs.slideA || 0) + ((gr && gr.slide ? gr.slide : 0) - (rs.slideA || 0)) * ease(14);
-      M.rotation.set(0, fy + rs.slideA * Math.PI / 2, fz);
-      const thr = boardObj.userData.thruster; if (thr) { thr.visible = b.rocket > 0; if (thr.visible) { const f = boardObj.userData.flame; f.material.uniforms.uT.value += dt; f.scale.set(1, 1, 0.85 + 0.3 * Math.random()); } } }
+    boardObj.userData.mesh.rotation.z = rs.flipT >= 0 ? rs.flipDir * Math.PI * 2 * smoothstep(0.08, 0.62, rs.flipT) : 0;
     model.updateMatrixWorld(true);
   }
 
@@ -567,7 +545,6 @@ export class RiderAnim {
       if (rs.b.boost && rs.phi >= 0) { z = z < 0 ? z * 1.35 : z * 1.15; up *= 1.2; } // sprint: a longer, harder kick along the road
       if (rs.brakeA > 0.01) { const a = rs.brakeA; x = lerp(x, DRAG[0], a); z = lerp(z, DRAG[1], a); up = lerp(up, DRAG[2], a); g = lerp(g, DRAG[3], a); yaw = lerp(yaw, DRAG[4], a); }
     }
-    if (rs.b.trick && (rs.b.trick.flip || rs.b.trick.shove)) up += 0.2 * Math.sin(Math.PI * clamp(rs.b.trick.t / rs.b.trick.dur, 0, 1)); // feet clear the deck while it spins under them
     // Deck point and road point, blended by g.
     const pd = _v.set(x, deckTop(z), z).multiplyScalar(S).applyQuaternion(rs.Qb).add(rs.Pb);
     const nb = _n1.set(0, 1, 0).applyQuaternion(rs.Qb);
@@ -643,137 +620,3 @@ export class RiderAnim {
 }
 const _e = new THREE.Euler(), _n1 = new THREE.Vector3(), _n2 = new THREE.Vector3(), _p2 = new THREE.Vector3();
 const _tg = { pos: new THREE.Vector3(), n: new THREE.Vector3(), q: new THREE.Quaternion(), toe: new THREE.Vector3(), yaw: 0 };
-
-
-// ---------------------------------------------------------------- tricks: the trick stick (Nutty 2026-11-28, "like EA Skate")
-// The right stick on a controller, the arrow keys on a keyboard. Pull it back, then flick it up: an ollie. Flick up and to a side: a
-// kickflip or heelflip. Roll it round the edge from the back to the front (a scoop): shove-its; stop the roll early for a 360 flip
-// or laser flip, carry it past the top for a 360 shove-it. Push forward then flick back: nollies.
-export const TRICKS = {
-  ollie: ['Ollie', 0, 0, 5], nollie: ['Nollie', 0, 0, 6],
-  kickflip: ['Kickflip', 1, 0, 9], heelflip: ['Heelflip', -1, 0, 9],
-  shove: ['Pop Shove-it', 0, 1, 9], fsshove: ['Frontside Shove-it', 0, -1, 9],
-  treflip: ['360 Flip', 1, 2, 16], laser: ['Laser Flip', -1, -2, 16],
-  bigshove: ['360 Shove-it', 0, 2, 12], fsbigshove: ['Frontside 360 Shove-it', 0, -2, 12],
-  nkick: ['Nollie Kickflip', 1, 0, 11], nheel: ['Nollie Heelflip', -1, 0, 11],
-};
-export function trickStick(b, sx, sy, dt) {
-  const T = b.tk || (b.tk = { ph: 0, t: 0, sw: 0, la: 0, lm: 0, nol: false, idle: 0, still: 0, reach: false, side: 0 });
-  const m = Math.hypot(sx, sy);
-  if (T.ph === 2) { if (m < 0.3) T.ph = 0; return null; }
-  if (T.ph === 0) {
-    if (m > 0.6 && Math.abs(sy) > 0.5 && Math.abs(sx) < 0.62) { T.ph = 1; T.t = 0; T.sw = 0; T.la = Math.atan2(sx, sy); T.lm = m; T.nol = sy > 0; T.idle = 0; T.still = 0; T.reach = false; T.side = 0; }
-    return null;
-  }
-  T.t += dt;
-  if (T.t > 1.4) { T.ph = 2; return null; }
-  const a = Math.atan2(sx, sy);
-  if (m < 0.25) { T.idle += dt; T.lm = m; if (!T.reach) { if (T.idle > 0.3) T.ph = 0; return null; } }
-  else {
-    T.idle = 0;
-    const da = wrap(a - T.la);
-    if (m > 0.4 && T.lm > 0.4) T.sw += da;
-    T.still = Math.abs(da) < 0.03 ? T.still + dt : 0;
-    T.la = a; T.lm = m;
-    if (m > 0.6) { T.side = sx < -0.4 ? -1 : sx > 0.4 ? 1 : 0; if (T.nol ? sy < -0.45 : sy > 0.45) T.reach = true; }
-  }
-  if (!T.reach || !(T.still > 0.07 || m < 0.5)) return null;
-  T.ph = 2;
-  const A = Math.abs(T.sw), L = T.sw > 0, side = T.side;
-  if (T.nol) return side < 0 ? 'nkick' : side > 0 ? 'nheel' : 'nollie';
-  if (A < 1.6) return side < 0 ? 'kickflip' : side > 0 ? 'heelflip' : 'ollie';
-  if (A < 2.6 && side) return L ? 'treflip' : 'laser';
-  if (A > 3.7) return L ? 'bigshove' : 'fsbigshove';
-  return L ? 'shove' : 'fsshove';
-}
-export function startTrick(b, id) {
-  const t = TRICKS[id] || TRICKS.ollie;
-  b.trick = { id, name: t[0], flip: t[1], shove: t[2], pts: t[3], t: 0, dur: t[1] || t[2] ? 0.44 + 0.04 * Math.abs(t[2]) : 0.28 };
-  b.ollieN++; b.kick = t[1];
-}
-
-// ---------------------------------------------------------------- grinding
-// Anything with an edge or a top can be ground: the rails, ledges and benches set out for it (world.rails), the top edges of every
-// box you can stand on (walls, steps, crates, tombs, roofs), and straight across the top of anything round (rocks, stumps, barrels, chests).
-export const GRIND = { reach: 1.15, up: 0.5, down: 1.3, fill: 1 / 36, boostT: 3.5, boostMul: 1.45, cd: 0.35 };
-const segDist = (x, z, ax, az, bx, bz) => { const dx = bx - ax, dz = bz - az, L2 = dx * dx + dz * dz || 1; const u = clamp(((x - ax) * dx + (z - az) * dz) / L2, 0, 1); return [Math.hypot(x - ax - dx * u, z - az - dz * u), u]; };
-export function findGrind(world, x, y, z, h) {
-  const hx = Math.sin(h), hz = Math.cos(h);
-  let best = null, bd = GRIND.reach;
-  const tryS = (ax, az, bx, bz, top, kind) => {
-    if (top > y + GRIND.up || top < y - GRIND.down) return;
-    const L = Math.hypot(bx - ax, bz - az); if (L < 1.1) return;
-    const [d, u] = segDist(x, z, ax, az, bx, bz); if (d >= bd) return;
-    const al = ((bx - ax) * hx + (bz - az) * hz) / L;
-    if (Math.abs(al) < 0.2 || (al > 0 ? u > 0.97 : u < 0.03)) return; // square on to it, or already at its far end
-    bd = d; best = { ax, az, bx, bz, y: top, len: L, u, dir: al > 0 ? 1 : -1, slide: Math.abs(al) < 0.72 ? (al * (hx * (bz - az) - hz * (bx - ax)) > 0 ? 1 : -1) : 0, kind };
-  };
-  for (const r of world.rails || []) tryS(r.ax, r.az, r.bx, r.bz, r.y, 'rail');
-  if (world.platforms) for (const pf of world.platsAt(x, z)) {
-    if (pf.shotOnly || pf.ramp || pf.pitch || pf.air) continue;
-    if (pf.box) {
-      const c = Math.cos(pf.yaw || 0), s = Math.sin(pf.yaw || 0), W = pf.hw - 0.06, D = pf.hd - 0.06;
-      if (W <= 0 || D <= 0) continue;
-      const P = (lx, lz) => [pf.x + lx * c - lz * s, pf.z + lx * s + lz * c];
-      const q = [P(-W, -D), P(W, -D), P(W, D), P(-W, D)];
-      for (let i = 0; i < 4; i++) { const a = q[i], bb = q[(i + 1) % 4]; tryS(a[0], a[1], bb[0], bb[1], pf.top, 'edge'); }
-    } else if (pf.r && pf.r <= 5) tryS(pf.x - hx * (pf.r - 0.1), pf.z - hz * (pf.r - 0.1), pf.x + hx * (pf.r - 0.1), pf.z + hz * (pf.r - 0.1), pf.top, 'top');
-  }
-  const list = world.grid && world.grid.get(Math.floor(x / 8) * 1000 + Math.floor(z / 8));
-  if (list) for (const c of list) {
-    if (c.top === Infinity || c.top < -1e8 || c.r < 0.55) continue;
-    const d = Math.hypot(x - c.x, z - c.z); if (d > c.r + GRIND.reach) continue;
-    let top = c.top; try { const t = world.propTop(c, Math.min(d, c.r * 0.5), c.x, c.z); if (t > -Infinity && t < top) top = t; } catch (e) {}
-    // straight across it, along the way you are travelling, through the point of it nearest your line
-    const k = (c.x - x) * hx + (c.z - z) * hz, px = x + hx * k, pz = z + hz * k, off = Math.hypot(px - c.x, pz - c.z); if (off > c.r * 0.8) continue;
-    const half = Math.sqrt(Math.max(0, c.r * c.r - off * off));
-    tryS(px - hx * half, pz - hz * half, px + hx * half, pz + hz * half, top, 'top');
-  }
-  return best;
-}
-
-// Rails, ledges and benches set out over the map for skating (the same on every screen: they come from the world seed).
-export function placeSkateItems(world) {
-  const r = mulberry32((world.seed ^ 0x51a7e5) >>> 0), items = [];
-  world.rails = world.rails || [];
-  const flat = (x, z, yaw, L) => {
-    const c = Math.sin(yaw), s = Math.cos(yaw), h0 = world.heightAt(x, z);
-    for (const k of [-0.5, -0.25, 0.25, 0.5]) if (Math.abs(world.heightAt(x + c * L * k, z + s * L * k) - h0) > 0.22) return false;
-    for (const k of [-0.5, 0, 0.5]) { const px = x + c * L * k, pz = z + s * L * k; if (world.blocked(px, pz, 1.3) || (world.noPlace && world.noPlace(px, pz, 1.6))) return false; }
-    return Math.hypot(x, z) < 116 && Math.hypot(x - world.arena.x, z - world.arena.z) > world.arena.r + 5 && items.every((q) => Math.hypot(q.x - x, q.z - z) > 15) && (world.boards || []).every((q) => Math.hypot(q.x - x, q.z - z) > 3);
-  };
-  const add = (x, z) => { const yaw = r() * Math.PI, kind = ['rail', 'ledge', 'bench', 'rail', 'ledge'][items.length % 5], L = kind === 'rail' ? 6 + r() * 3 : kind === 'ledge' ? 4.5 + r() * 2.5 : 2.4; if (!flat(x, z, yaw, L)) return false; items.push({ x, z, yaw, kind, L, y: world.heightAt(x, z) }); return true; };
-  for (let tries = 0, got = 0; got < 3 && tries < 90; tries++) { const a = r() * Math.PI * 2, d = 9 + r() * 12; if (add(world.spawn.x + Math.cos(a) * d, world.spawn.z + Math.sin(a) * d)) got++; }
-  for (let tries = 0, got = 0; got < 11 && tries < 500; tries++) { const a = r() * Math.PI * 2, d = 18 + r() * 96; if (add(Math.cos(a) * d, Math.sin(a) * d)) got++; }
-  if (!items.length) return items;
-  const acc = { steel: [], stone: [], wood: [] }, m = new THREE.Matrix4(), q = new THREE.Quaternion(), UPV = new THREE.Vector3(0, 1, 0);
-  const put = (geo, k, it, lx, ly, lz) => { q.setFromAxisAngle(UPV, it.yaw); const p = new THREE.Vector3(lx, ly, lz).applyQuaternion(q); m.compose(new THREE.Vector3(it.x + p.x, it.y + p.y, it.z + p.z), q, new THREE.Vector3(1, 1, 1)); let g = geo.applyMatrix4(m); g = g.index ? g.toNonIndexed() : g; acc[k].push(g); };
-  const uvBox = (W, H, D, k = 0.6) => { const g = new THREE.BoxGeometry(W, H, D), uv = g.attributes.uv, dims = [[D, H], [D, H], [W, D], [W, D], [W, H], [W, H]]; for (let f = 0; f < 6; f++) for (let i = 0; i < 4; i++) { const j = f * 4 + i; uv.setXY(j, uv.getX(j) * dims[f][0] * k, uv.getY(j) * dims[f][1] * k); } return g; };
-  for (const it of items) {
-    const c = Math.sin(it.yaw), s = Math.cos(it.yaw), L = it.L;
-    if (it.kind === 'rail') {
-      const H = 0.5;
-      put(new THREE.CylinderGeometry(0.045, 0.045, L, 12).rotateX(Math.PI / 2), 'steel', it, 0, H, 0);
-      for (const k of [-0.45, 0, 0.45]) { put(new THREE.CylinderGeometry(0.035, 0.035, H, 10), 'steel', it, 0, H / 2, L * k); put(new THREE.CylinderGeometry(0.11, 0.11, 0.02, 12), 'steel', it, 0, 0.01, L * k); }
-      world.rails.push({ ax: it.x - c * L / 2, az: it.z - s * L / 2, bx: it.x + c * L / 2, bz: it.z + s * L / 2, y: it.y + H + 0.045 });
-    } else if (it.kind === 'ledge') {
-      const H = 0.46, W = 0.7;
-      put(uvBox(W, H + 0.3, L), 'stone', it, 0, H / 2 - 0.15, 0);
-      put(new THREE.BoxGeometry(0.03, 0.03, L), 'steel', it, W / 2 - 0.012, H - 0.012, 0); put(new THREE.BoxGeometry(0.03, 0.03, L), 'steel', it, -W / 2 + 0.012, H - 0.012, 0); // steel coping on both edges
-      world.platforms.push({ box: true, x: it.x, z: it.z, hw: W / 2, hd: L / 2, yaw: -it.yaw, top: it.y + H });
-      for (let d = -L / 2 + 0.4; d <= L / 2 - 0.4 + 1e-6; d += 0.8) world.addCollider(it.x + c * d, it.z + s * d, W / 2 + 0.05, it.y + H);
-    } else {
-      const H = 0.47, W = 0.5;
-      for (const k of [-0.17, 0, 0.17]) put(uvBox(0.14, 0.05, L, 1.4), 'wood', it, k, H - 0.025, 0);
-      for (const k of [-0.4, 0.4]) { put(new THREE.BoxGeometry(W, 0.04, 0.05), 'steel', it, 0, H - 0.07, L * k); put(new THREE.BoxGeometry(0.05, H - 0.07, 0.05), 'steel', it, W / 2 - 0.05, (H - 0.07) / 2, L * k); put(new THREE.BoxGeometry(0.05, H - 0.07, 0.05), 'steel', it, -W / 2 + 0.05, (H - 0.07) / 2, L * k); }
-      world.platforms.push({ box: true, x: it.x, z: it.z, hw: W / 2, hd: L / 2, yaw: -it.yaw, top: it.y + H });
-      world.addCollider(it.x, it.z, W / 2 + 0.1, it.y + H); world.addCollider(it.x + c * 0.8, it.z + s * 0.8, W / 2 + 0.1, it.y + H); world.addCollider(it.x - c * 0.8, it.z - s * 0.8, W / 2 + 0.1, it.y + H);
-    }
-  }
-  const mats = { steel: new THREE.MeshStandardMaterial({ color: 0xa3a9b0, metalness: 0.65, roughness: 0.38 }), stone: stoneMat('castle_wall_slates', [1.05, 1.02, 0.98], 1), wood: stoneMat('old_planks_02', [0.78, 0.62, 0.48], 1) };
-  const group = new THREE.Group();
-  for (const k of ['steel', 'stone', 'wood']) { if (!acc[k].length) continue; const mesh = new THREE.Mesh(mergeGeometries(acc[k]), mats[k]); mesh.castShadow = true; mesh.receiveShadow = true; group.add(mesh); }
-  world.group.add(group);
-  world.skateItems = items;
-  return items;
-}

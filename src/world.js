@@ -8,7 +8,7 @@ import { mulberry32, makeNoise } from './rng.js';
 import * as TX from './textures.js';
 import { BIOMES, CONFIG, DUEL, DUEL_BIOMES, CHEST_RARITY, chestRarity } from './data.js';
 import { duelHeight, buildDunes, buildFrost, buildGrave, buildDuelScenery } from './arenas.js';
-import { placeBoards, placeSkateItems } from './skate.js';
+import { placeBoards } from './skate.js';
 import { placeDice } from './dice.js';
 import { chestParts, chestMats } from './chest.js';
 import { propLibrary, stoneMat, WIND, crystalCluster } from './props.js';
@@ -72,7 +72,6 @@ export class World {
     this.buildCrates();
     if (!this.duel) this.buildSpawn();
     this.boards = this.duel ? [] : placeBoards(this);
-    this.rails = []; if (!this.duel) { try { placeSkateItems(this); } catch (e) { console.warn('skate items', e); } }
     this.dice = this.duel ? [] : placeDice(this);
     if (this.duel) this.buildDuelCover();
     if (this.duel && this.arenaIdx) buildDuelScenery(this); // the new arenas' backdrop: buttes, ice crystals, pines
@@ -296,6 +295,7 @@ export class World {
           const lx = dx * c + dz * s, lz = -dx * s + dz * c, ox = pf.hw + r - Math.abs(lx), oz = pf.hd + r - Math.abs(lz);
           if (ox <= 0 || oz <= 0) continue;
           if (pf.ramp && y !== undefined && y >= this.rampTop(pf, lz) - 0.4) continue; // on the stair, or low enough on it to step up
+          if (pf.pitch && y !== undefined && y >= pf.top - pf.pitch * Math.max(0, Math.abs(lx) - r) - 0.45) continue; /* on a pitched roof (Nutty 2026-11-29: the new houses could not be stood on: the whole roof pushed you off as if it were a wall as high as its ridge) */
           let nx = lx, nz = lz;
           if (ox < oz) nx = Math.sign(lx || 1) * (pf.hw + r); else nz = Math.sign(lz || 1) * (pf.hd + r);
           x = pf.x + nx * c - nz * s; z = pf.z + nx * s + nz * c;

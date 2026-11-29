@@ -367,6 +367,10 @@ export class MobView {
   dying(dt) {
     if (!this.rig) return false;
     this.bar.visible = false;
+    if (this.rig.dieT < 0) { /* the blow that killed it, in the body's own frame: the fall follows it */
+      this.rig.kill = this.hdK || null;
+      if (this.hd && performance.now() - this.hdT < 1500) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), h = this.hd; this.rig.flX = h[0] * cs - h[2] * sn; this.rig.flY = h[1]; this.rig.flZ = h[0] * sn + h[2] * cs; }
+    }
     // Necromancer: the body only drops; the risen thrall takes its place once it is down.
     if (this.risen && this.rig.dieT > 0.5) return false;
     // Low Gravity: once it has toppled, the body drifts up off the ground, turning slowly, and dwindles away.

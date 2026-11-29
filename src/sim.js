@@ -1082,11 +1082,11 @@ export class HostSim {
       if (base.fly && !base.ranged) {
         // Swooper: circle overhead, dive at the target, strike, then climb away.
         const ground = w.heightAt(m.x, m.z), tgtG = t.y || w.heightAt(t.x, t.z);
-        let want = 6 + Math.sin(this.time * 1.3 + m.id) * 0.8;
+        let want = 6 + Math.sin(this.time * 1.3 + m.id) * 1.7 + Math.sin(this.time * 0.47 + m.id * 2.3) * 0.9; /* (they rise and fall as they circle, so they read as flying from far off) */
         m.modeT -= dt;
         if (m.mode === 'orbit') {
           if (d > 14) { mx = dx / d; mz = dz / d; }
-          else { mx = (-dz / d) * m.strafe * 0.9 - (d < 8 ? (dx / d) * 0.6 : 0); mz = (dx / d) * m.strafe * 0.9 - (d < 8 ? (dz / d) * 0.6 : 0); }
+          else { const wv = Math.sin(this.time * 0.8 + m.id * 1.7) * 0.45; /* the circle breathes in and out */ mx = (-dz / d) * m.strafe * 0.9 - (d < 8 ? (dx / d) * 0.6 : 0) + (dx / d) * wv; mz = (dx / d) * m.strafe * 0.9 - (d < 8 ? (dz / d) * 0.6 : 0) + (dz / d) * wv; }
           if (m.atk <= 0 && m.frozen <= 0 && d < 18) { m.mode = 'dive'; m.modeT = 2.4; }
         } else if (m.mode === 'dive') {
           mx = dx / d; mz = dz / d; sp *= 1.7;
@@ -1149,7 +1149,7 @@ export class HostSim {
           if (m.cd <= 0 && m.frozen <= 0 && d < 40 && this.minions(m.id) <= S.cap - 2 && this.minions(0) < 10) { m.mode = 'cast'; m.modeT = 1.0; m.anim = 1; }
         }
       } else if (base.ranged) {
-        if (base.fly) { const dfy = 5.5 + Math.sin(this.time * 1.1 + m.id) * 0.7 - m.fy; m.fy = Math.max(0, m.fy + Math.sign(dfy) * Math.min(Math.abs(dfy), 5 * dt)); }
+        if (base.fly) { const dfy = 5.5 + Math.sin(this.time * 1.1 + m.id) * 1.5 + Math.sin(this.time * 0.43 + m.id * 2.1) * 0.8 - m.fy; m.fy = Math.max(0, m.fy + Math.sign(dfy) * Math.min(Math.abs(dfy), 5 * dt)); }
         const hold = base.hold || [9, 16];
         if (d > hold[1]) { mx = dx / d; mz = dz / d; }
         else if (d < hold[0]) { mx = -dx / d; mz = -dz / d; }

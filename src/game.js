@@ -1105,7 +1105,9 @@ export class Game {
 
   // ---------------- main loop ----------------
   frame() {
-    const dt = Math.min(0.05, this.clock.getDelta());
+    let dt = Math.min(0.05, this.clock.getDelta());
+    /* a big kill: a third of a second with the world at 30% speed (Nutty 2026-11-29, the Dying Light notes). Only where you play alone: an online game keeps one clock for everyone */
+    if (this.slowT > 0) { this.slowT -= dt; if (this.mode === 'game' && !this.paused && (this.party.kind === 'solo' || this.alone)) dt *= 0.3; }
     this.now += dt;
     this.trackPerf(dt);
     this.pollPad(dt);
@@ -1778,8 +1780,8 @@ export class Game {
         const pl = style === 4 || style === 5; /* purple plasma: 4 the Visitor's, 5 the Lizard man's smaller ball */ const col = style === 1 && this.views.boss ? new THREE.Color(this.views.boss.def.glow) : new THREE.Color(pl ? 0x6a3cc4 : style === 3 ? 0xfff2c0 : style === 2 ? 0xffc860 : 0x7dff3a); // 2: archer arrow, 3: a soldier's bullet, 4: the Visitor's bursting plasma
         let hit = false, back = false, held = null;
         const P0 = [x / 10, y / 10, z / 10], V0 = [vx / 10, vy / 10, vz / 10];
-        if (style === 5) { /* the Lizard man's plasma leaves from the ball at his palm, re-aimed at the same spot */
-          let best = null, bd = 9; for (const v of this.views.mobs.values()) { if (!v.rig || !v.rig.muz) continue; const d = (v.x - P0[0]) ** 2 + (v.z - P0[2]) ** 2; if (d < bd) { bd = d; best = v; } }
+        if (style !== 1 && style !== 4) { /* every enemy's shot leaves from what it is shot with: the gun's muzzle, the staff's head, the ball or the light in the open palm (Nutty 2026-11-29: 'they don't shoot from their hands'), re-aimed at the same spot */
+          let best = null, bd = 9; for (const v of this.views.mobs.values()) { if (!v.rig || !(v.rig.muz || v.rig.sup) || !v.base.ranged) continue; const d = (v.x - P0[0]) ** 2 + (v.z - P0[2]) ** 2; if (d < bd) { bd = d; best = v; } }
           const m = this._ms || (this._ms = new THREE.Vector3());
           if (best && best.rig.muzzleWorld(m) && (m.x - P0[0]) ** 2 + (m.y - P0[1]) ** 2 + (m.z - P0[2]) ** 2 < 16) {
             const sp = Math.hypot(V0[0], V0[1], V0[2]) || 1, t = Math.max(0.15, ((p.pos.x - P0[0]) * V0[0] + (p.pos.z - P0[2]) * V0[2]) / (V0[0] * V0[0] + V0[2] * V0[2] || 1));
@@ -1787,7 +1789,7 @@ export class Game {
             P0[0] = m.x; P0[1] = m.y; P0[2] = m.z; V0[0] = ax / L * sp; V0[1] = ay / L * sp; V0[2] = az / L * sp;
           }
         }
-        const body = style === 2 || style === 3 ? this.mobShot(style, x / 10, y / 10, z / 10, vx / 10, vy / 10, vz / 10) : pl ? plasmaBody(this.scene, style === 5 ? 1.05 : 1.7) : null; /* (4: The Visitor's Halo blaster throws the same purple plasma the players' one does, bigger) */
+        const body = style === 2 || style === 3 ? this.mobShot(style, P0[0], P0[1], P0[2], V0[0], V0[1], V0[2]) : pl ? plasmaBody(this.scene, style === 5 ? 1.05 : 1.7) : null; /* (4: The Visitor's Halo blaster throws the same purple plasma the players' one does, bigger) */
         this.el.orb(P0, V0, {
           body, color: [col.r, col.g, col.b], size: style === 1 ? 1.5 : style === 5 ? 0.85 : style === 4 ? 1.3 : style === 2 ? 0.95 : style === 3 ? 0.5 : 1.15, dur: style === 3 ? 1.2 : 4,
           onUpdate: (pos, vel) => {
@@ -1869,6 +1871,8 @@ export class Game {
         if (v) {
           this.views.mobs.delete(id);
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
+          { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
+            if (mine && this.now - (this.slowAt || -9) > 3.5 && ((K.melee && (K.w >= 1.5 || K.zone === 'head')) || (K.gun && K.w >= 1.9) || v.base.boss || v.elite)) { this.slowAt = this.now; this.slowT = 0.3; } }
           if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) this.views.dying.push(v); else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
@@ -2633,7 +2637,10 @@ export class Game {
     if (t.kind === 'summon') { if (t.sm && t.sm.live) this.summonHurt(t.sm, dmg, !o.silentNum); return; }
     if (muOn(DRUNK)) dmg *= DRUNK_DMG; /* Drunk Aim mutator: everything you land hits twice as hard */
     /* Which way this blow travels (o.sd: a melee swing's own direction; otherwise straight away from the player), left on the target's view so its body is thrown that way (Nutty 2026-11-25). */
-    if (t.view && t.kind !== 'player') { const v = t.view, h = v.hd || (v.hd = [0, 0, 0]); if (o.sd) { h[0] = o.sd[0]; h[1] = o.sd[1]; h[2] = o.sd[2]; } else { const dx = t.x - p.pos.x, dz = t.z - p.pos.z, dd = Math.hypot(dx, dz) || 1; h[0] = dx / dd; h[1] = 0; h[2] = dz / dd; } v.hdT = performance.now(); v.hdZ = o.zone || (o.head ? 'head' : ''); }
+    if (t.view && t.kind !== 'player') { const v = t.view, h = v.hd || (v.hd = [0, 0, 0]); if (o.sd) { h[0] = o.sd[0]; h[1] = o.sd[1]; h[2] = o.sd[2]; } else { const dx = t.x - p.pos.x, dz = t.z - p.pos.z, dd = Math.hypot(dx, dz) || 1; h[0] = dx / dd; h[1] = 0; h[2] = dz / dd; } v.hdT = performance.now(); v.hdZ = o.zone || (o.head ? 'head' : '');
+      /* what dealt it, for the way the body goes down if this is the blow that kills (mobrig.js die): a gun or not, and how heavy */
+      { const wp = p.weapon, shot = !o.sd && (o.zone !== undefined || o.head !== undefined) && wp && wp.kind === 'gun', K = v.hdK || (v.hdK = {}); K.gun = shot; K.melee = !!o.sd; K.thrust = !!o.sd && Math.abs(o.sd[1]) < 0.25 && !!p.stab;
+        K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ; } }
     // Physical power-ups: Killer Instinct crits, Executioner finishes the wounded, Heavy Rounds shove.
     if (!o.chain) { // the other duelist is an enemy like any other: crits, executes and shoves land on them too (Nutty 2026-11-11)
       if (p.stats.crit && Math.random() < p.stats.crit) { dmg *= 2; o = { ...o, crit: true }; }
@@ -2795,6 +2802,8 @@ export class Game {
   distTo(x, z) { const p = this.player; return p ? Math.hypot(p.pos.x - x, p.pos.z - z) : 0; }
   distVol(x, z) { return Math.max(0.05, Math.min(1, 1 - this.distTo(x, z) / 80)); }
 
+  /* a melee blow landing: sx = the swing's sideways way across the view (+ right), sy = up (+) or down (-), a = how hard */
+  kick(sx, sy, a) { if (this.settings.shake === false) return; this.kickX = sx; this.kickY = sy; this.kickA = Math.min(0.05, a); }
   shake(a) { if (this.settings.shake === false) return; this.shakeAmt = Math.min(1, Math.max(this.shakeAmt, a)); }
   recoil(a) { if (this.player) this.player.pitch -= a * 0.012; }
   // Real recoil (data.js `rec`, degrees): each shot throws the muzzle up and a little sideways over a few frames; a burst
@@ -2925,6 +2934,7 @@ export class Game {
         else { const ps = samplePose(mvC, ph), w = Math.sin(ph * Math.PI); cam.rotateZ(-ps.az * 0.045 * w * kk); cam.rotateX(Math.min(0, ps.el) * 0.02 * w * kk); }
       }
       if (cam.near !== 0.04) { cam.near = 0.04; cam.updateProjectionMatrix(); }
+      if (this.kickA > 0.0005) { cam.rotateY(-this.kickX * this.kickA); cam.rotateX(this.kickY * this.kickA); cam.translateZ(-this.kickA * 1.2); this.kickA *= Math.exp(-dt * 16); } /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);
       this.sun.target.position.set(px, py, pz);
@@ -2958,6 +2968,7 @@ export class Game {
     const gy = w.heightAt(cam.position.x, cam.position.z) + 0.35;
     if (cam.position.y < gy) cam.position.y = gy;
     cam.lookAt(cam.position.x + dx * 30, cam.position.y + dy * 30, cam.position.z + dz * 30);
+    if (this.kickA > 0.0005) { cam.rotateY(-this.kickX * this.kickA * 0.6); cam.rotateX(this.kickY * this.kickA * 0.6); cam.translateZ(-this.kickA * 1.5); this.kickA *= Math.exp(-dt * 16); }
     if (this.shakeAmt > 0) {
       const s = this.shakeAmt * 0.12;
       cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; cam.position.z += (Math.random() - 0.5) * s;

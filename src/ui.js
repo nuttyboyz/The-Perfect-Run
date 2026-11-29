@@ -1539,20 +1539,6 @@ export class UI {
     const sh = p.eyeOn() ? (p.eye.until - g.now) / p.eye.dur : p.shield.until > g.now ? (p.shield.rock ? (p.shield.until - g.now) / (p.shield.dur || 10) : p.shield.hp / 200) : 0;
     this.setW('#hp-shield', Math.min(1, sh));
     this.setT('#hp-text', Math.ceil(p.hp) + ' / ' + Math.round(p.stats.maxHp));
-    { /* Skateboard (Nutty 2026-11-28): the grind meter while you ride, the balance bar while you grind, the name of the trick you just threw */
-      const b = p.board; let el = this._sk;
-      if (b && !el) { el = this._sk = document.createElement('div'); el.id = 'skatehud'; el.innerHTML = '<div class="sk-call"></div><div class="sk-bal"><b></b><i></i></div><div class="sk-meter"><i></i><span>GRIND</span></div>'; (document.getElementById('hud') || this.root).appendChild(el); el._c = el.querySelector('.sk-call'); el._b = el.querySelector('.sk-bal'); el._bi = el.querySelector('.sk-bal i'); el._m = el.querySelector('.sk-meter'); el._mi = el.querySelector('.sk-meter i'); el._ms = el.querySelector('.sk-meter span'); }
-      if (el) {
-        const on = b ? '1' : '0'; if (el._on !== on) { el._on = on; el.style.display = b ? '' : 'none'; }
-        if (b) {
-          const mw = Math.round(b.meter * 100) + '%'; if (el._mw !== mw) { el._mw = mw; el._mi.style.width = mw; }
-          const st = b.rocket > 0 ? 'rocket' : b.meter >= 1 ? 'full' : ''; if (el._st !== st) { el._st = st; el._m.className = 'sk-meter ' + st; el._ms.textContent = st === 'rocket' ? 'ROCKET' : st === 'full' ? 'BOOST READY · ' + this.ctl('sprint') : 'GRIND'; }
-          const gr = b.grind, g1 = gr ? '1' : '0'; if (el._g !== g1) { el._g = g1; el._b.style.opacity = gr ? '1' : '0'; }
-          if (gr) { el._bi.style.left = (50 + Math.max(-1, Math.min(1, gr.bal)) * 50) + '%'; const dg = Math.abs(gr.bal) > 0.7 ? '1' : '0'; if (el._dg !== dg) { el._dg = dg; el._b.classList.toggle('danger', dg === '1'); } }
-          const call = b.callT > 0 ? b.call : ''; if (el._call !== call) { el._call = call; el._c.textContent = call; el._c.classList.toggle('on', !!call); }
-        }
-      }
-    }
     this.setC(this.root, 'lowhp', hpF < 0.3 && p.alive);
     for (const k of ['d', 'q', 'e', 'r']) {
       const cd = k !== 'd' && !p.cls[k] ? 0 : p.cds[k], max = (k === 'd' ? DASH.cd : p.cls[k] ? p.cls[k].cd : 1) * p.stats.cdr * p.stats.mast[k].cd;
@@ -1697,6 +1683,9 @@ export class UI {
       for (const mv of g.views.mobs.values()) { if (!mv.mini) continue; const d = Math.hypot(mv.x - g.player.pos.x, mv.z - g.player.pos.z); if (d < best) { best = d; champ = mv; } }
     }
     this.setC('#bossbar', 'on', !!opp || !!bv || !!g.views.demon || !!champ);
+    if (opp || bv || g.views.demon || champ) { /* the boss bar always hangs clear below the level bar, whatever sits above it (Nutty 2026-11-29: the Champion's name was written across the level bar) */
+      const xb = this.$('#xpbar'), bb = this.$('#bossbar'); if (xb && bb && (this._bbN = (this._bbN | 0) + 1) % 20 === 1) { const r = xb.getBoundingClientRect(), pr = bb.offsetParent ? bb.offsetParent.getBoundingClientRect() : { top: 0 }; if (r.height > 0) { const t = Math.round(r.bottom - pr.top + 12); if (t !== this._bbTop) { this._bbTop = t; bb.style.top = t + 'px'; } } else if (this._bbTop) { this._bbTop = 0; bb.style.top = ''; } }
+    }
     if (opp) { this.$('#boss-name').textContent = opp.name + ' · ' + Math.ceil(opp.hp) + ' / ' + Math.round(opp.mh); this.setW('#boss-fill', Math.max(0, opp.hp / opp.mh)); this.$('#bossbar').classList.remove('demon'); }
     else if (bv) { this.$('#boss-name').textContent = bv.def.name; this.setW('#boss-fill', bv.hp); this.$('#bossbar').classList.remove('demon'); }
     else if (g.views.demon) { this.$('#boss-name').textContent = 'Death'; this.setW('#boss-fill', g.views.demon.hp); this.$('#bossbar').classList.add('demon'); }

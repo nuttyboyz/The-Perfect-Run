@@ -64,11 +64,8 @@ export class PadInput {
     I.padSprint = !I.jetOn && (this.sprint || (I.ay > 0.95 && b[10]));
     // Look: right stick with a response curve.
     const curve = (v) => Math.sign(v) * Math.pow(Math.abs(v), 1.7);
-    I.padOn = true;
-    if (I.trickStick) { I.rsx = p.axes[2] || 0; I.rsy = -(p.axes[3] || 0); } // riding a board: the right stick throws tricks and the camera follows the board
-    else { I.rsx = I.rsy = 0;
     I.dx += curve(rx) * 1250 * dt;
-    I.dy += curve(ry) * 900 * dt; }
+    I.dy += curve(ry) * 900 * dt;
     // Fire / ultimate.
     if (b[7]) { if (!this.prev[7]) I.mouseClicked = true; I.padFire = true; } else I.padFire = false;
     // Held keys and presses.
@@ -84,7 +81,7 @@ export class PadInput {
     this.prev = b;
     return ev;
   }
-  release(I) { for (const c of this.held) I.keys.delete(c); this.held.clear(); I.ax = I.ay = 0; I.padFire = false; I.padOn = false; I.rsx = I.rsy = 0; }
+  release(I) { for (const c of this.held) I.keys.delete(c); this.held.clear(); I.ax = I.ay = 0; I.padFire = false; }
 
   // Menus: move focus between visible controls, A presses, B goes back.
   /* The left stick alone, for walking while the scoreboard is up (Nutty 2026-11-19): the d-pad steers the board then. */
