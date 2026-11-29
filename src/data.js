@@ -3,6 +3,7 @@
 export const CONFIG = {
   maxPlayers: 5,
   rounds: 6,
+  altarAfter: 120, // v145: the altar wakes this many seconds into a timed round, so the boss can be called early (Risk of Rain style); wait for the clock and Death comes hunting
   voteSeconds: 10,
   pcPerKill: 1, // was 2 (Nutty 2026-11-13: three times the enemies made everyone rich)
   pcPerBoss: 300, ppPerBoss: 3,
@@ -877,7 +878,7 @@ export const AB_PUS = CLASSES.flatMap((c) => [c.q, c.r, c.e, ...(c.more || [])].
 export const AB_PU_BY_AB = Object.fromEntries(AB_PUS.map((p) => [p.ab, p]));
 export const POWERUP_BY_ID = Object.fromEntries([...POWERUPS, ...ELEMENTS, ...DUEL_PICKS, ...AB_PUS, ...GUN_PUS, ...FORGE_PUS].map((p) => [p.id, p]));
 
-// Every level-up offers ten cards: six fixed picks, a random physical attack power-up, a random element,
+// (Before v145) every level-up offered ten cards: six fixed picks, a random physical attack power-up, a random element,
 // a random utility stat and a random power mastery.
 /* Level-ups and chests hand out different things (Nutty 2026-11-28). Levels: plain stats, attack perks and masteries. Chests only:
    Orbiting Blades, the fire ring (Scorching Aura), Soul Burst, Magnet, the elements, the power-ups for your own cooldowns and every special. */
@@ -904,29 +905,48 @@ export function puOk(pu, cls, own) {
   if (CAST_PUS.has(pu.id)) return !!cls && ['q', 'r', 'e'].some((k) => cls[k]);
   return true;
 }
+// v145 (roguelite review): cards for a weapon type you aren't carrying are left out,
+// and plain stat cards can roll Rare (counts twice) or Epic (counts three times). Taking a Rare card takes the card twice,
+// so saves and co-op keep working with plain card ids.
+export const OFFER_N = 10; // Nutty play-tested 10 cards (Test v132); GitHub v145 had 4
+const GUN_ONLY = new Set(['bigmag', 'fastreload', 'rr_drum', 'rr_speedload']), MELEE_ONLY = new Set(['longarm', 'rr_giant']);
+const RARE_OK = new Set(['dmg', 'rate', 'hp', 'spd', 'cd', 'leech', 'armor', 'regen', 'jump', 'eldmg']);
+function kitOk(pu, kit) {
+  if (!kit || !kit.length) return true;
+  const kinds = new Set(kit.map((id) => WEAPON_BY_ID[id] && WEAPON_BY_ID[id].kind).filter(Boolean));
+  if (GUN_ONLY.has(pu.id) && !kinds.has('gun')) return false;
+  if (MELEE_ONLY.has(pu.id) && !kinds.has('melee')) return false;
+  return true;
+}
+function rarify(pu) {
+  if (!RARE_OK.has(pu.id)) return pu;
+  const r = Math.random();
+  return r < 0.05 ? { ...pu, rar: 3, rarName: 'Epic' } : r < 0.2 ? { ...pu, rar: 2, rarName: 'Rare' } : pu;
+}
 export function levelOffer(cls, own, who) {
+  const kit = who && who.kit;
   const shuffle = (a) => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const mine = cls ? shuffle(['q', 'r', 'e'].map((k) => cls[k] && AB_PU_BY_AB[cls[k].id]).filter(Boolean)) : [];
   const el = []; void mine; // (the power-ups for your own cooldowns come from chests now)
-  const pool = shuffle([...['dmg', 'spd', 'jump', 'eldmg', ...(hasSignature(cls) ? ['extra'] : []), 'regen', ...PHYSICAL, ...UTILITY, ...MASTERY].map((id) => POWERUP_BY_ID[id]).filter(Boolean), ...POWERUPS.filter((p) => p.kind === 'stat' && !p.rr && p.lv !== false && !['dmg', 'spd', 'jump', 'eldmg', 'regen', 'rate', 'leech', 'hp', 'cd', 'armor'].includes(p.id))].filter((p) => !CHEST_ONLY.has(p.id)).filter((p) => puOk(p, cls, own)));
+  const pool = shuffle([...['dmg', 'spd', 'jump', 'eldmg', ...(hasSignature(cls) ? ['extra'] : []), 'regen', ...PHYSICAL, ...UTILITY, ...MASTERY].map((id) => POWERUP_BY_ID[id]).filter(Boolean), ...POWERUPS.filter((p) => p.kind === 'stat' && !p.rr && p.lv !== false && !['dmg', 'spd', 'jump', 'eldmg', 'regen', 'rate', 'leech', 'hp', 'cd', 'armor'].includes(p.id))].filter((p) => !CHEST_ONLY.has(p.id)).filter((p) => puOk(p, cls, own) && kitOk(p, kit)));
   /* the element's own level card while it is below level 10, and two gun cards while a gun is carried (who = { elv, guns }) */
   if (who && who.elv < 9 && cls && ['q', 'r', 'e'].some((k) => cls[k])) el.push(POWERUP_BY_ID.ellv);
   if (who && who.guns) el.push(...shuffle(GUN_PUS).slice(0, 2));
-  return shuffle([...el, ...pool.slice(0, 10 - el.length)]);
+  return shuffle([...el, ...pool.slice(0, OFFER_N - el.length).map(rarify)]);
 }
 
-// A reroll: ten different picks drawn from the 30 reroll power-ups, never any that are on screen now.
-export function rerollOffer(current, cls, own) {
+// A reroll: four different picks drawn from the 30 reroll power-ups, never any that are on screen now.
+export function rerollOffer(current, cls, own, kit) {
   const cur = new Set((current || []).map((o) => o.id));
-  const pool = POWERUPS.filter((p) => p.rr && !CHEST_ONLY.has(p.id) && !cur.has(p.id) && (p.id !== 'rr_echo' || hasSignature(cls)) && puOk(p, cls, own));
+  const pool = POWERUPS.filter((p) => p.rr && !CHEST_ONLY.has(p.id) && !cur.has(p.id) && (p.id !== 'rr_echo' || hasSignature(cls)) && puOk(p, cls, own) && kitOk(p, kit));
   for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
-  return pool.slice(0, 10);
+  return pool.slice(0, OFFER_N);
 }
 
 // XP: each kill feeds the bar, each full bar grants a random level-up power-up.
 export const XP = {
   kill: { 1: 4, 2: 8, 3: 14 }, mini: 60, boss: 200, perRound: 0.08,
-  need: (lv) => Math.round(80 + 60 * lv + lv * lv * 7), // steeper (Nutty 2026-11-12 14:42): was 50 + 34 lv + 3.2 lv^2, too many easy power-ups with the bigger crowd // about 8-10 power-ups a round for a good player: each pick matters (2026-11-08)
+  need: (lv) => Math.round(Math.min(20 + 95 * lv + lv * lv * 7, 80 + 60 * lv + lv * lv * 7)), // v145: first level after about 5 kills (was 20), second about 30; from level 2 on, the same curve as before // steeper (Nutty 2026-11-12 14:42): was 50 + 34 lv + 3.2 lv^2, too many easy power-ups with the bigger crowd // about 8-10 power-ups a round for a good player: each pick matters (2026-11-08)
 };
 
 export function freshStats() {
