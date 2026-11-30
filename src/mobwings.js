@@ -58,12 +58,12 @@ function bat(boneCol, memCol) {
 // --- feather ---
 function feather(root, dir, len, wid, colA, colB, seed) {
   const d = dir.clone().normalize(), side = new THREE.Vector3().crossVectors(V(0, 1, 0), d).normalize();
-  return sheet(5, 2, (u, v) => {
+  return sheet(6, 4, (u, v) => { /* (a vaned feather with a raised shaft, so seen edge-on the wing reads as a solid wedge and not a fan of streaks) */
     const w = wid * Math.pow(Math.sin(Math.PI * Math.min(1, 0.12 + u * 0.88)), 0.6) * (u > 0.85 ? (1 - u) / 0.15 * 0.8 + 0.2 : 1);
     const p = root.clone().addScaledVector(d, len * u).addScaledVector(side, (v - 0.5) * w);
-    p.y += -0.03 * u * u * len - Math.abs(v - 0.5) * 0.05 * wid; /* a shallow keel down the shaft, the tip drooping */
+    p.y += -0.03 * u * u * len - Math.abs(v - 0.5) * 0.16 * wid; /* a shallow keel down the shaft, the tip drooping */
     const shaft = 1 - Math.abs(v - 0.5) * 2, n = hash(seed, Math.round(u * 5) + v * 3);
-    return [p, mix(colA, colB, u * u * 1.15 - 0.1).multiplyScalar(0.72 + 0.3 * shaft + (n - 0.5) * 0.1)];
+    return [p, mix(colA, colB, u * u * 1.15 - 0.1).multiplyScalar(0.8 + 0.1 * shaft + (n - 0.5) * 0.08)]; /* (no bright line down every shaft: edge-on those read as a fan of white streaks, critic rule 20) */
   });
 }
 function bird(boneCol, memCol) {
@@ -110,7 +110,7 @@ function insect(boneCol, memCol) {
 // --- moth ---
 function mothWing(len, wid, sweep, round, bodyCol, memCol, seed, eye) {
   const cs = Math.cos(sweep), sn = Math.sin(sweep);
-  return sheet(10, 8, (u, v) => {
+  return sheet(16, 18, (u, v) => { /* (fine enough that the scalloped edge is a curve, not a saw: critic rule 20) */
     // a broad rounded triangle: narrow at the root, widest two thirds out, the outer edge scalloped
     const w = wid * (0.18 + 0.82 * Math.pow(Math.sin(Math.PI * 0.5 * Math.min(1, u / 0.7)), 1.2)) * (u > 0.7 ? Math.pow(Math.max(0, Math.cos((u - 0.7) / 0.3 * Math.PI * 0.5)), round) * 0.75 + 0.25 : 1);
     const sc = u > 0.85 ? 0.05 * Math.abs(Math.sin(v * Math.PI * 4)) * len : 0;
@@ -134,11 +134,12 @@ function moth(boneCol, memCol) {
 // How each kind flies. rate: wing beats (radians a second); amp: how far the wing swings; bend: how much it flexes along its length;
 // bob: how far the body rises and falls with each beat (body heights); glide: how much it may hold the wings out and coast;
 // size: wing length in body heights; mid: the angle the beat is centred on (raised a little); sweep: how far a dive folds them back.
+// pk: how far the body pitches nose-down with speed (1 = the full lean). nod: how much the body pitches with each beat; lean: the kind's own carriage (a wasp hangs nose-down, a bird a little nose-up on a glide); flut: an erratic wobble (a moth's flight). No two kinds share one pitch curve (critic rule 22).
 export const WING_KINDS = {
-  bat: { build: bat, rate: 8.5, amp: 0.66, bend: 1, bob: 0.05, glide: 0.35, size: 1.05, mid: 0.16, sweep: 0.7 },
-  feather: { build: bird, rate: 5.6, amp: 0.8, bend: 0.75, bob: 0.075, glide: 1, size: 1.2, mid: 0.1, sweep: 0.85 },
-  insect: { build: insect, rate: 46, amp: 0.5, bend: 0.25, bob: 0.012, glide: 0, size: 0.8, mid: 0.3, sweep: 0.2, buzz: true },
-  moth: { build: moth, rate: 11.5, amp: 0.95, bend: 0.45, bob: 0.06, glide: 0.15, size: 0.82, mid: 0.2, sweep: 0.35, flutter: true },
+  bat: { build: bat, rate: 8.5, amp: 0.66, bend: 1, bob: 0.028, glide: 0.35, size: 1.05, mid: 0.16, sweep: 0.7, nod: 0.13, lean: 0, flut: 0, pk: 1 },
+  feather: { build: bird, rate: 5.6, amp: 0.8, bend: 0.75, bob: 0.03, glide: 1, size: 1.2, mid: 0.1, sweep: 0.85, nod: 0.04, lean: -0.08, flut: 0, pk: 0.5 },
+  insect: { build: insect, rate: 46, amp: 0.5, bend: 0.25, bob: 0.032, glide: 0, size: 0.8, mid: 0.3, sweep: 0.2, buzz: true, nod: 0, lean: 0.06, flut: 0.03, pk: 0.2 },
+  moth: { build: moth, rate: 11.5, amp: 0.95, bend: 0.45, bob: 0.025, glide: 0.15, size: 0.82, mid: 0.2, sweep: 0.35, flutter: true, nod: 0.08, lean: -0.15, flut: 0.07, pk: 0.35 },
 };
 const cache = {};
 export function wingParts(kind, boneCol, memCol) {
