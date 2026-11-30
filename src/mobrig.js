@@ -171,6 +171,8 @@ function rotWorld(bone, axisWorld, angle) {
 }
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 // Refresh a chain's world matrices top-down (after edits to ancestors).
+const DIE_SETTLE = [['Spine', 'Neck', 0.8], ['Neck', 'Head', 0.6], ['LeftArm', 'LeftForeArm', 1.6], ['RightArm', 'RightForeArm', 1.6], ['LeftForeArm', 'LeftHand', 1.8], ['RightForeArm', 'RightHand', 1.8], ['LeftUpLeg', 'LeftLeg', 1.4], ['RightUpLeg', 'RightLeg', 1.4], ['LeftLeg', 'LeftFoot', 1.6], ['RightLeg', 'RightFoot', 1.6]]; /* (die(): which bones sink onto the ground, trunk first, and how far each may turn) */
+const _dsv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 function chain(...bs) { for (const b of bs) if (b) { b.updateMatrix(); b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix); } }
 
 // Rotate a bone by a world-space rotation vector (axis * angle): pitch, twist and
@@ -1509,7 +1511,7 @@ export class MobRig {
       const g = new THREE.Group();
       g.add(m);
       g.scale.set(S * side, S, S);
-      g.position.set(0.05 * this.look.h * side, this.look.h * (0.72 + (part.y || 0)), this.look.h * (-0.03 + (part.z || 0) * 0.3));
+      g.position.set(0.1 * this.look.h * side, this.look.h * (0.7 + (part.y || 0)), this.look.h * (-0.12 + (part.z || 0) * 0.3)); /* (hinged at the shoulder blades, behind the neck: no wing root sits where the head turns, critic rule 20) */
       g.userData.side = side; g.userData.lag = part.lag || 0;
       this.pivot.add(g);
       this.wings.push(g);
@@ -1531,9 +1533,9 @@ export class MobRig {
       const ph = this.wingT - g.userData.lag, amp = K.amp * (K.buzz ? 1 : live);
       /* the down-stroke is quicker than the lift back up (a real wing beat is not a pendulum) */
       const sw = Math.sin(ph + 0.35 * Math.sin(ph));
-      const a = dead ? -1.0 : K.mid + gl * 0.12 - f * 0.4 + sw * amp;
+      const a = dead ? -1.0 : Math.min(1.0, K.mid + gl * 0.12 - f * 0.4 + sw * amp); /* (raised no further than this, the wing stays out to the side of the head at the top of the beat) */
       g.rotation.z = a * g.userData.side;
-      g.rotation.y = (f * K.sweep + gl * 0.08 - (K.buzz ? 0 : 0.12 * Math.cos(ph) * live)) * -g.userData.side; /* swept back in a dive; forward on the way down, back on the way up */
+      g.rotation.y = (f * K.sweep + gl * 0.08 + (K.buzz ? 0.06 : 0.1 + 0.06 * (1 + Math.cos(ph)) * live)) * g.userData.side; /* always swept a little back, further on the way up and folded right back in a dive: a wing never sweeps forward past the neck over the head (critic rule 20) */
       g.rotation.x = K.buzz ? 0.25 + 0.3 * Math.cos(ph) : 0.1 * Math.cos(ph) * live - gl * 0.05; /* the wing twists: leading edge down as it pushes down */
       g.children[0].material.userData.flap.value = dead ? 0.3 : -Math.cos(ph) * K.bend * (K.buzz ? 0.6 : live) + gl * 0.12;
     }
@@ -1570,7 +1572,7 @@ export class MobRig {
     /* A flyer is carried by its wings (Nutty 2026-11-29: "they fly straight and stiff ... from far away you can barely tell if they're moving"):
        it leans into the way it is going, rolls hard into every turn, rises on each down-stroke and sinks between them, and drifts and
        yaws a little all the time, the way nothing in the air ever hangs dead still. */
-    const pitchT = L.fly ? clamp((st.pitch || 0) + clamp(this.spf * 0.085, 0, 0.7), -0.7, 1.25) : clamp(this.spf * 0.03, 0, 0.3);
+    const pitchT = L.fly ? clamp((st.pitch || 0) + clamp(this.spf * 0.085, 0, 0.7) * (K && K.pk !== undefined ? K.pk : 1), -0.7, 1.25) : clamp(this.spf * 0.03, 0, 0.3); /* (each kind its own carriage at speed: a bat dives into it, a bird and a moth fly flatter, a wasp hangs level; critic rule 22) */
     this.pP += (pitchT - this.pP) * k;
     const bankT = clamp(-this.yr * (L.fly ? 0.34 : 0.05), L.fly ? -0.85 : -0.5, L.fly ? 0.85 : 0.5);
     this.pB += (bankT - this.pB) * (L.fly ? 1 - Math.exp(-dt * 3.5) : k);
@@ -1579,8 +1581,8 @@ export class MobRig {
     let bob = 0, yawW = 0, drift = 0, nod = 0;
     if (L.fly && K && this.dieT < 0) {
       const b = this.wingBeat || 0;
-      this.bobY = (this.bobY || 0) + ((K.buzz ? Math.sin(this.t * 3.3 + this.ph) * 0.05 + Math.sin(this.t * 7.1 + this.ph * 2) * 0.02 : -Math.cos(this.wingT - 0.5) * K.bob * (0.35 + 0.65 * Math.abs(b) + 0.2)) * L.h - (this.bobY || 0)) * Math.min(1, dt * 14);
-      bob = this.bobY + Math.sin(this.t * 0.8 + this.ph * 1.3) * 0.06 * L.h;
+      this.bobY = (this.bobY || 0) + ((K.buzz ? -Math.sin(this.wingT + 0.2) * K.bob + Math.sin(this.t * 3.3 + this.ph) * 0.012 : -Math.sin(this.wingT + 0.2) * K.bob * (0.45 + 0.55 * Math.abs(b))) * L.h - (this.bobY || 0)) * Math.min(1, dt * (K.buzz ? 40 : 14)); /* (highest at the end of each down-stroke, so the body rises while the wings push down: critic rule 21) */
+      bob = this.bobY + Math.sin(this.t * 0.8 + this.ph * 1.3) * 0.015 * L.h;
       yawW = Math.sin(this.t * 1.1 + this.ph * 2.1) * 0.12; drift = Math.sin(this.t * 0.7 + this.ph) * 0.07 * L.h;
       nod = (K.nod ?? 0.05) * Math.sin(this.wingT + 0.4) * Math.abs(b) + (K.lean || 0) * (K.glide ? 1 - (this.wingGl || 0) * 1.6 : 1) + (K.flut || 0) * (Math.sin(this.t * 3.1 + this.ph * 1.7) * 0.7 + Math.sin(this.t * 7.3 + this.ph) * 0.3) * (K.buzz ? Math.sin(this.t * 23) : 1);
     }
@@ -1773,9 +1775,9 @@ export class MobRig {
       if (L.fly) { /* the legs hang loose and are left behind: they swing back as it speeds up, kick with each wing beat, trail to the outside of a turn, one knee always a little more bent than the other */
         const b = this.wingBeat || 0, lagP = clamp(0.25 - this.pP * 0.9 - this.spf * 0.03, -0.9, 0.5), kick = Math.cos(this.wingT - 1.1) * 0.1 * Math.abs(b), out = this.pB * 0.5, dng = Math.sin(tt * 1.3 + ph) * 0.07;
         /* flying forward the legs fold up under it, knees past a right angle, the way a bat or a falcon carries them (critic rule 22); hanging still they let down */
-        const tk = ss(this.spf, 0.8, 3.5) * (this.wingK && this.wingK.buzz ? 0.88 : 1);
+        const tk = ss(this.spf, 0.8, 3.5) * (this.wingK && this.wingK.buzz ? 0.2 : 1); /* (a wasp flies with its legs dangling) */
         rv(N.lul, lagP * (1 - tk) - 0.22 * tk + kick + dng, 0, -0.07 + out); rv(N.rul, lagP * (1 - tk) - 0.08 * tk - kick * 0.6 - dng, 0, 0.07 + out); /* (thighs near in line with the leaning body, shins folded back under it: not kneeling in the air) */
-        rv(N.lll, 0.55 + 1.15 * tk + kick * 1.6 + Math.max(0, this.pP) * 0.5 * (1 - tk), 0, 0); rv(N.rll, 0.85 + 0.95 * tk - kick + Math.max(0, this.pP) * 0.5 * (1 - tk), 0, 0);
+        rv(N.lll, 0.5 + 0.9 * tk + kick * 1.2 + Math.max(0, this.pP) * 0.4 * (1 - tk), 0, 0); rv(N.rll, 0.75 + 0.7 * tk - kick * 0.8 + Math.max(0, this.pP) * 0.4 * (1 - tk), 0, 0); /* (knees folded to just under a right angle, critic rule 22) */
         rv(N.sp, -this.pP * 0.18 + Math.cos(this.wingT - 0.7) * 0.05 * Math.abs(b), 0, -this.pB * 0.2); /* the back arches against the lean and gives with each beat */
         rv(N.neck, -this.pP * 0.35, 0, -this.pB * 0.3); rv(N.head, -this.pP * 0.35, 0, -this.pB * 0.3); /* the head stays level, eyes on the prey */
         if (u < 0 && !frozen) { /* arms: held ready below the chest, claws forward; reaching out ahead in a dive */
@@ -2008,6 +2010,25 @@ export class MobRig {
         chain(neck, head, b.get('LeftShoulder'), b.get('RightShoulder'));
         rotVec(b.get('LeftArm'), Sx * -0.7 * fl + Fx * 0.9 * w, Sy * -0.7 * fl + Fy * 0.9 * w, Sz * -0.7 * fl + Fz * 0.9 * w);
         rotVec(b.get('RightArm'), Sx * -0.7 * fl - Fx * 0.9 * w, Sy * -0.7 * fl - Fy * 0.9 * w, Sz * -0.7 * fl - Fz * 0.9 * w);
+      }
+      if (dk === 'launch' && !dmc) { /* thrown bodies go loose, not rigid (critic rule 17): the arms trail up and back behind the flight and flail, the knees fold, the head lags */
+        const air = ss(tf, 0, 0.08) * (1 - ss(tf, T * 0.85, T * 1.5) * 0.7), fw = Math.sin(t * 13) * 0.45 * air, kb = back ? 1 : -1;
+        for (const [sd, sg] of [['Left', 1], ['Right', -1]]) { const ua = b.get(sd + 'Arm'), fa = b.get(sd + 'ForeArm'), ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg');
+          const a1 = (1.1 * kb + sg * fw) * air; rotVec(ua, Sx * a1, Sy * a1, Sz * a1); chain(ua, fa); const a2 = (0.9 + 0.3 * sg * Math.sin(t * 11)) * air * kb; rotVec(fa, Sx * a2, Sy * a2, Sz * a2);
+          const k1 = (-0.7 - 0.25 * sg * Math.sin(t * 9)) * air; pitch(ul, k1); chain(ul, ll); pitch(ll, 1.3 * air); }
+        pitch(head, -0.45 * kb * air); chain(neck, head);
+      }
+      /* Gravity settle (critic rules 18-19): once down, every limb and the trunk sink until they rest on the ground. Each joint turns its bone toward
+         straight down, only as far as the floor allows and never back up, from the trunk out to the hands and feet, so no leg is left in the air,
+         no forearm stays raised and no torso is propped on nothing. Worked from the same start pose every frame, so it eases in and then holds. */
+      const wS = (dmc ? 0.6 : 1) * ss(tf, T * (dk === 'launch' ? 0.95 : 0.6), T + 0.45);
+      if (wS > 0.01) { this.root.updateMatrixWorld(true);
+        const rsc = this.root.scale.x || 1, gy = this.root.getWorldPosition(_dsv[0]).y + 0.05 * this.look.h * rsc, DN = _dsv[1].set(0, -1, 0);
+        for (const [pn, cn, mx] of DIE_SETTLE) { const bn = b.get(pn), cb = b.get(cn); if (!bn || !cb) continue;
+          const pB = bn.getWorldPosition(_dsv[2]), v = cb.getWorldPosition(_dsv[3]).sub(pB), L = v.length(); if (L < 1e-4) continue; v.divideScalar(L);
+          const th = Math.acos(clamp(v.dot(DN), -1, 1)), tt = Math.acos(clamp((pB.y - gy) / L, -1, 1)); if (th <= tt + 0.02) continue;
+          const ax = _dsv[4].crossVectors(v, DN); if (ax.lengthSq() < 1e-6) ax.set(Sx, Sy, Sz); ax.normalize();
+          const ang = Math.min(mx, th - tt) * wS; rotVec(bn, ax.x * ang, ax.y * ang, ax.z * ang); bn.updateMatrixWorld(true); }
       }
     }
     return t < sinkT + 1.1;

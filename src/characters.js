@@ -725,7 +725,7 @@ export class CharacterRig {
             // lands where the sights line up. A gun with no sights: a little above the barrel.
             const sl = wd.sight;
             const sight = ep ? V(-ep.p.x, -ep.p.y, eyeRelief(ep) + CAM_LEAD - ep.p.z) : sl ? V(-sl.x, -sl.y, (st.adsBack ?? 0.78) + 0.16 - mz.z) : V(-mz.x, -(mz.y + (st.adsUp ?? 0.075)), (st.adsBack ?? 0.78) + 0.16 - mz.z);
-            if (wd.pistol && !ep) sight.add(V(globalThis.__pADS ? __pADS[0] : -0.012, globalThis.__pADS ? __pADS[1] : -0.045, globalThis.__pADS ? __pADS[2] : 0.1)); /* a pistol is held a hair low and out, the eye just over the slide: its top and rear sight show, not a thin black bar on the crosshair (critic rule 10) */
+            if (wd.pistol && !ep) sight.add(V(globalThis.__pADS ? __pADS[0] : -0.02, globalThis.__pADS ? __pADS[1] : 0, globalThis.__pADS ? __pADS[2] : -0.1)); /* (critic pass 2: the rear sight on the crosshair within 3% of the screen) */ /* a pistol is held a hair low and out, the eye just over the slide: its top and rear sight show, not a thin black bar on the crosshair (critic rule 10) */
             off.lerp(sight, e);
           }
           const rk = (st.recoil || 0) * (1 - 0.8 * (st.ads || 0));
@@ -733,7 +733,7 @@ export class CharacterRig {
           if (wd.pistol && !wd.fist && !wd.shoulder) { const hk = 1 - (st.ads || 0); off.x -= 0.035 * hk; off.y -= 0.012 * hk; }
           gp = eye.clone().add(off.multiplyScalar(K).applyQuaternion(aimQ));
           gq = aimQ.clone();
-          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0), ak = 1 - hk; gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((globalThis.__pADS ? __pADS[3] : 0.15) * ak, 0.09 * hk + (globalThis.__pADS ? __pADS[4] : 0.25) * ak, -0.12 * hk - (globalThis.__pADS ? __pADS[5] : 0.15) * ak, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
+          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0), ak = 1 - hk; gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((globalThis.__pADS ? __pADS[3] : -0.22) * ak, 0.09 * hk + (globalThis.__pADS ? __pADS[4] : 0.15) * ak, -0.12 * hk - (globalThis.__pADS ? __pADS[5] : 0.05) * ak, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
           if (st.recoil) gq.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), (wd.shoulder ? -0.03 : -0.1) * rk));
           const special = wd.fist || wd.shoulder;
           if (st.reload) {
@@ -956,7 +956,7 @@ export class CharacterRig {
       const gripP = nf ? V(0, 1, 0) : V(mir, 0, 0); // palm faces the weapon's left side (a blade: its flat)
       gripF.normalize().applyQuaternion(wq); gripP.applyQuaternion(wq);
       const gz = !globalThis.__oldHold && isGun && GRIPZ[wd.id], gpt = () => { if (!gz) return gp; wpn.updateMatrixWorld(true); return V(0, 0, gz).applyMatrix4(wpn.matrixWorld); }; /* (these guns' grips sit behind the weapon's own origin) */
-      const mainGrab = () => { this._gax = isGun || wd.bow || globalThis.__oldHold ? null : V(0, 0, 1).applyQuaternion(wq); const r = this.grab(gripH, gpt(), gripF, gripP, 1.0, swap ? right.clone().negate() : right, h, isGun ? 'ggrip' : 'grip'); this._gax = null; return r; };
+      const mainGrab = () => { this._gax = isGun || wd.bow || globalThis.__oldHold ? null : V(0, 0, 1).applyQuaternion(wq); this._plainHold = this.firstPerson && !!wd.pistol; /* (a pistol seen through the eyes: the plain wrap, all four fingers closed round the grip; the fitted hold left them straight along its side, critic rule 10) */ const r = this.grab(gripH, gpt(), gripF, gripP, 1.0, swap ? right.clone().negate() : right, h, isGun ? 'ggrip' : 'grip'); this._gax = null; this._plainHold = false; return r; };
       /* an arm that cannot quite reach where the weapon was put: the weapon comes to the hand (not in first person, where the sights must stay on the eye) */
       const follow = (ms) => { if (!ms || (this.firstPerson && (isGun || wd.bow)) || ms.lengthSq() < 4e-6 || ms.lengthSq() > (isGun || wd.bow ? 0.04 : 0.6)) return false; /* (a sword thrust out past the arm's reach comes back into the fist, in any view) */ gp.add(ms); wpn.position.add(ms.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert()).divideScalar(this.k)); wpn.updateMatrixWorld(true); return true; };
       let ms0 = mainGrab();
@@ -1099,7 +1099,7 @@ export class CharacterRig {
     const aP0 = this._armP0 || (this._armP0 = {}); if (!aP0[sd]) aP0[sd] = upper.position.clone(); else if (!upper.position.equals(aP0[sd])) { upper.position.copy(aP0[sd]); upper.updateWorldMatrix(true, true); }
     const sh = upper.getWorldPosition(new THREE.Vector3());
     let H = null, wrist = null;
-    if (site && this.weapon && this.fingerRest[sd] && curl >= 0.75 && !globalThis.__oldHold && !this._clench) { /* (bare fists skip the fitted hold: it wrapped open claws round nothing; the clench below makes a real fist, critic rule 12) */
+    if (site && this.weapon && this.fingerRest[sd] && curl >= 0.75 && !globalThis.__oldHold && !this._clench && !this._plainHold) { /* (bare fists skip the fitted hold: it wrapped open claws round nothing; the clench below makes a real fist, critic rule 12) */
       const key = this.weaponId + '|' + sd + '|' + site + (this.firstPerson ? '|fp' : ''), fitAt = (kk, pt) => { let F = this.gfit[kk]; if (F === undefined) { const k3 = kk.replace('|fp', ''); /* (first person takes the hold already worked out and checked for this body and weapon seen from outside, when there is one: the same hand on the same handle) */
         F = this.gfit[kk] = this.fitHold(sd, site, pt, fN, pN, curl, globalThis.__fpBaked && k3 !== kk && BAKED_HOLDS[this.def.id + '|' + k3] ? k3 : kk, bar, outward); } return F; };
       const aN = new THREE.Vector3().crossVectors(fN, pN).normalize(), p2 = new THREE.Vector3().crossVectors(aN, fN), at = (F, pt) => pt.clone().addScaledVector(fN, F.wf * this.k).addScaledVector(p2, F.wp * this.k).addScaledVector(aN, F.wa * this.k); /* (fN, p2, aN: square to each other even when the palm direction given is not quite square to the fingers) */
@@ -1129,7 +1129,10 @@ export class CharacterRig {
     // Curl fingers around the grip.
     if (curl > 0) {
       const axis = new THREE.Vector3().crossVectors(fN, pN).normalize();
-      if (this._clench) { const T = globalThis.__thumb || [1.95, 1.5, 1.0, 0.75, -1.35, 0.85, 0.7] /* (thumb folded across under the fingers, 2026-11-30) */, sg = sd === 'Left' ? -1 : 1, fr = this.fingerRest[sd]; if (fr) for (const [b, q] of fr) b.quaternion.copy(q);
+      if (this._clench) { const T = globalThis.__thumb || [1.45, 1.95, 1.45, 0.9, -1.5, 1.0, 0.8] /* (critic pass 2: the knuckle joints a little less, the middle and end joints more, so every fingertip tucks in behind the knuckle line; thumb across) */, sg = sd === 'Left' ? -1 : 1, fr = this.fingerRest[sd]; if (fr) for (const [b, q] of fr) b.quaternion.copy(q);
+        { /* the fingers are first drawn together alongside the middle finger, as a clenched hand does on any body (a resting hand spreads them: the fist read as a claw with its fingertips apart, critic rule 12) */
+          const m1 = B.get(sd + 'HandMiddle1'), m2 = B.get(sd + 'HandMiddle2'); if (m1 && m2) { const flat = (v) => v.addScaledVector(pN, -v.dot(pN)).normalize(), md = flat(m2.getWorldPosition(new THREE.Vector3()).sub(m1.getWorldPosition(new THREE.Vector3())));
+            for (const fn of ['Index', 'Ring', 'Pinky']) { const f1 = B.get(sd + 'Hand' + fn + '1'), f2 = B.get(sd + 'Hand' + fn + '2'); if (!f1 || !f2) continue; const fd = flat(f2.getWorldPosition(new THREE.Vector3()).sub(f1.getWorldPosition(new THREE.Vector3()))); rotateWorld(f1, pN, 0.85 * Math.atan2(new THREE.Vector3().crossVectors(fd, md).dot(pN), fd.dot(md))); } } }
         for (const fn of FINGERS) for (let j = 1; j <= 3; j++) rotateWorld(B.get(sd + 'Hand' + fn + j), axis, T[j - 1]);
         const th = B.get(sd + 'HandThumb1'), th2 = B.get(sd + 'HandThumb2'), th3 = B.get(sd + 'HandThumb3'); if (th) { rotateWorld(th, fN, sg * T[3]); rotateWorld(th, pN, -sg * T[4]); if (th2) rotateWorld(th2, axis, T[5]); if (th3) rotateWorld(th3, axis, T[6]); }
         return; }
@@ -1328,8 +1331,8 @@ export function flushSwipes(model, fx) {
   if (!r || !r.swipeOut || !r.swipeOut.length) return;
   const hot = !!model.userData.flaming; // Flaming Weapons: the trail is fire, and flames pour off the blade as it cuts
   for (const s of r.swipeOut) {
-    if (hot) { fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.55 : 1.25, [1, 0.42, 0.08]); swingFire(fx, s.b, s.t, r.firstPerson ? 0.5 : (model.userData.fwK || 1)); }
-    else fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.4 : 1);
+    if (hot) { fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.8 : 1.25, [1, 0.42, 0.08]); swingFire(fx, s.b, s.t, r.firstPerson ? 0.5 : (model.userData.fwK || 1)); }
+    else fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.75 : 1); /* (first person a little stronger: the ribbon now fades wherever it would streak, critic rule 9) */
   }
   r.swipeOut.length = 0;
 }

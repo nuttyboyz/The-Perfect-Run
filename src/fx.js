@@ -148,6 +148,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const rv = (s) => [rnd(-s, s), rnd(-s, s), rnd(-s, s)];
 
 const SWIPE_LIFE = 0.24, SWIPE_MAX = 40, BEAM_N = 12;
+const _sw1 = new THREE.Vector3(), _sw2 = new THREE.Vector3(), _sw3 = new THREE.Vector3(), _sw4 = new THREE.Vector3(), _sw5 = new THREE.Vector3(); /* swipe trail scratch vectors */
 
 export class FX {
   constructor(scene, camera, quality) {
@@ -393,13 +394,21 @@ export class FX {
     s.color = color; s.k = k;
     const last = s.pts[s.pts.length - 1], back = ph < (s.ph || 0); // the swing's progress ph (0..1) running backwards means a new swing
     s.ph = ph;
-    if (!last || back || this.time - last.at > 0.12) { s.pts.length = 0; s.pts.push({ b: b.clone(), t: t.clone(), at: this.time }); return; }
+    if (!last || back || this.time - last.at > 0.12) { s.pts.length = 0; s.pts.push({ b: b.clone(), t: t.clone(), at: this.time, w: 0 }); return; }
+    /* How much of this step really sweeps a surface (critic rule 9): the tip's travel across the blade, not along it. A blade sliding
+       along its own length (an overhead or chop seen end-on) sweeps nothing, so that stretch of ribbon fades instead of collapsing to a streak. */
+    const ax = _sw1.subVectors(t, b), aL = ax.length(), mv = _sw2.subVectors(t, last.t), mL = mv.length();
+    const across = aL > 1e-5 && mL > 1e-5 ? Math.sqrt(Math.max(0, 1 - Math.pow(ax.dot(mv) / (aL * mL), 2))) : 0, w = THREE.MathUtils.smoothstep(across, 0.2, 0.5);
     const polar = (p) => ({ r: Math.hypot(p.x - c.x, p.z - c.z), a: Math.atan2(p.x - c.x, p.z - c.z), y: p.y });
     const lb = polar(last.b), lt = polar(last.t), nb = polar(b), nt = polar(t);
     const turn = (p0, p1) => { const d = p1.a - p0.a; return Math.atan2(Math.sin(d), Math.cos(d)); };
     const n = Math.min(10, Math.max(1, Math.ceil(Math.abs(turn(lt, nt)) / 0.1)));
     const mk = (p0, p1, k) => { const a = p0.a + turn(p0, p1) * k, r = p0.r + (p1.r - p0.r) * k; return new THREE.Vector3(c.x + Math.sin(a) * r, p0.y + (p1.y - p0.y) * k, c.z + Math.cos(a) * r); };
-    for (let i = 1; i <= n; i++) s.pts.push({ b: mk(lb, nb, i / n), t: mk(lt, nt, i / n), at: last.at + (this.time - last.at) * (i / n) });
+    /* in first person (k < 0.9) the blade turns about the shoulder, not the body's centre: the in-betweens go straight from sample to sample, so the
+       ribbon's leading edge stays locked on the tip and never bows off it */
+    const fpv = k < 0.9;
+    for (let i = 1; i <= n; i++) { const u = i / n; s.pts.push({ b: fpv ? last.b.clone().lerp(b, u) : mk(lb, nb, u), t: fpv ? last.t.clone().lerp(t, u) : mk(lt, nt, u), at: last.at + (this.time - last.at) * u, w: (last.w ?? w) + (w - (last.w ?? w)) * u }); }
+    s.pts[s.pts.length - 1].b.copy(b); s.pts[s.pts.length - 1].t.copy(t);
     if (s.pts.length > SWIPE_MAX) s.pts.splice(0, s.pts.length - SWIPE_MAX);
   }
 
@@ -420,6 +429,14 @@ export class FX {
     return { mesh, geo, pts: [], color: [1, 1, 1] };
   }
 
+  /* how squarely the ribbon faces the eye at sample i: seen edge-on a ribbon draws as a thin streak, so it fades out there (critic rule 9) */
+  swipeFacing(pts, i) {
+    const q = pts[i]; let o = null; for (let j = i - 1; j >= 0 && !o; j--) if (pts[j].t.distanceToSquared(q.t) > 1e-6) o = pts[j]; for (let j = i + 1; j < pts.length && !o; j++) if (pts[j].t.distanceToSquared(q.t) > 1e-6) o = pts[j]; if (!o) return 1; /* (the nearest sample that has really moved: the leading edge is judged too, never dropped) */
+    const ax = _sw1.subVectors(q.t, q.b), mv = _sw2.subVectors(q.t, o.t).add(_sw3.subVectors(q.b, o.b)).multiplyScalar(0.5), n = _sw3.crossVectors(ax, mv), nL = n.length(); if (nL < 1e-9) return 1;
+    const v = _sw4.copy(q.t).lerp(q.b, 0.5).sub(this.camera.getWorldPosition(_sw5)).normalize(); /* (seen from the eye at the middle of the blade, where the ribbon is drawn largest) */
+    return THREE.MathUtils.smoothstep(Math.abs(n.dot(v)) / nL, 0.06, 0.22);
+  }
+
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
@@ -432,7 +449,7 @@ export class FX {
       }
       const P = s.geo.attributes.position, C = s.geo.attributes.color, col = s.color;
       for (let i = 0; i < pts.length; i++) {
-        const q = pts[i], f = Math.pow(Math.max(0, 1 - (this.time - q.at) / SWIPE_LIFE), 1.6);
+        const q = pts[i], f = Math.pow(Math.max(0, 1 - (this.time - q.at) / SWIPE_LIFE), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
         const rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
