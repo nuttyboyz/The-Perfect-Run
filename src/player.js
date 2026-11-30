@@ -2525,7 +2525,8 @@ export class LocalPlayer {
         g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: (t.x - this.pos.x) * 3, kz: (t.z - this.pos.z) * 3, head: true, snare: dur });
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
-        if (g.parryOpen) g.parryOpen(t, dur); }
+        if (g.parryOpen) g.parryOpen(t, dur);
+        { const dx = t.x - this.pos.x, dz = t.z - this.pos.z, dl = Math.hypot(dx, dz) || 1, k = Math.min(0.85, dl * 0.5), cp = [this.pos.x + dx / dl * k, this.pos.y + 1.35, this.pos.z + dz / dl * k]; g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
       g.fx.shockwave([c[0], this.pos.y, c[2]], 3.4, 0xfff2c0, 0.32, 0.05); g.fx.impact(c, [1, 0.97, 0.78]); g.fx.impact(c, [1, 1, 1]);
       g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18);
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */

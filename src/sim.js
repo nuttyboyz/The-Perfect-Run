@@ -1191,6 +1191,9 @@ export class HostSim {
       if (m.blk > 0) { mx = 0; mz = 0; } /* behind the shield he plants his feet */
       m.x += mx * sp * dt;
       m.z += mz * sp * dt;
+      if (t && t.kind === 'p') { /* never closer than 0.6 m from the player's eye to its body's edge: up close a knight's armour filled the first-person view (critic round 3) */
+        const ex = m.x - t.x, ez = m.z - t.z, ed = Math.hypot(ex, ez), minD = 0.6 + (base.radius || 0.4);
+        if (ed > 1e-4 && ed < minD) { m.x = t.x + (ex / ed) * minD; m.z = t.z + (ez / ed) * minD; } }
     }
     // Separation so packs don't stack.
     for (let i = 0; i < list.length; i++) {

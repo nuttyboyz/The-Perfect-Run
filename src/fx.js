@@ -451,7 +451,8 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      while (pts.length && this.time - pts[0].at > (s.life || SWIPE_LIFE)) pts.shift();
+      const fp = (s.k ?? 1) < 0.9 && (s.k ?? 1) > 0.6, life = fp ? Math.min(s.life || SWIPE_LIFE, 4 / 60) : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
         s.mesh.visible = false;
@@ -460,12 +461,15 @@ export class FX {
       }
       const P = s.geo.attributes.position, C = s.geo.attributes.color, col = s.color;
       for (let i = 0; i < pts.length; i++) {
-        const q = pts[i], f = Math.pow(Math.max(0, 1 - (this.time - q.at) / (s.life || SWIPE_LIFE)), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
-        const rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
+        const q = pts[i]; let f = Math.pow(Math.max(0, 1 - (this.time - q.at) / life), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
+        /* first person: only the last fifth of the blade leaves a streak, at most 15% opaque, tapering in from its old end, and none in the
+           bottom fifth of the screen (where it lay across the view as a cream band, critic round 3) */
+        if (fp) { const sy = _sw5.copy(q.t).project(this.camera).y; f *= THREE.MathUtils.smoothstep(sy, -0.6, -0.42) * Math.min(1, (i / Math.max(1, pts.length - 1)) * 1.5); }
+        const rows = fp ? [[q.t.clone().lerp(q.b, 0.2), 0], [q.t.clone().lerp(q.b, 0.07), 0.1], [q.t, 0.15]] : [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
           P.setXYZ(v, rows[r][0].x, rows[r][0].y, rows[r][0].z);
-          C.setXYZW(v, col[0], col[1], col[2], rows[r][1] * f * (s.k ?? 1));
+          C.setXYZW(v, col[0], col[1], col[2], rows[r][1] * f * (fp ? 1 : (s.k ?? 1)));
         }
       }
       P.needsUpdate = C.needsUpdate = true;

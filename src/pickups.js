@@ -105,7 +105,7 @@ export class HealthPickups {
   dropCoins(x, z, amount, n = 1) {
     const g = this.game;
     if (!g.world || amount <= 0) return;
-    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.2, 0.2, 0.05, 14).rotateX(Math.PI / 2));
+    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.1, 0.1, 0.022, 16).rotateX(Math.PI / 2) /* (a coin the size of a coin: at 0.4 m across, spinning at chest height, they read as flat yellow plates, outside critic round 3) */);
     const cm = this.coinMat(0);
     n = Math.max(1, Math.min(n, amount));
     const each = Math.floor(amount / n), extra = amount - each * n;
@@ -115,7 +115,7 @@ export class HealthPickups {
       const m = new THREE.Mesh(cg, cm); m.scale.setScalar(n === 1 ? 1 : 1.15);
       m.position.set(x, y + 1, z); g.scene.add(m);
       this.coins.push({ m, x: px, z: pz, y, fx: x, fz: z, t: 0, val: each + (i === 0 ? extra : 0), ph: Math.random() * 6, tier: 0 });
-      g.fx.glow.emit({ p: [px, y + 0.8, pz], life: 0.35, s0: 0.7, s1: 0.2, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] });
+      g.fx.glow.emit({ p: [px, y + 0.4, pz], life: 0.2, s0: 0.25, s1: 0.08, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] });
     }
     if (this.coins.length > COIN_SOFT) this.mergeCoins();
   }
@@ -125,7 +125,7 @@ export class HealthPickups {
     this._mats = this._mats || {};
     if (!this._mats[tier]) {
       const c = [[0xffc83a, 0xff9a10], [0x4cff6a, 0x12b83a], [0xff3b30, 0xc0100a]][tier];
-      this._mats[tier] = new THREE.MeshStandardMaterial({ color: c[0], emissive: c[1], emissiveIntensity: 1.1, metalness: 0.8, roughness: 0.25 });
+      this._mats[tier] = new THREE.MeshStandardMaterial({ color: c[0], emissive: c[1], emissiveIntensity: 0.45, metalness: 0.8, roughness: 0.3 }); /* (0.45, was 1.1: the bloom turned each into a glowing disc) */
     }
     return this._mats[tier];
   }
@@ -154,7 +154,7 @@ export class HealthPickups {
         const m = new THREE.Mesh(this._cg, this.coinMat(tier)); m.scale.setScalar([1, 1.5, 1.9][tier]);
         m.position.set(x, y + 1, z); g.scene.add(m);
         this.coins.push({ m, x, z, y, fx: x, fz: z, t: 1, val, ph: Math.random() * 6, tier });
-        g.fx.glow.emit({ p: [x, y + 0.9, z], life: 0.35, s0: 1.2, s1: 0.3, c0: tier === 2 ? [1, 0.3, 0.2, 0.9] : [0.4, 1, 0.5, 0.9], c1: [0.2, 1, 0.3, 0] });
+        g.fx.glow.emit({ p: [x, y + 0.4, z], life: 0.25, s0: 0.4, s1: 0.1, c0: tier === 2 ? [1, 0.3, 0.2, 0.9] : [0.4, 1, 0.5, 0.9], c1: [0.2, 1, 0.3, 0] });
       }
     }
   }
@@ -179,7 +179,7 @@ export class HealthPickups {
         const dx = p.pos.x - k.x, dz = p.pos.z - k.z, d = Math.hypot(dx, dz) || 1;
         if (d < reach + 2.5 + mag * 2) { const sp = Math.min(d, (8 + mag * 4 + (reach + 2.5 - d) * 3) * dt); k.x += (dx / d) * sp; k.z += (dz / d) * sp; k.y = g.world.heightAt(k.x, k.z); x = k.x; z = k.z; }
       }
-      k.m.position.set(x, k.y + 0.8 + Math.sin(pop * Math.PI) * 1.4 + Math.sin(k.t * 3 + k.ph) * 0.08, z);
+      k.m.position.set(x, k.y + 0.3 + Math.sin(pop * Math.PI) * 0.7 + Math.sin(k.t * 3 + k.ph) * 0.04, z); /* (low over the ground, not at chest height) */
       k.m.rotation.y += dt * 4;
       if (k.t > 0.35 && p && p.alive && Math.hypot(p.pos.x - k.x, p.pos.z - k.z) < reach) { this.coins.splice(i, 1); this.collectCoin(k); }
     }

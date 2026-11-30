@@ -1811,7 +1811,7 @@ export class MobRig {
     }
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
-    const fDown = Math.max(0, -this.flY), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = -flinch * 0.8 * this.flX, fT = flinch * 0.9 * this.flX, fH = this.flHead;
+    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = -flinch * 1.05 * this.flX, fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
     rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
     rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4, fT * 0.5, roll * 0.35 + fR * 0.5);
     rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4, (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);

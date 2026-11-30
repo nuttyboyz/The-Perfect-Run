@@ -40,6 +40,7 @@ function hpBar(width, fgMat = barFg) {
   return g;
 }
 function setBar(bar, frac, camera, always) {
+  frac = Math.max(0, Math.min(1, frac || 0)); /* (a body over its listed health, a test dummy or a buffed boss, drew its bar hundreds of metres long: the "red laser lines" of critic round 3) */
   bar.visible = always || frac < 0.999;
   if (!bar.visible) return;
   const w = bar.userData.width;
@@ -290,7 +291,7 @@ export class MobView {
       const seen = d < 70 + 35 * Math.min(1, PERF.lod); /* (locked-fps pass 2026-11-30: was 75 + 55; far bodies cost draw calls for a few pixels) */
       if (seen !== this.seen) { this.seen = seen; this.model.visible = seen; }
       if (this.rig.setLod) this.rig.setLod(d);
-      const st = { speed: frozen || stag ? 0 : speed, attack: this.anim, frozen, hit, stagger: stagStart, block: (this.flags & 128) !== 0, hpow: hit ? Math.min(2.2, 0.8 + hpDrop * 4) : 1, wind: this.base.slam ? MOB_WIND_BIG : MOB_WIND };
+      const st = { speed: frozen || stag || (this.game && this.openUntil > this.game.now) ? 0 : speed, /* (thrown open by a parry: it reels, it does not walk off while sliding back; critic round 3) */ attack: this.anim, frozen, hit, stagger: stagStart, block: (this.flags & 128) !== 0, hpow: hit ? Math.min(2.2, 0.8 + hpDrop * 4) : 1, wind: this.base.slam ? MOB_WIND_BIG : MOB_WIND };
       /* the blow's direction (Game.damage leaves it on this view: world x, y, z and when), turned into this body's own frame */
       openState(this, st, dt);
       if ((hit || stagStart) && this.hd && performance.now() - this.hdT < 700) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), h = this.hd; st.hx = h[0] * cs - h[2] * sn; st.hy = h[1]; st.hz = h[0] * sn + h[2] * cs; st.hzone = this.hdZ; }

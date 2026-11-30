@@ -1400,6 +1400,7 @@ export class Game {
     this.summonSweep();
     this.ui.hitDirTick(dt);
     if (quiet) { this.publish(); return; }
+    this.tameHeld();
     if (this._healT > 0 && (this._healT -= dt) <= 0) { healNormals(this.scene); this._healT = 5; } // new enemy bodies arrive all round; already-checked geometry is skipped
     this.warmTick(dt);
     this.bulletTimeFx(dt);
@@ -1650,6 +1651,17 @@ export class Game {
     // of that kind afterwards finds them ready).
     this._warmQ = [];
     for (const k of Object.keys(MOB_LOOKS)) this._warmQ.push([k, 0], [k, 1], [k, 2]);
+  }
+
+  /* The weapon and shield in your own hands never blow out (critic round 3: "the blade goes fully white"). Their polished metal caught the sky
+     and the sun at arm's length and the bloom spread it over a tenth of the view: each metal material on them gets its own copy with the
+     reflection and the mirror finish held down, so a highlight stays a highlight. Checked once per held weapon. */
+  tameHeld() {
+    const p = this.player, r = p && p.model && p.model.userData.rig; if (!r || globalThis.__noTame) return;
+    for (const root of [r.weapon, r.shield]) {
+      if (!root || root.userData.tamed) continue; root.userData.tamed = true;
+      root.traverse((o) => { if (!o.isMesh) return; const one = (m) => { if (!m || !(m.metalness > 0.4) || m.userData.tame) return m; const c = m.clone(); c.userData.tame = true; c.envMapIntensity = Math.min(c.envMapIntensity ?? 1, 0.55); c.roughness = Math.max(c.roughness ?? 0.5, 0.42); if (c.clearcoat) c.clearcoat = Math.min(c.clearcoat, 0.2); if (c.emissive && c.emissiveIntensity > 0.6) c.emissiveIntensity = 0.6; return c; }; o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+    }
   }
 
   warmTick(dt) {

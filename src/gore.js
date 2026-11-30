@@ -90,9 +90,14 @@ function ragged(n, jag, seed) { /* a disc with a torn edge, lying flat (y up) */
   for (let i = 1; i < p.count; i++) { const a = Math.atan2(p.getY(i), p.getX(i)), k = 1 - jag * (0.5 + 0.5 * Math.sin(a * 3 + seed)) * (0.4 + 0.6 * Math.abs(Math.sin(a * 7.3 + seed * 2))); p.setXY(i, p.getX(i) * k, p.getY(i) * k); }
   return g.rotateX(-Math.PI / 2);
 }
+function tornCap(n, jag, seed) { /* a ragged disc that bulges out at the middle and droops at its torn rim: raw meat, not a flat red plate */
+  const g = ragged(n, jag, seed), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), z = p.getZ(i), r = Math.hypot(x, z); p.setY(i, 0.22 * (1 - r * r) - 0.08 * Math.abs(Math.sin(Math.atan2(z, x) * 5 + seed))); }
+  g.computeVertexNormals(); return g;
+}
 function lump() { /* a torn gobbet: a squashed, dented icosahedron (one shape for every chunk; each is turned and stretched differently) */
   const g = mergeVertices(new THREE.IcosahedronGeometry(1, 1)), p = g.attributes.position; /* (detail 1, shared vertices: rounded and smooth shaded; detail 0 read as red cubes on the laptop film) */
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.75 + 0.35 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)); p.setXYZ(i, x * k, y * k * 0.7, z * k); }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.6 + 0.35 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)) + 0.25 * Math.abs(Math.sin(x * 11.3 - z * 7.9 + y * 4.1)); p.setXYZ(i, x * k, y * k * 0.62, z * k); /* (two scales of dents: torn, not beaded) */ }
   g.computeVertexNormals(); return g;
 }
 
@@ -116,10 +121,10 @@ export class Gore {
     this.g = game; this.scene = game.scene; this.pieces = []; this.pools = []; this.spurts = []; this.pend = new Map(); this.done = new Set(); this.cuts = [];
     this.blood = new THREE.MeshStandardMaterial({ color: 0x5a0606, roughness: 0.35, metalness: 0 });
     this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
-    this.flesh = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.55, side: THREE.DoubleSide });
-    this.core = new THREE.MeshStandardMaterial({ color: 0x3a0305, roughness: 0.3, side: THREE.DoubleSide });
-    this.bone = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.5 });
-    this.capG = ragged(20, 0.28, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.25, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.CylinderGeometry(0.22, 0.26, 0.5, 10).rotateX(Math.PI / 2); /* (caps face +z) */
+    this.flesh = new THREE.MeshStandardMaterial({ color: 0x5a1210, roughness: 0.82, side: THREE.DoubleSide }); /* (matte and darker: wet-glossy red read as plastic, critic round 3) */
+    this.core = new THREE.MeshStandardMaterial({ color: 0x2a0204, roughness: 0.6, side: THREE.DoubleSide });
+    this.bone = new THREE.MeshStandardMaterial({ color: 0xa8957a, roughness: 0.85 }); /* (a stained ivory, not a white candle) */
+    this.capG = tornCap(22, 0.45, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.4, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.CylinderGeometry(0.11, 0.14, 0.24, 8).rotateX(Math.PI / 2); /* (a torn, bulging cap round a short stub of bone: the flat disc on a long white bone read as a candle in a hat, critic round 3) */ /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
     this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.D = []; for (let i = 0; i < MAX_DROPS; i++) this.D.push({ on: false, p: V(), v: V(), r: 0 });
@@ -127,7 +132,7 @@ export class Gore {
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
-    this.chunks = new THREE.InstancedMesh(lump(), this.flesh, MAX_CHUNKS); this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
+    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
@@ -195,7 +200,7 @@ export class Gore {
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true); /* (gone from the body; its children go with it) */
     const R = H * (code === 1 ? 0.034 : code >= 4 ? 0.04 : 0.027);
     // 2) the stump on the body, riding the parent bone so it falls with it; and a cap on the cut end of the piece
-    const stump = this.stumpOn(bone, out, R, v);
+    const stump = this.stumpOn(bone, out, R, v); this.pullIn(bone, rig);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.1 : 1.7) * (blast ? 1.7 : 1); /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
@@ -204,9 +209,9 @@ export class Gore {
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone() });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
-    this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: code === 1 ? 1.1 : 0.8, R, acc: 0 });
+    this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: 0.5, R, acc: 0 }); /* (a half-second spurt) */
     for (let i = 0; i < (blast ? 44 : 26); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H);
-    if (blast) this.gib(at, hx / hl, hz / hl, 8, H, 3.5);
+    if (blast) this.gib(at, hx / hl, hz / hl, 5, H, 3.5);
     this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15), stump);
     if (code === 1) this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.6 * this.g.distVol(at.x, at.z));
   }
@@ -219,14 +224,17 @@ export class Gore {
     const H = v.vh || 2, at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), mid = kid ? kid.getWorldPosition(V()).add(at).multiplyScalar(0.5) : at.clone().addScaledVector(_up, H * 0.06);
     const out = bone.parent.getWorldPosition(_t2); out.subVectors(at, out).normalize(); const o = out.clone();
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true);
-    const R = H * 0.03, stump = this.stumpOn(bone, o, R, v);
+    const R = H * 0.03, stump = this.stumpOn(bone, o, R, v); this.pullIn(bone, rig);
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, dx = hx / hl, dz = hz / hl;
-    this.gib(mid, dx, dz, 16, H, 4.5);
+    this.gib(mid, dx, dz, 7, H, 4.5); /* (a handful of torn pieces, not a spray of beans) */
     for (let i = 0; i < 70; i++) this.drop(mid, _t1.set(dx * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3, 0.6 + Math.random() * 3, dz * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3), H);
-    this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 1.3, R, acc: 0 });
+    this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.5, R, acc: 0 });
     this.pool(v, at, H * 0.17, stump);
     this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.7 * this.g.distVol(at.x, at.z));
   }
+  /* the skin that hung on the cut bone collapses to a point: drawn in near the joint, under the cap, rather than out where the bone ended, where it
+     stood up as a pale cone (the "candle" of critic round 3). Put back when gore is switched off. */
+  pullIn(bone, rig) { bone.userData.gp0 = bone.position.clone(); bone.position.multiplyScalar(0.2); rig.root.updateMatrixWorld(true); }
   stumpOn(bone, out, R, view) { /* a raw cap on the parent bone where the cut bone was, facing out along it; rides the body down */
     const par = bone.parent, ps = par.getWorldScale(_t2).x || 1, stump = this.cap(R / ps);
     this.cuts.push({ bone, stump, view }); this.drops.visible = this.splats.visible = true;
@@ -238,7 +246,7 @@ export class Gore {
     for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p);
       C.v.set(dx * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9, 1 + Math.random() * sp * 0.8, dz * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9);
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
-      C.r = H * (0.009 + 0.015 * Math.random()); C.sc.set(C.r * (0.7 + Math.random() * 0.6), C.r, C.r * (0.7 + Math.random() * 0.6)); C.w = 8 + Math.random() * 10; }
+      C.r = H * (0.01 + 0.014 * Math.random()); C.sc.set(C.r * (0.8 + Math.random() * 0.9), C.r * (0.45 + Math.random() * 0.4), C.r * (0.6 + Math.random() * 0.8)); /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
   }
   cap(r) {
     const g = new THREE.Group(); g.scale.setScalar(r);
@@ -266,6 +274,7 @@ export class Gore {
       const alive = dying.includes(P.view);
       if (!alive && P.t > 0.5) { P.sink = (P.sink || 0) + dt; m.position.y -= dt * 0.6; if (P.sink > 1.1) { this.scene.remove(m); m.traverse((o) => { if (o.geometry && o.geometry !== this.capG && o.geometry !== this.coreG && o.geometry !== this.boneG) o.geometry.dispose(); }); this.pieces.splice(i, 1); } continue; }
       if (P.rest) continue;
+      { const cp = this.g.camera.position, d = m.position.distanceTo(cp); if (d < 1.1) { _t1.subVectors(m.position, cp); if (_t1.lengthSq() < 1e-6) _t1.set(0, 0, 1); _t1.normalize(); m.position.copy(cp).addScaledVector(_t1, 1.1); const vn = P.vel.dot(_t1); if (vn < 0) P.vel.addScaledVector(_t1, -1.6 * vn); } } /* (nothing thrown comes within a metre of the eye: a severed head's cap filled a tenth of the view, critic round 3) */
       P.vel.y -= 9.8 * dt; m.position.addScaledVector(P.vel, dt);
       _q.setFromAxisAngle(_w.copy(P.spin).normalize(), P.spin.length() * dt); m.quaternion.premultiply(_q);
       if (P.t < 0.6 && Math.random() < 0.6) this.drop(m.position, _t1.copy(P.vel).multiplyScalar(0.3).add(_t2.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5))), P.H);
@@ -282,11 +291,11 @@ export class Gore {
     if (this.chunks.visible) { let n = 0;
       for (let i = 0; i < MAX_CHUNKS; i++) { const C = this.C[i]; if (!C.on) continue; C.t += dt;
         if (C.t > 5) { C.on = false; continue; }
-        if (!C.rest) { C.v.y -= 9.8 * dt; C.p.addScaledVector(C.v, dt); _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
+        if (!C.rest) { C.v.y -= 9.8 * dt; C.p.addScaledVector(C.v, dt); { const cp = this.g.camera.position, d = C.p.distanceTo(cp); if (d < 1.0) { _t1.subVectors(C.p, cp).normalize(); C.p.copy(cp).addScaledVector(_t1, 1.0); const vn = C.v.dot(_t1); if (vn < 0) C.v.addScaledVector(_t1, -1.6 * vn); } } _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); n++; }
+        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 6 === 0 ? 0x8a7a64 : i % 3 === 0 ? 0x260504 : 0x4a100c)); n++; }
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
@@ -311,7 +320,7 @@ export class Gore {
       if (f <= 0) { this.scene.remove(m); m.material.dispose(); this.pools.splice(i, 1); } }
   }
   off() { /* Gore switched off mid-run: every cut body is whole again and all the blood is gone, at once */
-    for (const c of this.cuts) { c.bone.scale.setScalar(1); if (c.stump.parent) c.stump.parent.remove(c.stump); if (c.view) { c.view._gore = 0; if (c.view.rig) c.view.rig.gore = 0; } }
+    for (const c of this.cuts) { c.bone.scale.setScalar(1); if (c.bone.userData.gp0) { c.bone.position.copy(c.bone.userData.gp0); c.bone.userData.gp0 = null; } if (c.stump.parent) c.stump.parent.remove(c.stump); if (c.view) { c.view._gore = 0; if (c.view.rig) c.view.rig.gore = 0; } }
     this.cuts = []; this.clear(); this.drops.visible = this.splats.visible = this.chunks.visible = false;
   }
   clear() { this.cuts = []; for (const P of this.pieces) { this.scene.remove(P.m); P.m.traverse((o) => { if (o.geometry && o.geometry !== this.capG && o.geometry !== this.coreG && o.geometry !== this.boneG) o.geometry.dispose(); }); } for (const P of this.pools) { this.scene.remove(P.m); P.m.material.dispose(); } this.pieces = []; this.pools = []; this.spurts = []; for (const d of this.D) d.on = false; for (const C of this.C) C.on = false; this.sN = 0; this.splats.count = 0; this.drops.count = 0; this.chunks.count = 0; this.pend.clear(); }
