@@ -176,6 +176,9 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 // Refresh a chain's world matrices top-down (after edits to ancestors).
 const DIE_SETTLE = [['Spine', 'Neck', 0.8], ['Neck', 'Head', 0.6], ['LeftArm', 'LeftForeArm', 1.6], ['RightArm', 'RightForeArm', 1.6], ['LeftForeArm', 'LeftHand', 1.8], ['RightForeArm', 'RightHand', 1.8], ['LeftUpLeg', 'LeftLeg', 1.4], ['RightUpLeg', 'RightLeg', 1.4], ['LeftLeg', 'LeftFoot', 1.6], ['RightLeg', 'RightFoot', 1.6]]; /* (die(): which bones sink onto the ground, trunk first, and how far each may turn) */
 const _dsv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+const _deu = new THREE.Euler(), _dq = new THREE.Quaternion(), _dUP = new THREE.Vector3(0, 1, 0);
+/* where each recorded fall lays the head, as an angle round the upright in the body's own frame (0 = straight ahead, +Z; measured from the clips' last frames in assets/mocap.json) */
+export const DIE_YAW = { dieB1: -3.05, dieB2: 3.0, dieB3: -3.0, dieF1: -0.61, dieF2: 0.23, dieH: -3.12 };
 function chain(...bs) { for (const b of bs) if (b) { b.updateMatrix(); b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix); } }
 
 // Rotate a bone by a world-space rotation vector (axis * angle): pitch, twist and
@@ -1953,47 +1956,15 @@ export class MobRig {
     if (dk === 'drop') { dk = 'leg'; T = 0.4; this.kside = this.gore === 5 ? 1 : -1; } /* (kside > 0: the left leg is the one gone) */
     this.dk = dk; this.fallT = T;
   }
-  die(dt) {
-    const first = this.dieT < 0, L = this.look;
-    if (first) {
-      this.dieT = 0; for (const o of this.orbs) o.visible = false; if (this.handOrb) this.handOrb.visible = false;
-      this.rot0 = this.pivot.rotation.x; this.rotZ0 = this.pivot.rotation.z; this.rotY0 = this.pivot.rotation.y; this.pos0 = this.pivot.position.clone();
-      const fast = this.spf / (this.root.scale.x || 1) > this.stride.vr * 0.9 && !L.fly;
-      const K = this.kill || {}, X = this.flX || 0, Y = this.flY || 0, Z = this.flZ ?? -1, wt = K.w || 1, air = !!(L.fly || L.float || this.hover || this.wings);
-      this.fallDir = Math.abs(X) > 0.2 ? Math.sign(X) : Math.random() < 0.5 ? 1 : -1;
-      const big = !!L.slam || this.look.h >= 3.4; /* (a giant is not thrown about like a man) */
-      /* which death (gore.js deathKind, Left 4 Dead 2-style on top of the recorded falls): a leg gone drops it at once, a head gone or burst
-         collapses it where it stands, a heavy blunt blow launches it, a heavy melee blow from the side knocks it sideways off its feet */
-      const dk = air ? '' : deathKind(K, X, Y, Z, this.gore | 0, big);
-      this.gk = this.gore | 0; this.dAir = air; this.dBig = big;
-      const r = Math.random();
-      this.fallKind = L.fly ? 2 : dk ? 0 : fast ? (r < 0.8 ? 1 : 2) : Z > 0.3 ? 1 : 0; /* (0 onto its back, 1 onto its face, 2 onto its side) */
-      this.slide = fast ? Math.min(2.2, this.spf * 0.25) * this.h * 0.5 : 0;
-      this.impact = false;
-      this.kx = X; this.kz = Z; this.kw = wt; this.kside = Math.random() < 0.5 ? 1 : -1;
-      this.dieKind(dk);
-      /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
-      this.dmc = null; this.mc = null; this.rc = null;
-      if (!this.dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : Z > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
-    }
-    else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
-      this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.kx, this.flY || 0, this.kz, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); } }
-    this.dieT += dt;
-    const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0; /* (a thrust: held on the point first) */
-    const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
-    // gravity-like topple: eases in, then a damped rebound after the impact
-    const e = p * p * (1.5 - 0.5 * p);
-    const after = Math.max(0, tf - T), reb = 1 - 0.07 * Math.sin(Math.min(1, after * 2.2) * Math.PI) * Math.exp(-after * 1.5);
-    const f = e * (after > 0 ? reb : 1);
-    const piv = this.pivot, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3;
-    const dmc = this.dmc;
-    let rx = dmc ? 0 : kind === 0 ? -1.45 : kind === 1 ? 1.45 : 0.35 * d, rz = dmc ? 0 : kind === 2 ? 1.45 * d : 0.12 * d * (kind === 0 ? 1 : -1), ry = 0, mx = 0, mz = 0, my = 0, limp = 1;
-    if (dmc) ry = clamp(Math.atan2(X, -Z) * (back ? -1 : 1), -0.9, 0.9) * ss(t, 0, 0.3) * (Math.abs(X) > 0.2 ? 1 : 0); /* (the recorded fall is turned toward where the blow sent it) */
+  /* The fall's own shape for its kind at a moment of it: the pivot's tip (rx, rz), turn (ry) and move (mx, my, mz), before aimFall's turn toward the blow. */
+  fallPose(tf, t, p, e, f) {
+    const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0, T = this.fallT, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3, dmc = this.dmc;
+    let rx = dmc ? 0 : kind === 0 ? -1.45 : kind === 1 ? 1.45 : (back ? -0.35 : 0.35), rz = dmc ? 0 : kind === 2 ? -1.45 * d : 0.12 * d * (kind === 0 ? 1 : -1), ry = 0, mx = 0, mz = 0, my = 0, limp = 1;
     if (dk === 'launch') { const far = (1.6 + this.kw * 0.9) * this.h * 1.8, q = 1 - Math.exp(-tf * 3.2); /* thrown: up and away, turning over, then sliding to a stop */
       rx = back ? -1.5 : 1.5; rz = 0.25 * d; ry = X * 1.6 * e; mx = X * far * q * 0.55; mz = Z * far * q * 0.55; my = Math.sin(Math.PI * p) * 0.42 * this.h * 1.8 * (p < 1 ? 1 : 0); }
-    else if (dk === 'crush') { rx = 1.42; rz = 0.1 * d; my = -0.34 * this.look.h * Math.sin(Math.PI * Math.min(1, p * 1.0)) * (1 - p); mz = 0.12 * this.look.h * e; limp = 0.5; } /* driven down: sinks at the knees before the body tips over them */
+    else if (dk === 'crush') { rx = back ? -1.42 : 1.42; rz = 0.1 * d; my = -0.34 * this.look.h * Math.sin(Math.PI * Math.min(1, p * 1.0)) * (1 - p); mz = (back ? -0.12 : 0.12) * this.look.h * e; limp = 0.5; } /* driven down: sinks at the knees before the body tips over them */
     else if (dk === 'head') { rx = back ? -1.47 : 1.47; rz = 0.2 * d * (back ? 1 : -1); mz = (back ? -1 : 1) * 0.16 * this.look.h * e; limp = 0.25; }
-    else if (dk === 'leg') { rx = 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = 0.2 * this.look.h * e; limp = 0.6; }
+    else if (dk === 'leg') { rx = back ? -1.45 : 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = (back ? -0.2 : 0.2) * this.look.h * e; limp = 0.6; }
     else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * 1.15 * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
     else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
     else if (dk === 'slump') { /* no head: the knees go and it drops straight down onto them, then tips over, slack */
@@ -2002,7 +1973,65 @@ export class MobRig {
     else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
       const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = (0.9 + 0.5 * this.kw) * this.h, q = 1 - Math.exp(-tf * 4);
       rx = back ? -0.3 : 0.3; rz = -1.45 * sg; mx = sg * far * q * 0.7; mz = Z * far * q * 0.25; my = Math.sin(Math.PI * p) * 0.16 * this.h * (p < 1 ? 1 : 0); limp = 1.2; }
-    piv.rotation.order = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; /* (turned first, then tipped over: the body always ends flat on the ground whichever way the blow span it) */
+    const o = this._fp || (this._fp = {}); o.rx = rx; o.ry = ry; o.rz = rz; o.mx = mx; o.my = my; o.mz = mz; o.limp = limp; o.ord = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; return o;
+  }
+  /* Turn the whole fall round the upright so the head comes down along the way the body is sent (this.dA), whatever the kind or the recorded
+     clip lays it, and work out how far the body is carried that way: at least 0.4 m (so it leaves at 1.8 m/s or more) and far enough that it
+     comes to rest at least 1.35 m from whoever killed it (this.kd, the distance at the blow). */
+  aimFall() {
+    const rs = this.root.scale.x || 1; let nA, ex = 0, ez = 0;
+    if (this.dmc) nA = DIE_YAW[this.dmc.id] ?? (/^dieF/.test(this.dmc.id || '') ? 0 : Math.PI);
+    else { const P = this.fallPose(9, 9, 1, 1, 1); _deu.set(P.rx, P.ry, P.rz, P.ord); const v = _dsv[0].set(0, this.look.h * 0.9, 0).applyEuler(_deu); nA = Math.atan2(v.x + P.mx, v.z + P.mz); ex = P.mx; ez = P.mz; }
+    let dy = this.dA - nA; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); this.dYaw = dy;
+    const c = Math.cos(dy), s = Math.sin(dy), Ex = (ex * c + ez * s) * rs, Ez = (-ex * s + ez * c) * rs, sl = this.slide * 0.25 * rs;
+    const aX = this.awX ?? 0, aZ = this.awZ ?? -1, dist = this.kd > 0 ? this.kd : 0, px = aX * dist + Ex + this.dX * sl, pz = aZ * dist + Ez + this.dZ * sl, pd = px * this.dX + pz * this.dZ, R = 1.35;
+    const q = pd * pd - (px * px + pz * pz) + R * R, need = dist > 0 && q > 0 ? -pd + Math.sqrt(q) : 0;
+    this.trv = Math.min(3, Math.max(0.4, need)) / rs;
+  }
+  die(dt) {
+    const first = this.dieT < 0, L = this.look;
+    if (first) {
+      this.dieT = 0; for (const o of this.orbs) o.visible = false; if (this.handOrb) this.handOrb.visible = false;
+      this.rot0 = this.pivot.rotation.x; this.rotZ0 = this.pivot.rotation.z; this.rotY0 = this.pivot.rotation.y; this.pos0 = this.pivot.position.clone();
+      const fast = this.spf / (this.root.scale.x || 1) > this.stride.vr * 0.9 && !L.fly;
+      const K = this.kill || {}, X = this.flX || 0, Y = this.flY || 0, Z = this.flZ ?? -1, wt = K.w || 1, air = !!(L.fly || L.float || this.hover || this.wings);
+      /* the way the body is sent (critic 2026-11-30: bodies fell back toward the camera and filled the screen): the blow's own way along the ground,
+         any part of it that points back at the killer taken out, leaning a little away from the killer; awX/awZ = away from the killer in this frame (views.js) */
+      const aX = this.awX ?? 0, aZ = this.awZ ?? -1; let bx = X, bz = Z, bn = Math.hypot(bx, bz);
+      if (bn < 0.2) { bx = aX; bz = aZ; bn = 1; } bx /= bn; bz /= bn;
+      const bk0 = bx * aX + bz * aZ; if (bk0 < 0) { bx -= bk0 * aX; bz -= bk0 * aZ; }
+      bn = Math.hypot(bx, bz); if (bn < 0.25) { bx = aX; bz = aZ; } else { bx /= bn; bz /= bn; }
+      const lean = Math.max(0, 0.35 - (bx * aX + bz * aZ)); bx += lean * aX; bz += lean * aZ; bn = Math.hypot(bx, bz); bx /= bn; bz /= bn;
+      this.dX = bx; this.dZ = bz; this.dA = Math.atan2(bx, bz); this.rX = X; this.rZ = Z;
+      this.fallDir = Math.abs(bx) > 0.2 ? Math.sign(bx) : Math.random() < 0.5 ? 1 : -1;
+      const big = !!L.slam || this.look.h >= 3.4; /* (a giant is not thrown about like a man) */
+      /* which death (gore.js deathKind, Left 4 Dead 2-style on top of the recorded falls): a leg gone drops it at once, a head gone or burst
+         collapses it where it stands, a heavy blunt blow launches it, a heavy melee blow from the side knocks it sideways off its feet */
+      const dk = air ? '' : deathKind(K, X, Y, Z, this.gore | 0, big);
+      this.gk = this.gore | 0; this.dAir = air; this.dBig = big;
+      const r = Math.random();
+      this.fallKind = L.fly ? 2 : dk ? 0 : fast ? (bz > 0.3 ? (r < 0.8 ? 1 : 2) : 0) : bz > 0.3 ? 1 : 0; /* (0 onto its back, 1 onto its face, 2 onto its side) */
+      this.slide = fast ? Math.min(2.2, this.spf * 0.25) * this.h * 0.5 : 0;
+      this.impact = false;
+      this.kx = bx; this.kz = bz; this.kw = wt; this.kside = Math.random() < 0.5 ? 1 : -1;
+      this.dieKind(dk);
+      /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
+      this.dmc = null; this.mc = null; this.rc = null;
+      if (!this.dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : bz > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
+      this.aimFall();
+    }
+    else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
+      this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); this.aimFall(); } }
+    this.dieT += dt;
+    const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0; /* (a thrust: held on the point first) */
+    const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
+    // gravity-like topple: eases in, then a damped rebound after the impact
+    const e = p * p * (1.5 - 0.5 * p);
+    const after = Math.max(0, tf - T), reb = 1 - 0.07 * Math.sin(Math.min(1, after * 2.2) * Math.PI) * Math.exp(-after * 1.5);
+    const f = e * (after > 0 ? reb : 1);
+    const piv = this.pivot, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3;
+    const dmc = this.dmc, P = this.fallPose(tf, t, p, e, f), rx = P.rx, rz = P.rz, ry = P.ry, mx = P.mx, mz = P.mz, my = P.my, limp = P.limp;
+    piv.rotation.order = P.ord; /* (turned first, then tipped over: the body always ends flat on the ground whichever way the blow span it) */
     const blendIn = ss(t, 0, 0.12); // continue smoothly from the pose the mob died in
     piv.rotation.x = (this.rot0 * (1 - blendIn) + rx * f * blendIn);
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
@@ -2010,8 +2039,12 @@ export class MobRig {
     if (this.wings) this.animWings(dt, { vy: 0 });
     const LIE = 2; /* (Nutty 2026-11-30: two seconds on the floor, then gone) */ /* seconds the body lies where it fell before the ground takes it */
     const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = (dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE;
-    const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4) + (dmc ? (!back ? 0.28 : -0.42) * this.h * (1 - Math.exp(-t * 5)) : 0); /* the blow carries a dying body a step the way it was hit before it goes down */
-    piv.position.set(this.pos0.x * (1 - blendIn) + mx + (dmc ? X * 0.3 * this.h * (1 - Math.exp(-t * 5)) : 0), this.pos0.y * (1 - blendIn) + lift + my - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + slide + mz);
+    /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
+       (0.4 m or more, eased out at 4.5/s: 1.8 m/s or faster at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
+    const yw = (this.dYaw || 0) * ss(t, 0, 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
+    if (yw) piv.quaternion.premultiply(_dq.setFromAxisAngle(_dUP, yw));
+    const go = (this.trv || 0) * (1 - Math.exp(-t * 4.5)) + this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? 0.2 : 0.4);
+    piv.position.set(this.pos0.x * (1 - blendIn) + mx * cy + mz * sy + this.dX * go, this.pos0.y * (1 - blendIn) + lift + my - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) - mx * sy + mz * cy + this.dZ * go);
     if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
         if (!this._dieQ) { this._dieQ = []; this.b.forEach((bn) => { if (bn && bn.quaternion) this._dieQ.push([bn, bn.quaternion.clone()]); }); }

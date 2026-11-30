@@ -764,9 +764,9 @@ export class CharacterRig {
                out of sight, then the whole blade is dragged across the middle of the screen and out of the far bottom corner (meleemoves.js
                FPK). The ready stance is blended in and out at the ends, so it leaves from and comes home to wherever this weapon is carried. */
             const F = sampleFP(mvCur, melee, this._fpk || (this._fpk = {})), sm = THREE.MathUtils.smoothstep, w = sm(melee, 0, 0.2) * (1 - sm(melee, 0.76, 0.96)); /* (the ready stance flows into the wind-up and back out of the follow-through: no snap at either end) */
-            const sx = wd.shield ? 0.1 + F.x * 0.62 : twoH ? F.x * 0.6 : F.x; /* (a shield arm keeps the left of the view; two hands cannot go as far out to the side) */
+            const sx = wd.shield ? 0.1 + F.x * 0.62 : twoH ? F.x * 0.85 : F.x; /* (two hands travel nearly as far across the view as one: outside critic 2026-11-30, the grip must cross a third of the screen) */ /* (a shield arm keeps the left of the view; two hands cannot go as far out to the side) */
             const R0 = globalThis.__fpR || FP_REST, p0 = wd.shield ? V(-0.3, -0.36, 0.4) : V(R0.p[0], R0.p[1], R0.p[2]), q0 = wd.shield ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.95, -0.9, 'YXZ')) : new THREE.Quaternion().setFromEuler(new THREE.Euler(R0.e[0], R0.e[1], R0.e[2], 'YXZ')); if (NEWGRIP(wd, isGun)) q0.multiply(_edgeFP);
-            const sy = twoH && F.y > -0.1 ? -0.1 + (F.y + 0.1) * 0.45 : F.y; /* (two arms lifted high would fill the view with shoulders) */ const hp = p0.lerp(V(-sx, sy - (twoH ? 0.06 : 0), F.z + (twoH ? 0.26 : 0)), w); /* (both fists on one haft put the near forearm against the lens: a two-hander is held further out and a shade lower, so the swing is seen and not worn) */ hp.x += bobX * (1 - w); hp.y += bob * (1 - w);
+            const sy = twoH && F.y > -0.1 ? -0.1 + (F.y + 0.1) * 0.45 : F.y; /* (two arms lifted high would fill the view with shoulders) */ const hp = p0.lerp(V(-sx, sy + (twoH ? 0.02 : 0), F.z + (twoH ? 0.26 : 0)), w); /* (a two-hander a little higher than before so the lower hand stays in view: critic 2026-11-30) */ /* (both fists on one haft put the near forearm against the lens: a two-hander is held further out and a shade lower, so the swing is seen and not worn) */ hp.x += bobX * (1 - w); hp.y += bob * (1 - w);
             { const L = hp.length(), mn = twoH ? 0.54 : wd.shield ? 0.46 : 0.44; if (L > 1e-4 && L < mn) hp.multiplyScalar(mn / L); } /* (the wind-up draws the fist back toward the head: held no nearer than this, a forearm can never be pressed against the lens) */
             gp = eye.clone().add(hp.multiplyScalar(K).applyQuaternion(aimQ));
             const bz = V(-F.bx, F.by, F.bz).normalize(), fe = mvCur.fe, bx = V(-fe[0], fe[1], fe[2]); bx.addScaledVector(bz, -bx.dot(bz)).normalize();
@@ -799,7 +799,7 @@ export class CharacterRig {
               gp = eye.clone().add(V(0, (st.sprint ? -0.42 : bareG ? FG[0] : -0.3) + bob + 0.13 * fbk, (st.sprint ? 0.34 : bareG ? FG[1] : 0.4) - 0.05 * fbk).multiplyScalar(K).applyQuaternion(aimQ));
               gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(st.sprint ? 0.25 : bareG ? FG[2] : -0.12, 0, 0, 'YXZ')));
             } else {
-            const R0 = globalThis.__fpR || FP_REST; gp = eye.clone().add(V(R0.p[0] + bobX, R0.p[1] + bob, R0.p[2]).multiplyScalar(K).applyQuaternion(aimQ));
+            const R0 = globalThis.__fpR || FP_REST; gp = eye.clone().add(V(R0.p[0] + bobX, R0.p[1] + bob + (twoH ? 0.07 : 0), R0.p[2]).multiplyScalar(K).applyQuaternion(aimQ)); /* (a two-hander rests a little higher: the lower hand in view) */
             gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(R0.e[0], R0.e[1], R0.e[2], 'YXZ')));
             const ng = NEWGRIP(wd, isGun); if (ng && !wd.shield) gq.multiply(_edgeFP);
             if (wd.shield) { /* held low on the right with the blade turned across to the side, clear of the shield (Nutty 2026-11-19) */

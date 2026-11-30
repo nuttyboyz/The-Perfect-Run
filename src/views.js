@@ -378,7 +378,8 @@ export class MobView {
     this.bar.visible = false;
     if (this.rig.dieT < 0) { /* the blow that killed it, in the body's own frame: the fall follows it */
       this.rig.kill = this.hdK || null;
-      if (this.hd && performance.now() - this.hdT < 1500) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), h = this.hd; this.rig.flX = h[0] * cs - h[2] * sn; this.rig.flY = h[1]; this.rig.flZ = h[0] * sn + h[2] * cs; }
+      if (this.hd && performance.now() - this.hdT < 1500) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), h = this.hd; this.rig.flX = h[0] * cs - h[2] * sn; this.rig.flY = h[1]; this.rig.flZ = h[0] * sn + h[2] * cs;
+        const K = this.hdK; if (K && K.awx !== undefined) { this.rig.awX = K.awx * cs - K.awz * sn; this.rig.awZ = K.awx * sn + K.awz * cs; this.rig.kd = K.dist || 0; } } /* (away from the killer and how far, in the same frame: the body is never sent back onto them) */
     }
     // Necromancer: the body only drops; the risen thrall takes its place once it is down.
     if (this.risen && this.rig.dieT > 0.5) return false;

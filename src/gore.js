@@ -63,7 +63,7 @@ export function deathKind(K, X, Y, Z, cut, big) {
   if (cut === 1 || cut === 6) return 'slump';
   const sg = K.gun && K.pel && !K.proj, far = sg && (K.dist == null ? 0 : K.dist) > 6; /* (buckshot at range does not throw a body) */
   if (!big && ((w >= 1.9 && !far) || (!K.gun && w >= 1.5 && (Y || 0) > -0.5) || (K.melee && K.bl && K.hv && (Y || 0) > -0.5 && ax <= 0.55))) return 'launch';
-  if ((Y || 0) < -0.5) return 'crush';
+  if ((Y || 0) < -0.5 && ax < Math.abs(Y)) return 'crush'; /* (driven down only by a blow that is more down than across: a diagonal cut spins it instead) */
   if (K.zone === 'head' && K.gun) return 'head';
   if (K.zone === 'leg') return 'leg';
   if (!big && K.melee && !K.lt && ax > 0.55 && (K.bl || K.hv)) return 'knock';
