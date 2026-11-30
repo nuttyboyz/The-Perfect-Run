@@ -1008,10 +1008,10 @@ export class CharacterRig {
           new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true);
           ms0 = mainGrab();
         }
-        if (hp0 && !globalThis.__noWrSmooth && !(mvCur && melee > 0 && mvCur.fpLim)) { /* (not through a swing that frees the wrist (the overhead): its limit eases in and out with the swing, and the eased correction, taken about the blade's axis of a frame before, dragged the blade behind its path) */ /* The wrist's correction (roll + tilt) is eased from frame to frame, never more than ~8 degrees a frame: where the limit switches
+        if (hp0 && !globalThis.__noWrSmooth) { const freeW = !!(mvCur && melee > 0 && mvCur.fpLim); /* (not through a swing that frees the wrist (the overhead): its limit eases in and out with the swing, and the eased correction, taken about the blade's axis of a frame before, dragged the blade behind its path) */ /* The wrist's correction (roll + tilt) is eased from frame to frame, never more than ~8 degrees a frame: where the limit switches
              from rolling to tilting the weapon (a fully cocked wrist late in a cut) the raw correction could leap 80 degrees in one frame (laptop film 2026-11-30). */
           const C = gq.clone().multiply(gq0.clone().invert()), aI = aimQ.clone().invert(), Cr = aI.clone().multiply(C).multiply(aimQ), P = this._wrC;
-          let Cs = Cr; if (P && this._fh && this._fh.on) Cs = P; else if (P) { const d = 2 * Math.acos(Math.min(1, Math.abs(P.dot(Cr)))), mx = 0.14; if (d > mx) Cs = P.clone().slerp(Cr, mx / d); }
+          let Cs = Cr; if (P && this._fh && this._fh.on) Cs = P; else if (P && !freeW) { const d = 2 * Math.acos(Math.min(1, Math.abs(P.dot(Cr)))), mx = 0.14; if (d > mx) Cs = P.clone().slerp(Cr, mx / d); }
           this._wrC = Cs.clone(); const Cw = aimQ.clone().multiply(Cs).multiply(aI);
           if (P && Cs !== Cr) { gq.copy(Cw).multiply(gq0); gp.copy(gp0).sub(hp0).applyQuaternion(Cw).add(hp0); gripF.copy(gF0).applyQuaternion(Cw); gripP.copy(gP0).applyQuaternion(Cw);
             new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true); ms0 = mainGrab(); } }
