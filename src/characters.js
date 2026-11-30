@@ -9,6 +9,9 @@ import { assetGLTF } from './assets.js';
 import { retargetClip, boneKey, tposeArms } from './retarget.js';
 import { mocapRest, MocapLayer, MOCAP, mocapReady } from './mocap.js';
 /* First-person one-hand melee ready stance: hand position from the eye (x = its left, y up, z ahead) and the hand turn (Euler YXZ). __fpR tunes it live. */
+/* First-person guard: [hand x (right), y (up), z (ahead) from the eye, blade direction x, y, z, edge facing x, y, z] (same axes as the meleemoves.js first-person keys); __fpG2 tunes it live */
+const FP_GUARD1 = [0.278, 0.126, 0.5, -0.816, -0.217, 0.538, 0, 0.6, 0.8], FP_GUARD2 = [0.32, 0.145, 0.575, -0.816, -0.217, 0.538, 0, 0.6, 0.8];
+const FP_POLE = [-0.6, 0.5], FP_SH = [0.05, 0.85]; /* first-person shoulder drop and spread (m), through the moves that raise the arms (a move's fpSh scales it) */ /* first-person elbow pole: [down, out] from the shoulder */
 const FP_LIFT2 = 0.09; /* a two-hander's ready stance sits this much higher, so the lower (off) hand is in view */
 const FP_REST = { p: [-0.29, -0.36, 0.695], e: [-0.65, 0.2, 0.15] }; /* (critic rule 5, 2026-11-30: grip in view low right, blade leaning up and left clear of the crosshair) */
 /* Motion capture swings for the heroes (Nutty 2026-11-25: move like actors), seen in third person: which actor's clip plays for each kind of
@@ -499,7 +502,7 @@ export class CharacterRig {
     rotateWorld(B.get('Hips'), up, this.legYaw);
 
     // Swing / aim posture.
-    const melee = st.melee || 0;
+    const melee = this.firstPerson && !globalThis.__noFpHold ? this.fpHoldPhase(st.melee || 0, dt) : st.melee || 0; /* (first person: the weapon in your hands stops dead for two frames where the blade bites, outside critic review 4) */
     const wpn = this.weapon, wd = wpn ? wpn.userData : null;
     if (wd && wd.kind === 'melee' && wd.style === 'whip') wd.lash = melee; // drives the bullwhip cord (weapons.js ropeMesh)
     const isGun = !!(wd && wd.kind === 'gun') && st.gun !== false;
@@ -710,6 +713,7 @@ export class CharacterRig {
         gp = grip.clone().sub(wd.support.clone().applyQuaternion(gq));
       } else if (this.firstPerson) {
         // First person: the weapon lives in the camera's frame, arms reach for it.
+        this._fpShK = 0; this._fpW = 0;
         const eye = this.eyeWorld();
         let bob = moving ? Math.sin(this.t * (st.sprint ? 13 : 9)) * (st.sprint ? 0.014 : 0.007) : Math.sin(this.t * 1.6) * 0.002;
         let bobX = moving ? Math.cos(this.t * (st.sprint ? 6.5 : 4.5)) * 0.008 : 0;
@@ -767,7 +771,7 @@ export class CharacterRig {
             /* First person, the Dying Light way (Nutty 2026-11-24): the hand is drawn back to the edge of the view with the blade laid back
                out of sight, then the whole blade is dragged across the middle of the screen and out of the far bottom corner (meleemoves.js
                FPK). The ready stance is blended in and out at the ends, so it leaves from and comes home to wherever this weapon is carried. */
-            const F = sampleFP(mvCur, melee, this._fpk || (this._fpk = {}), wd.shield ? '' : !twoH ? '1' : wd.support && wd.support.z > 0.05 ? 'H' : '', wd.id), sm = THREE.MathUtils.smoothstep, w = sm(melee, 0, 0.2) * (1 - sm(melee, 0.76, 0.96)); /* (the ready stance flows into the wind-up and back out of the follow-through: no snap at either end) */
+            const F = sampleFP(mvCur, melee, this._fpk || (this._fpk = {}), wd.shield ? '' : !twoH ? '1' : wd.support && wd.support.z > 0.05 ? 'H' : '', wd.id), sm = THREE.MathUtils.smoothstep, w = sm(melee, 0, 0.2) * (1 - sm(melee, 0.76, 0.96)); /* (the ready stance flows into the wind-up and back out of the follow-through: no snap at either end) */ this._fpShK = w * (mvCur.fpSh || 0); this._fpW = w;
             const mzR = wpn && wpn.userData.muzzle, rch = mzR ? (mzR.z ?? mzR[2] ?? 0.9) : 0.9, kz = (F.z + (twoH ? 0.26 : Math.min(0.22, Math.max(0, (rch - 0.55) * 0.45)))) / Math.max(0.2, F.z); /* (two hands are held further out along the same line of sight, so a two-hander lands on the same spot of the screen as a one-hander: one set of keys draws both; a long one-handed blade such as the machete is held a little further out too, so its tip stays in view, outside critic review 3) */ const sx = wd.shield ? 0.1 + F.x * 0.62 : F.x * kz; /* (two hands travel nearly as far across the view as one: outside critic 2026-11-30, the grip must cross a third of the screen) */ /* (a shield arm keeps the left of the view; two hands cannot go as far out to the side) */
             const R0 = globalThis.__fpR || FP_REST, p0 = wd.shield ? V(-0.3, -0.36, 0.4) : V(R0.p[0], R0.p[1] + (twoH ? FP_LIFT2 : 0), R0.p[2]) /* (the same two-hand lift as the ready stance, so the swing comes home to it with no drop: the off hand stays in view through the recovery, critic review 3) */, q0 = wd.shield ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.95, -0.9, 'YXZ')) : new THREE.Quaternion().setFromEuler(new THREE.Euler(R0.e[0], R0.e[1], R0.e[2], 'YXZ')); if (NEWGRIP(wd, isGun)) q0.multiply(_edgeFP);
             const sy = F.y * kz; const hp = p0.lerp(V(-sx, sy, F.z * kz), w); /* (a two-hander a little higher than before so the lower hand stays in view: critic 2026-11-30) */ /* (both fists on one haft put the near forearm against the lens: a two-hander is held further out and a shade lower, so the swing is seen and not worn) */ hp.x += bobX * (1 - w); hp.y += bob * (1 - w);
@@ -777,6 +781,7 @@ export class CharacterRig {
             const qk = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(bx, new THREE.Vector3().crossVectors(bz, bx), bz));
             gq = aimQ.clone().multiply(q0.slerp(qk, w));
           } else if (mvPose) {
+            this._fpShK = THREE.MathUtils.smoothstep(melee, 0, 0.15) * (1 - THREE.MathUtils.smoothstep(melee, 0.8, 1)) * (mvCur && mvCur.fpSh || 0);
             const pivot = eye.clone().add(V(0, -0.15, 0.16).multiplyScalar(K).applyQuaternion(aimQ));
             // squeezed so the whole swing stays in the first-person view (downward strikes most of all: the camera can't see your feet)
             const p2 = { az: mvPose.az * 0.6, el: mvPose.el >= 0 ? mvPose.el * 0.6 : mvPose.el * 0.28, r: mvPose.r };
@@ -814,9 +819,10 @@ export class CharacterRig {
               if (ng) gq.multiply(_edgeFP);
             }
             if (!wd.shield && (this._bk || 0) > 0.01) { /* guard (Nutty 2026-11-30, every melee weapon on the aim button): the weapon comes up across the view, hilt low on the right, the blade rising to the upper left, the edge toward the enemy; __fpG tunes it [x, y, z, pitch, yaw, roll] */
-              const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__fpG || (twoH ? [-0.32, -0.24, 0.6, -0.22, 0.95, 0.5] : [-0.32, -0.22, 0.5, -0.3, 1.0, 0.5]); /* (outside critic review 3: a cross-body block, hilt low right at about (70%, 75%) of the view and the tip up at the upper left, about (30%, 30%): it reads as a block, not as the ready stance) */
-              gp.lerp(eye.clone().add(V(G[0] + bobX * 0.3, G[1] + bob * 0.3, G[2]).multiplyScalar(K).applyQuaternion(aimQ)), s);
-              const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(G[3], G[4], G[5], 'YXZ'))); if (ng) qg.multiply(_edgeFP); gq.slerp(qg, s);
+              const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__fpG2 || (twoH ? FP_GUARD2 : FP_GUARD1); /* (outside critic review 4: the guard must not read as the ready stance. The weapon is raised high and laid across the view, hilt up on the right at about (75%, 30%) of the screen, the blade sloping down to the left to about (30%, 55%), some 35 degrees, the edge turned up to meet the blow) */
+              gp.lerp(eye.clone().add(V(-G[0] + bobX * 0.3, G[1] + bob * 0.3, G[2]).multiplyScalar(K).applyQuaternion(aimQ)), s);
+              const gz = V(-G[3], G[4], G[5]).normalize(), gx = V(-G[6], G[7], G[8]); gx.addScaledVector(gz, -gx.dot(gz)).normalize();
+              const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, new THREE.Vector3().crossVectors(gz, gx), gz))); gq.slerp(qg, s);
               const pk = this._parryK || 0; if (pk > 0.01) { gq.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(aimQ), 0.3 * pk)); gp.add(V(0, 0.02 * pk, -0.05 * pk).multiplyScalar(K).applyQuaternion(aimQ)); } /* a parry knocks your blade back about 17 degrees and a hand's width toward you */ }
             if (st.sprint) { gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.2, 0.5, 'YXZ'))); if (ng) gq.multiply(_edgeFP); }
             }
@@ -976,18 +982,19 @@ export class CharacterRig {
       const mainGrab = () => { this._gax = isGun || wd.bow || globalThis.__oldHold ? null : V(0, 0, 1).applyQuaternion(wq); this._plainHold = this.firstPerson && !!wd.pistol; /* (a pistol seen through the eyes: the plain wrap, all four fingers closed round the grip; the fitted hold left them straight along its side, critic rule 10) */ const r = this.grab(gripH, this._plainHold && !globalThis.__oldPlain ? (wpn.updateMatrixWorld(true), V(...(globalThis.__plainGrip || PLAIN_GRIP)).applyMatrix4(wpn.matrixWorld)) : gpt(), gripF, gripP, 1.0, swap ? right.clone().negate() : right, h, isGun ? 'ggrip' : 'grip'); this._gax = null; this._plainHold = false; return r; };
       /* an arm that cannot quite reach where the weapon was put: the weapon comes to the hand (not in first person, where the sights must stay on the eye) */
       const follow = (ms) => { if (!ms || (this.firstPerson && (isGun || wd.bow)) || ms.lengthSq() < 4e-6 || ms.lengthSq() > (isGun || wd.bow ? 0.04 : 0.6)) return false; /* (a sword thrust out past the arm's reach comes back into the fist, in any view) */ gp.add(ms); wpn.position.add(ms.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert()).divideScalar(this.k)); wpn.updateMatrixWorld(true); return true; };
-      let ms0 = mainGrab();
+      const wrOn = this.firstPerson && !isGun && !wd.bow && !wd.fist && !wd.halves && !globalThis.__noWrist; /* (the first-person wrist step below grabs the grip several times a frame: those trial grabs run light and one full grab ends it, Lucille fights lost ~10 fps to them) */
+      this._lite = wrOn && !globalThis.__noLite; let ms0 = mainGrab();
       /* The straight wrist (Nutty 2026-11-29, from the Dying Light clips: "especially the bend in the wrist"): in first person the fist and the
          forearm are one solid line. The knuckles may lean no more than a real wrist allows off the line of the forearm; past that it is the WEAPON
          that turns about the fist, so the blade's angle comes from the shoulder and the elbow and never from a folded wrist. */
       if (!this.firstPerson || isGun || !(melee > 0 || (this._bk || 0) > 0.02)) { this._wrRoll = null; this._wrAx = null; } /* (the roll and tilt below run on from frame to frame only through a swing or a guard) */
       if (this.firstPerson && !isGun && !wd.bow && !wd.fist && !wd.halves && !globalThis.__noWrist) {
-        const lo = B.get(gripH + 'ForeArm'), ha = B.get(gripH + 'Hand'), mid = B.get(gripH + 'HandMiddle1'), lim = globalThis.__wristLim ?? (mvCur && mvCur.type === 'thrust' && melee > 0 ? 1.6 : !wd.twoHanded && !wd.shield && melee > 0 ? 0.62 : 0.42), /* (a one-handed blade's cut may cock the wrist a little more, about 35 degrees, as a real wrist does: held to 24 the knife and machete exits flipped flat or turned to the lens, outside critic review 3) */ /* (a stab keeps the point on the crosshair: the wrist may cock for it, outside critic 2026-11-30) */ kn = new THREE.Vector3();
+        const lo = B.get(gripH + 'ForeArm'), ha = B.get(gripH + 'Hand'), mid = B.get(gripH + 'HandMiddle1'), lim = globalThis.__wristLim ?? (mvCur && melee > 0 && mvCur.fpLim ? (wd.twoHanded || wd.shield ? 0.42 : 0.62) + (mvCur.fpLim - (wd.twoHanded || wd.shield ? 0.42 : 0.62)) * (this._fpW || 0) /* (eased in and out with the swing, so the ready stance's straight wrist comes back without a jump) */ : mvCur && mvCur.type === 'thrust' && melee > 0 ? 1.6 : !wd.twoHanded && !wd.shield && melee > 0 ? 0.62 : 0.42), /* (a one-handed blade's cut may cock the wrist a little more, about 35 degrees, as a real wrist does: held to 24 the knife and machete exits flipped flat or turned to the lens, outside critic review 3) */ /* (a stab keeps the point on the crosshair: the wrist may cock for it, outside critic 2026-11-30) */ kn = new THREE.Vector3();
         const gq0 = gq.clone(), gp0 = gp.clone(), gF0 = gripF.clone(), gP0 = gripP.clone(), hp0 = ha ? ha.getWorldPosition(new THREE.Vector3()) : null; /* (kept to smooth the wrist's correction below) */
         if (lo && ha && mid && !globalThis.__noRoll) { /* first the blade is rolled about its own length until the back of the fist lies along the forearm: where the blade points is untouched, only which way its edge faces */
           const hpW = ha.getWorldPosition(new THREE.Vector3()), u = hpW.clone().sub(lo.getWorldPosition(new THREE.Vector3())).normalize(), bzW = V(0, 0, 1).applyQuaternion(gq).normalize();
           mid.getWorldPosition(kn).sub(hpW).normalize(); const up_ = u.clone().addScaledVector(bzW, -u.dot(bzW)), kp = kn.clone().addScaledVector(bzW, -kn.dot(bzW));
-          if (up_.lengthSq() > 0.04 && kp.lengthSq() > 0.04) { up_.normalize(); kp.normalize(); let ang = Math.atan2(new THREE.Vector3().crossVectors(kp, up_).dot(bzW), kp.dot(up_)); /* (continuous, Nutty 2026-11-30 laptop film: the blade turned 71-130 deg between two frames when kp and up_ were near opposite and atan2 jumped from +PI to -PI. The roll is taken on the branch nearest last frame's, clamped, and moves at most 0.15 rad a frame, easing in; it starts afresh whenever no swing or guard is on) */ const pr = this._wrRoll; if (pr != null) { while (ang - pr > Math.PI) ang -= 2 * Math.PI; while (ang - pr < -Math.PI) ang += 2 * Math.PI; } ang = THREE.MathUtils.clamp(ang, -1.4, 1.4); if (pr != null) ang = pr + THREE.MathUtils.clamp((ang - pr) * 0.6, -0.15, 0.15); this._wrRoll = ang;
+          if (up_.lengthSq() > 0.04 && kp.lengthSq() > 0.04) { up_.normalize(); kp.normalize(); let ang = Math.atan2(new THREE.Vector3().crossVectors(kp, up_).dot(bzW), kp.dot(up_)); /* (continuous, Nutty 2026-11-30 laptop film: the blade turned 71-130 deg between two frames when kp and up_ were near opposite and atan2 jumped from +PI to -PI. The roll is taken on the branch nearest last frame's, clamped, and moves at most 0.15 rad a frame, easing in; it starts afresh whenever no swing or guard is on) */ const pr = this._wrRoll; if (pr != null) { while (ang - pr > Math.PI) ang -= 2 * Math.PI; while (ang - pr < -Math.PI) ang += 2 * Math.PI; } ang = THREE.MathUtils.clamp(ang, -1.4, 1.4); if (pr != null) ang = this._fh && this._fh.on ? pr : pr + THREE.MathUtils.clamp((ang - pr) * 0.6, -0.15, 0.15); /* (held still through the contact hold) */ this._wrRoll = ang;
             if (Math.abs(ang) > 0.05) { const dq = new THREE.Quaternion().setFromAxisAngle(bzW, ang); gp.sub(hpW).applyQuaternion(dq).add(hpW); gq.premultiply(dq); gripF.applyQuaternion(dq); gripP.applyQuaternion(dq);
               new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true); ms0 = mainGrab(); } } }
         for (let n = 0; lo && ha && mid && n < 3; n++) {
@@ -1001,14 +1008,15 @@ export class CharacterRig {
           new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true);
           ms0 = mainGrab();
         }
-        if (hp0 && !globalThis.__noWrSmooth) { /* The wrist's correction (roll + tilt) is eased from frame to frame, never more than ~8 degrees a frame: where the limit switches
+        if (hp0 && !globalThis.__noWrSmooth && !(mvCur && melee > 0 && mvCur.fpLim)) { /* (not through a swing that frees the wrist (the overhead): its limit eases in and out with the swing, and the eased correction, taken about the blade's axis of a frame before, dragged the blade behind its path) */ /* The wrist's correction (roll + tilt) is eased from frame to frame, never more than ~8 degrees a frame: where the limit switches
              from rolling to tilting the weapon (a fully cocked wrist late in a cut) the raw correction could leap 80 degrees in one frame (laptop film 2026-11-30). */
           const C = gq.clone().multiply(gq0.clone().invert()), aI = aimQ.clone().invert(), Cr = aI.clone().multiply(C).multiply(aimQ), P = this._wrC;
-          let Cs = Cr; if (P) { const d = 2 * Math.acos(Math.min(1, Math.abs(P.dot(Cr)))), mx = 0.14; if (d > mx) Cs = P.clone().slerp(Cr, mx / d); }
+          let Cs = Cr; if (P && this._fh && this._fh.on) Cs = P; else if (P) { const d = 2 * Math.acos(Math.min(1, Math.abs(P.dot(Cr)))), mx = 0.14; if (d > mx) Cs = P.clone().slerp(Cr, mx / d); }
           this._wrC = Cs.clone(); const Cw = aimQ.clone().multiply(Cs).multiply(aI);
           if (P && Cs !== Cr) { gq.copy(Cw).multiply(gq0); gp.copy(gp0).sub(hp0).applyQuaternion(Cw).add(hp0); gripF.copy(gF0).applyQuaternion(Cw); gripP.copy(gP0).applyQuaternion(Cw);
             new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true); ms0 = mainGrab(); } }
       } else this._wrC = null;
+      if (this._lite) { this._lite = false; ms0 = mainGrab(); }
       follow(ms0);
       // Blade spans for the swipe trail: only while the cut itself is under way. Taken after the wrist and reach corrections, so the ribbon is drawn off the blade where it really is (outside critic 2026-11-30: it ran 3-5 frames ahead of the weapon).
       if (melee > 0.2 && melee < (this.firstPerson ? 0.6 : 0.74) && wd.swipe) { wpn.updateMatrixWorld(true);
@@ -1124,6 +1132,21 @@ export class CharacterRig {
     this.model.position.z = (-k * 0.5 + lg * 0.3) * this.h0;
   }
 
+  /* The contact hold, first person only (outside critic review 4, Left 4 Dead 2 bar: "on the contact frame, hold the viewmodel still for 2 frames, 33 ms,
+     on the viewmodel only; the world keeps running, not slow motion"). The swing's phase comes from player.js, which drags it at half speed for a
+     few frames when the blade lands (hitStop); that slow-down is the cue. The pose shown freezes on the frame the blade bit for the next two frames
+     (~33 ms at 60 fps, held by time so it is the same at any frame rate), then catches up with the real phase over a few frames. Once a swing. */
+  fpHoldPhase(m, dt) {
+    const H = this._fh || (this._fh = { p: 0, r: 0, t: 0, sh: 0, lag: 0, done: false });
+    if (!(m > 0)) { H.p = 0; H.r = 0; H.t = 0; H.lag = 0; H.done = false; H.sh = 0; H.on = false; return m; }
+    if (m < H.p - 0.02 || !(dt > 0)) { H.on = false; if (m < H.p - 0.02) { H.r = 0; H.t = 0; H.lag = 0; H.done = false; } H.p = m; H.sh = m; return m; } /* (a new swing) */
+    const r = (m - H.p) / dt; H.p = m; let out = m; H.on = false;
+    if (H.t > 0) { H.t -= dt; if (H.t > 1e-4) { out = H.sh; H.on = true; } else { H.t = 0; H.lag = (m - H.sh) * 0.9; out = m - H.lag; } }
+    else if (!H.done && H.r > 0 && m > 0.15 && m < 0.8 && r < H.r * 0.72) { H.done = true; H.t = (globalThis.__fpHoldT ?? 0.033) - dt * 0.5; out = H.sh; H.on = true; } /* (the blade just bit: hold the pose it bit with) */
+    else { H.r = r; if (H.lag > 1e-4) { H.lag *= Math.pow(0.6, dt * 60); out = m - H.lag; } else H.lag = 0; }
+    H.sh = out; return out;
+  }
+
   // Put a hand (wrist) so its palm sits on `point`, knuckles along f, palm facing p.
   grab(sd, point, f, p, curl, outward, h, site = null, bar = null, slide = 0) {
     const B = this.b, rest = this.handRest[sd];
@@ -1135,6 +1158,7 @@ export class CharacterRig {
        The shoulder is carried toward the weapon by whatever the arm is short (Nutty 2026-11-29: open hands left behind under a pistol held out ahead of them) */
     const aP0 = this._armP0 || (this._armP0 = {}); if (!aP0[sd]) aP0[sd] = upper.position.clone(); else if (!upper.position.equals(aP0[sd])) { upper.position.copy(aP0[sd]); upper.updateWorldMatrix(true, true); }
     const sh = upper.getWorldPosition(new THREE.Vector3());
+    { const S = this.firstPerson && !globalThis.__oldSh ? globalThis.__fpSh || FP_SH : null, sk = this._fpShK || 0; if (S && sk > 0.001 && (S[0] || S[1])) { sh.y -= S[0] * sk * this.k; sh.addScaledVector(outward, S[1] * sk * this.k); upper.position.copy(upper.parent.worldToLocal(sh.clone())); upper.updateWorldMatrix(false, true); } } /* (first person, through a swing: the shoulders sit lower and wider than the body's own, as a game's view arms do, so arms raised to the middle of the view rise from the bottom corners instead of filling it: outside critic review 4, arms at most a quarter of the screen) */
     let H = null, wrist = null;
     if (site && this.weapon && this.fingerRest[sd] && curl >= 0.75 && !globalThis.__oldHold && !this._clench && !this._plainHold) { /* (bare fists skip the fitted hold: it wrapped open claws round nothing; the clench below makes a real fist, critic rule 12) */
       const key = this.weaponId + '|' + sd + '|' + site + (this.firstPerson ? '|fp' : ''), fitAt = (kk, pt) => { let F = this.gfit[kk]; if (F === undefined) { const k3 = kk.replace('|fp', ''); /* (first person takes the hold already worked out and checked for this body and weapon seen from outside, when there is one: the same hand on the same handle) */
@@ -1153,17 +1177,17 @@ export class CharacterRig {
     if (this._plainHold && this._pfit && !globalThis.__oldPlain) { const S = this._pfit[this.weaponId + '|' + sd]; if (S && S.off) wrist.addScaledVector(pN, -S.off); } /* (the palm stands off the grip by what plainFit measured) */
     if ((this.firstPerson || site === 'ggrip') && !globalThis.__noReach) { const el = lower.getWorldPosition(new THREE.Vector3()), L = (sh.distanceTo(el) + el.distanceTo(hand.getWorldPosition(new THREE.Vector3()))) * (this.firstPerson ? 0.94 : 0.985), d = wrist.distanceTo(sh);
       /* (seen from outside only a gun or bow hand, and by no more than a hand's breadth: enough that a walking body's sway never slides the fist along the grip, Nutty 2026-11-29) */
-      if (d > L) { sh.addScaledVector(wrist.clone().sub(sh).normalize(), this.firstPerson ? d - L : Math.min(d - L, 0.09 * this.k)); upper.position.copy(upper.parent.worldToLocal(sh.clone())); upper.updateWorldMatrix(false, true); } }
-    const pole = sh.clone().add(V(0, -0.6, -0.15)).addScaledVector(outward, 0.5);
+      if (d > L) { sh.addScaledVector(wrist.clone().sub(sh).normalize(), this.firstPerson ? Math.min(d - L, (globalThis.__fpSlide ?? 9) * this.k) : Math.min(d - L, 0.09 * this.k)); upper.position.copy(upper.parent.worldToLocal(sh.clone())); upper.updateWorldMatrix(false, true); } }
+    const fpP = this.firstPerson && !globalThis.__oldPole ? globalThis.__fpPole || FP_POLE : null, pole = fpP ? sh.clone().add(V(0, fpP[0], 0)).addScaledVector(outward, fpP[1]) : sh.clone().add(V(0, -0.6, -0.15)).addScaledVector(outward, 0.5); /* (first person: the elbows are carried lower and further out, so the forearms come up into the view from the bottom corners instead of across it, outside critic review 4: arms at most a quarter of the screen) */
     twoBoneIK(upper, lower, hand, wrist, pole);
-    if (H) { /* some skeletons (armour, twisted arm bones) leave the wrist a centimetre or two off the mark: aimed again by the error */
+    if (H && !this._lite) { /* some skeletons (armour, twisted arm bones) leave the wrist a centimetre or two off the mark: aimed again by the error */
       const hp = new THREE.Vector3(), aim = wrist.clone(); for (let n = 0; n < 14; n++) { hand.getWorldPosition(hp); if (hp.distanceToSquared(wrist) < 2.5e-7) break; aim.add(wrist).sub(hp); twoBoneIK(upper, lower, hand, aim, pole); } }
     // Orient the hand.
     const des = basis(fN, pN);
     const R = des.clone().multiply(rest.m.clone().transpose());
     const qR = new THREE.Quaternion().setFromRotationMatrix(R);
     setWorldQuat(hand, qR.multiply(rest.q.clone()));
-    if (H) { for (const [b, q] of H.quats) b.quaternion.copy(q); const ms = hand.getWorldPosition(new THREE.Vector3()).sub(wrist); if (globalThis.__holdDbg) (this.missBy || (this.missBy = {}))[sd] = [+ms.length().toFixed(3), +wrist.distanceTo(sh).toFixed(3), +(sh.distanceTo(lower.getWorldPosition(new THREE.Vector3())) + lower.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()))).toFixed(3)]; return ms; } // the measured hold: every finger joint as it was solved round this weapon
+    if (H) { if (!this._lite) for (const [b, q] of H.quats) b.quaternion.copy(q); /* (a trial hold inside the first-person wrist step only needs where the hand lands and how it turns: the fingers and the fine re-aim are left to the last grab of the frame, perf) */ const ms = hand.getWorldPosition(new THREE.Vector3()).sub(wrist); if (globalThis.__holdDbg) (this.missBy || (this.missBy = {}))[sd] = [+ms.length().toFixed(3), +wrist.distanceTo(sh).toFixed(3), +(sh.distanceTo(lower.getWorldPosition(new THREE.Vector3())) + lower.getWorldPosition(new THREE.Vector3()).distanceTo(hand.getWorldPosition(new THREE.Vector3()))).toFixed(3)]; return ms; } // the measured hold: every finger joint as it was solved round this weapon
     // Curl fingers around the grip.
     if (curl > 0) {
       const axis = new THREE.Vector3().crossVectors(fN, pN).normalize();
