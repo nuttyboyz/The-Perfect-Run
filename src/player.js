@@ -24,7 +24,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
-const PARRY = { window: 0.22, mul: 1, stun: 1.6, stunBig: 0.7, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
+const PARRY = { window: 0.22, mul: 1, stun: 1.0, stunBig: 0.5, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const v3 = () => new THREE.Vector3();
@@ -209,7 +209,7 @@ export class LocalPlayer {
     for (const k of ['q', 'r', 'e', 'd']) this.cds[k] = Math.max(0, this.cds[k] - dt);
     // Rotary guns carry the leftover of a frame into the next shot, so 28 rounds a second hold at 30 or 60 fps.
     this.fireCd = Math.max(this.weapon.spin ? -0.04 : 0, this.fireCd - dt);
-    if (this.hitStop > 0) this.hitStop -= dt; /* hit stop: the blade bites and the swing hangs there for a heartbeat (Nutty 2026-11-24) */
+    if (this.hitStop > 0) { this.hitStop -= dt; if (this.hitSlow) this.meleeT = Math.max(0, this.meleeT - dt * 0.5); } /* hit stop: the blade bites and the swing hangs there for a heartbeat (Nutty 2026-11-24); in first person it only drags at half speed for 3 frames (outside critic 2026-11-30) */
     else this.meleeT = Math.max(0, this.meleeT - dt);
     this.castT = Math.max(0, this.castT - dt);
 
@@ -856,7 +856,7 @@ export class LocalPlayer {
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
     if (hot && (!SL || SL.i === 1)) { const f = this.forward(), c = [this.pos.x + f[0] * reach * 0.6, this.pos.y + 1.1 * (g.duel ? DUEL.size : 1), this.pos.z + f[2] * reach * 0.6]; for (let i = 0; i < g.fx.n(12); i++) g.fx.fire.emit({ p: [c[0] + rnd(-reach, reach) * 0.35, c[1] + rnd(-0.4, 0.4), c[2] + rnd(-reach, reach) * 0.35], v: [f[0] * rnd(2, 6), rnd(0.5, 2.5), f[2] * rnd(2, 6)], life: rnd(0.2, 0.42), s0: rnd(0.4, 0.8), s1: 0.1, c0: [1, 0.5, 0.1, 0.8], c1: [0.9, 0.14, 0.02, 0] }); }
     if (SL) { SL.n += n; if (hitAny && SL.any) hitAny = false; else if (hitAny) SL.any = true; } /* (the sound, shake and view punch come once a swing, on first contact) */
-    if (hitAny) { g.audio.play('hit_melee'); g.shake(Math.min(0.45, 0.08 + wp.dmg / 450)); this.hitStop = (g.settings.view === 'first' || g.fpNow) ? 0.03 : Math.min(0.1, 0.045 + wp.rate * 0.035); /* (first person: just a tick, never a hang: Nutty 2026-11-30) */
+    if (hitAny) { g.audio.play('hit_melee'); g.shake(Math.min(0.45, 0.08 + wp.dmg / 450)); this.hitSlow = g.settings.view === 'first' || !!g.fpNow; this.hitStop = this.hitSlow ? 0.05 : Math.min(0.1, 0.045 + wp.rate * 0.035); /* (first person: just a tick, never a hang: Nutty 2026-11-30) */
       if (sd) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw); g.kick(-(sd[0] * cs - sd[2] * sn), sd[1], 0.014 + Math.min(0.022, wp.rate * 0.016)); } } // a heavy weapon landing is felt, and the blade bites
   }
 

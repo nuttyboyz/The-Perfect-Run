@@ -768,7 +768,7 @@ export class FX {
       for (let i = 0; i < this.n(16 + 10 * k); i++) {
         const back = Math.random() < 0.35 ? -0.7 : 1, sp = rnd(5, 13) * (0.7 + 0.3 * k), v = rv(3.5);
         v[0] += dx * sp * back; v[1] += dy * sp * 0.6 + rnd(0.5, 4.5); v[2] += dz * sp * back;
-        this.spark.emit({ p: [...p], v, life: rnd(0.18, 0.5), s0: rnd(0.12, 0.26), s1: 0.03, c0: [1, 0.86, 0.55, 1], c1: [1, 0.4, 0.08, 0], g: 16, drag: 1.4 });
+        this.spark.emit({ p: [...p], v, life: rnd(0.1, 0.22), s0: rnd(0.04, 0.09), s1: 0.015, c0: [1, 0.8, 0.5, 1], c1: [1, 0.4, 0.08, 0], g: 16, drag: 1.4 });
       }
       this.smoke.emit({ p: [...p], v: [dx * 0.8, 0.5, dz * 0.8], life: 0.4, s0: 0.25, s1: 0.9, c0: [0.6, 0.58, 0.55, 0.22], c1: [0.6, 0.58, 0.55, 0] });
       this.flash(p, 0xffc070, 5 + 3 * k, 0.07, 5);
@@ -809,7 +809,7 @@ export class FX {
   impact(p, col = [1, 0.8, 0.5]) {
     for (let i = 0; i < this.n(6); i++) {
       const v = rv(6); v[1] = rnd(1, 5);
-      this.spark.emit({ p: [...p], v, life: rnd(0.15, 0.35), s0: 0.18, s1: 0.04, c0: [...col, 1], c1: [col[0], col[1] * 0.5, 0.1, 0], g: 12 });
+      this.spark.emit({ p: [...p], v, life: rnd(0.15, 0.35), s0: 0.08, s1: 0.02, c0: [...col, 1], c1: [col[0], col[1] * 0.5, 0.1, 0], g: 12 });
     }
     this.smoke.emit({ p: [...p], v: [0, 0.6, 0], life: 0.6, s0: 0.4, s1: 1.4, c0: [0.5, 0.47, 0.42, 0.4], c1: [0.5, 0.47, 0.42, 0] });
   }

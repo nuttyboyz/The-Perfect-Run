@@ -1562,7 +1562,7 @@ export class Game {
       seen.add(row[0]);
       let v = this.views.mobs.get(row[0]);
       if (!v && made >= 6) continue; // (its id stays in `seen`, so nothing is removed and it is built next frame)
-      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
+      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (!this._fxWarm && this.fx && this.player) { this._fxWarm = 1; const P0 = this.player.pos, q = [P0.x, this.world.heightAt(P0.x, P0.z) - 4, P0.z]; try { this.fx.shockwave(q, 3.4, 0xfff2c0, 0.32); this.fx.impact(q, [1, 1, 1]); this.fx.meleeHit(q, [0, 0, 1], 1, 'metal'); this.fx.meleeHit(q, [0, 0, 1], 1, 'flesh'); } catch (e) {} } /* (the parry's and the first hit's effects built once, under the ground, at the start: the first parry froze 0.6 s on the laptop film) */ if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
       v.apply(row);
     }
     this.mobHiOk = true;
