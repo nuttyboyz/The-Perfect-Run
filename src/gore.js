@@ -306,7 +306,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 3 === 0 ? 0x2a0506 : i % 3 === 1 ? 0x4a0c0e : 0x5c1416)); n++; }
+        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0xd8cbb0 : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;

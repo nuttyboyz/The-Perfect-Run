@@ -437,9 +437,12 @@ export class FX {
   tipTrail(p) {
     let s = this.swipes.get('__tip');
     if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set('__tip', s); }
-    s.tip = true; s.k = 1; s.life = 4 / 60; s.color = _WHITE;
-    const last = s.pts[s.pts.length - 1]; if (last && this.time - last.at > 0.05) s.pts.length = 0;
-    s.pts.push({ b: p.clone(), t: p.clone(), at: this.time, w: 1 }); if (s.pts.length > SWIPE_MAX) s.pts.shift();
+    s.tip = true; s.k = 1; s.life = 6 / 60; s.color = _WHITE;
+    const n = s.pts.length, last = s.pts[n - 1]; if (last && this.time - last.at > 0.05) s.pts.length = 0;
+    /* (critic review 6: the line was 1 pixel wide and kinked at every frame. Three in-between points are laid on a curve through the last three tips, so the ribbon bends smoothly) */
+    if (last && s.pts.length) { const prev = [...s.pts].reverse().find((q) => q.key && q !== last) || last, a = prev.t, b = last.t;
+      for (let k = 1; k <= 3; k++) { const u = k / 4, m = b.clone().lerp(p, u); if (prev !== last) m.addScaledVector(b.clone().multiplyScalar(2).sub(a).sub(p), -0.5 * u * (1 - u)); s.pts.push({ b: m, t: m, at: last.at + (this.time - last.at) * u, w: 1 }); } }
+    s.pts.push({ b: p.clone(), t: p.clone(), at: this.time, w: 1, key: 1 }); if (s.pts.length > SWIPE_MAX) s.pts.splice(0, s.pts.length - SWIPE_MAX);
   }
 
   makeSwipe() {
@@ -470,7 +473,7 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      const fp = !!s.tip, life = fp ? 4 / 60 : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      const fp = !!s.tip, life = fp ? 6 / 60 : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
       while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
@@ -490,8 +493,8 @@ export class FX {
              never a band. (It was a strip of the blade's own surface, which vanished exactly when the blade was edge-on.) */
           f = Math.pow(Math.max(0, 1 - (this.time - q.at) / life), 1.2) * Math.min(1, (i / Math.max(1, pts.length - 1)) * 1.5);
           const cp = this.camera.getWorldPosition(_sw5), tan = _sw1.subVectors(pts[Math.min(pts.length - 1, i + 1)].t, pts[Math.max(0, i - 1)].t), view = _sw2.subVectors(q.t, cp), n = _sw3.crossVectors(tan, view), nL = n.length();
-          if (nL < 1e-9) f = 0; else n.multiplyScalar(0.004 * view.length() / nL);
-          rows = [[q.t.clone().sub(n), 0], [q.t, 0.3], [q.t.clone().add(n), 0]];
+          if (nL < 1e-9) f = 0; else n.multiplyScalar(0.012 * view.length() / nL); /* (a soft ribbon about 2% of the view's height across, brightest along its middle and clear at both edges) */
+          rows = [[q.t.clone().sub(n), 0], [q.t, 0.22], [q.t.clone().add(n), 0]];
         } else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
@@ -804,7 +807,7 @@ export class FX {
     for (const t of [TX.bloodDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
   }
 
-  meleeHit(p, dir, k = 1, mat = 'flesh', col = null) {
+  meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
     const dx = dir[0], dy = dir[1], dz = dir[2];
     if (mat === 'ghost') {
       const c = col || [0.6, 0.85, 1];
@@ -837,10 +840,11 @@ export class FX {
     if (mat !== 'metal') {
       const bl = 0.085, w = 0.8 + 0.2 * Math.min(1.6, k);
       p = this.toEye(p, 0.5); /* (the point of the hit is inside the body: the burst starts a hand's width nearer the eye, on its skin, or it is drawn behind the body it comes from) */
-      this.gout.emit({ p: [p[0], p[1], p[2]], v: [dx * 1.6, dy * 1.2 + 0.2, dz * 1.6], life: bl, t0: 0.12, s0: 0.25 * w, s1: 0.38 * w, c0: [c[0] * 0.9, c[1], c[2], 0.9], c1: [c[0] * 0.55, c[1], c[2], 0], rotV: rnd(-3, 3) });
-      this.gout.emit({ p: [p[0] + dx * 0.05, p[1] + dy * 0.05, p[2] + dz * 0.05], v: [dx * 3.2, dy * 2.4 + 0.3, dz * 3.2], life: bl * 1.15, t0: 0.12, s0: 0.12 * w, s1: 0.26 * w, c0: [c[0] * 1.1, c[1], c[2], 0.7], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-3, 3) });
-      for (let i = 0; i < 9; i++) { const sp = rnd(2.2, 6.5), v = rv(1.1); v[0] += dx * sp; v[1] += dy * sp * 0.8 + rnd(0, 1.2); v[2] += dz * sp;
-        this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.08, 0.14), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [c[0] * 1.5, c[1] * 1.6, c[2] * 1.6, 1], c1: [c[0] * 0.7, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
+      const gk = blunt ? 1.5 : 0.6; /* (critic review 6: the big soft gout read as the whole body tinted red. A blade now throws a small one and a line of bright drops along the cut; a blunt weapon keeps a burst about a tenth of the view wide) */
+      this.gout.emit({ p: [p[0], p[1], p[2]], v: [dx * 1.6, dy * 1.2 + 0.2, dz * 1.6], life: bl, t0: 0.12, s0: 0.22 * w * gk, s1: 0.34 * w * gk, c0: [c[0] * 1.4, c[1], c[2], blunt ? 0.85 : 0.6], c1: [c[0] * 0.8, c[1], c[2], 0], rotV: rnd(-3, 3) });
+      this.gout.emit({ p: [p[0] + dx * 0.05, p[1] + dy * 0.05, p[2] + dz * 0.05], v: [dx * 3.2, dy * 2.4 + 0.3, dz * 3.2], life: bl * 1.15, t0: 0.12, s0: 0.12 * w * gk, s1: 0.26 * w * gk, c0: [c[0] * 1.1, c[1], c[2], 0.7], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-3, 3) });
+      for (let i = 0; i < 16; i++) { const sp = rnd(1.5, 7.5), v = rv(0.6); v[0] += dx * sp; v[1] += dy * sp * 0.9 + rnd(0, 0.8); v[2] += dz * sp; /* (16 bright drops strung out along the cut) */
+        this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.1, 0.2), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [Math.min(1, c[0] * 1.8), c[1] * 1.6, c[2] * 1.4, 1], c1: [c[0] * 1.1, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
     }
     const n = this.n(Math.round((12 + 14 * k) * q));
     for (let i = 0; i < n; i++) {

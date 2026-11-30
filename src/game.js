@@ -1688,10 +1688,23 @@ export class Game {
       this.fx.debris.emit({ p: [at[0], at[1], at[2]], v, life: 0.14 + Math.random() * 0.03, s0: 0.022 + Math.random() * 0.02, s1: 0.01, c0: [col[0], col[1], col[2], 1], c1: [col[0] * 0.6, col[1], col[2], 0.8], g: 9, drag: 1.2 }); }
   }
 
+  /* A cut left on the body where a blade landed (critic review 6: a slash mark instead of the whole body going red): a thin dark-red stroke on the
+     side of the body facing the eye, laid along the cut, riding the chest as the body falls. One per body, gone with it. */
+  woundMark(v, at, sd) {
+    const rig = v && v.rig, bone = rig && rig.b && (rig.b.get('Spine2') || rig.b.get('Spine1')); if (!bone || this.settings.gore === false) return;
+    if (!this._wmG) { this._wmG = new THREE.PlaneGeometry(1, 1); const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(70,2,4,0)'); g.addColorStop(0.15, 'rgba(96,4,6,0.95)'); g.addColorStop(0.5, 'rgba(150,10,10,1)'); g.addColorStop(0.85, 'rgba(96,4,6,0.95)'); g.addColorStop(1, 'rgba(70,2,4,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(64, 8, 64, 5, 0, 0, 6.3); x.fill(); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; this._wmM = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide }); }
+    if (v._wm && v._wm.parent) v._wm.parent.remove(v._wm);
+    const cam = this.camera, cp = cam.getWorldPosition(new THREE.Vector3()), bp = bone.getWorldPosition(new THREE.Vector3()), to = cp.clone().sub(bp); to.y = 0; const tl = to.length() || 1; to.multiplyScalar(1 / tl);
+    const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM); m.position.copy(bp).addScaledVector(to, r); m.position.y = Math.max(bp.y - 0.25, Math.min(bp.y + 0.2, at[1]));
+    /* faces the eye, turned to the cut's own slant as the eye sees it */
+    const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), to).normalize(), sx = sd[0] * right.x + sd[2] * right.z, ang = Math.atan2(sd[1], sx);
+    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.42, 0.045, 1); m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
+  }
+
   /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
   cornerBlood() {
     const host = this.root || document.body; let L = this._cbL; if (!L) { L = this._cbL = document.createElement('div'); L.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5'; host.appendChild(L); }
-    const n = 1 + Math.floor(Math.random() * 3), corner = Math.floor(Math.random() * 4);
+    const n = 2 + Math.floor(Math.random() * 2), corner = Math.floor(Math.random() * 4); /* (2-3 drops, critic review 6) */
     for (let i = 0; i < n; i++) { const e = document.createElement('div'), s = 4 + Math.random() * 5, x = (corner & 1 ? 100 - s - Math.random() * 9 : Math.random() * 9), y = (corner & 2 ? 100 - s * 1.6 - Math.random() * 9 : Math.random() * 9);
       e.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:${s}vw;height:${s * 0.8}vw;border-radius:${40 + Math.random() * 20}% ${50 + Math.random() * 30}% ${35 + Math.random() * 30}% ${55 + Math.random() * 20}%;background:radial-gradient(circle at 45% 40%, rgba(90,4,6,0.85), rgba(60,2,4,0.6) 55%, rgba(40,0,2,0) 72%);opacity:1;transition:opacity 0.6s linear;transform:rotate(${Math.random() * 360}deg)`;
       L.appendChild(e); requestAnimationFrame(() => { e.style.opacity = '0'; }); setTimeout(() => e.remove(), 700); }
@@ -1961,13 +1974,13 @@ export class Game {
         let v = this.views.mobs.get(id); if (!v && this._gone && this._gone.has(id)) { v = this._gone.get(id); this._gone.delete(id); this.views.mobs.set(id, v); }
         if (muOn(PINATA)) this.muFx.pinata(X, y, Z, v ? v.vh : 2); // Piñata: confetti and candy instead of blood
         else if (!(v && v.hdK && v.hdK.melee && v.hdT && performance.now() - v.hdT < 600)) this.fx.blood([X, y + 1, Z]); /* (not after your own melee blow: the blade has already thrown its blood, and this round cluster of drops hung where the body had stood; critic round 5) */
-        this.fx.dustBurst([X, y, Z], 0.5, [0.25, 0.22, 0.2]);
+        if (!(v && v.hdK && v.hdK.melee && v.hdT && performance.now() - v.hdT < 600)) this.fx.dustBurst([X, y, Z], 0.5, [0.25, 0.22, 0.2]); /* (no grey dust puff over your own melee kill, critic review 6) */
         if (v) {
           this.views.mobs.delete(id);
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
             /* (no slow motion on big kills: Nutty 2026-11-30) */
-            if (mine && this.fpNow && p && Math.hypot(X - p.pos.x, Z - p.pos.z) < 1.5 + (v.base && v.base.radius || 0.5)) this.cornerBlood(); }
+            if (mine && this.fpNow && p && Math.hypot(X - p.pos.x, Z - p.pos.z) < 2.4 + (v.base && v.base.radius || 0.5)) this.cornerBlood(); }
           if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { if (v.rig._solo) v.rig.soloParts(false); /* (a far body falls with all its parts on) */ this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
@@ -2803,7 +2816,7 @@ export class Game {
       if ((o.head || o.crit) && !o.sd) this.shake(0.07); }
     if (o.at && !o.silent) { const at = Array.isArray(o.at) ? o.at : [o.at.x, o.at.y, o.at.z];
       /* a melee blow (o.sd = the blade's own direction): what flies off depends on what was hit, and it flies the way the blade went */
-      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') { this.hitWeight(at, mat);
+      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null, !!(t.view && t.view.hdK && t.view.hdK.bl)); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') { this.hitWeight(at, mat); if (mat === 'flesh' && t.view && !(t.view.hdK && t.view.hdK.bl)) this.woundMark(t.view, at, o.sd);
           /* the body answers on this very frame (critic round 5: it stood unmoved for 8 frames after a bat landed): the rig is struck here, not when the health drop comes back from the sim */
           this._strike = t.view && t.view.rig && t.view.rig.strike ? t.view : null; /* (struck below, once the health left is known) */
           /* a chainsaw biting (critic round 5): the saw shakes in your hands and throws a spray up off the cut for as long as it is in the body */
@@ -3013,7 +3026,7 @@ export class Game {
         px = v.pos.x; py = v.pos.y; pz = v.pos.z; yaw = v.yaw; pitch = Math.max(-0.5, Math.min(0.9, (v.pitch || 0) + 0.12));
       } else this.spec = null;
     } else if (this.spec) this.spec = null;
-    if (this.fpNow && this._kickAt != null) { const kt = (this.now - this._kickAt) / 0.1; if (kt >= 0 && kt < 1) pitch += 0.022 * (1 - kt) * (1 - kt); } /* hit weight (critic round 4): the view dips 1.25 degrees on the frame a blow lands and is back within 6 frames; no yaw, no roll */
+    this._punch = 0; if (this.fpNow && this._kickAt != null) { const kt = this.now - this._kickAt; if (kt >= 0 && kt < 0.19) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.15)); this._punch = kt < 0.025 ? 0.55 : 1 - x * x * (3 - 2 * x); /* (0.55 on the first hold frame, full on the second) */ pitch += 0.022 * this._punch; } } /* (critic review 6: the punch peaks on its 2nd frame, 1.26 degrees down, and eases back over 9 more; the camera also pushes 2.5 cm into the blow, below) */ /* hit weight (critic round 4): the view dips 1.25 degrees on the frame a blow lands and is back within 6 frames; no yaw, no roll */
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = -sp, dz = Math.cos(yaw) * cp;
     const rig = p.model.userData.rig;
@@ -3054,7 +3067,7 @@ export class Game {
       }
       if (cam.near !== 0.04) { cam.near = 0.04; cam.updateProjectionMatrix(); }
       if (this._kickP && this.now > this._kickP[3] + 1e-4) { const K = this._kickP; this._kickP = null; this.kickX = K[0]; this.kickY = K[1]; this.kickA = K[2]; }
-      if (this.kickA > 0.0005) { cam.rotateX(this.kickY * this.kickA * 0.5); /* (no sideways jolt in first person: the view stays level on a hit) */ cam.translateZ(-this.kickA * 1.2); this.kickA *= Math.exp(-dt * 16); } /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
+      if (this.kickA > 0.0005) this.kickA *= Math.exp(-dt * 16); /* (first person: the old jolt is replaced by the one punch, so the dip is 1.26 degrees in all, not that plus up to 1.4 more) */ if (this._punch > 0) cam.translateZ(-0.025 * this._punch); /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);
       this.sun.target.position.set(px, py, pz);
