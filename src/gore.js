@@ -38,9 +38,24 @@ function ragged(n, jag, seed) { /* a disc with a torn edge, lying flat (y up) */
   return g.rotateX(-Math.PI / 2);
 }
 
+
+// Which triangles of a body mesh belong to a limb: worked out once per body type and bone, then reused (the cut itself only poses those vertices).
+const CUTS = new WeakMap();
+function cutList(G, skel, set, key) {
+  let M = CUTS.get(G); if (!M) CUTS.set(G, (M = new Map())); let L = M.get(key); if (L) return L;
+  const idx = new Set(); skel.bones.forEach((b, i) => { if (set.has(b)) idx.add(i); }); L = [];
+  if (idx.size) { const P = G.attributes.position, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, ix = G.index, N = ix ? ix.count : P.count;
+    const inW = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (idx.has(SI.getComponent(i, k))) w += SW.getComponent(i, k); inW[i] = w; }
+    for (const gr of (G.groups.length ? G.groups : [{ start: 0, count: N, materialIndex: 0 }])) { const map = new Map(), verts = [], tris = [];
+      for (let t = gr.start; t < Math.min(N, gr.start + gr.count); t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; if (inW[a] + inW[b] + inW[c] < 1.5) continue;
+        for (const i of [a, b, c]) { let j = map.get(i); if (j === undefined) { j = verts.length; map.set(i, j); verts.push(i); } tris.push(j); } }
+      if (tris.length) L.push({ mi: gr.materialIndex || 0, verts: Int32Array.from(verts), tris: (verts.length > 65535 ? Uint32Array : Uint16Array).from(tris) }); } }
+  M.set(key, L); return L;
+}
+
 export class Gore {
   constructor(game) {
-    this.g = game; this.scene = game.scene; this.pieces = []; this.pools = []; this.spurts = []; this.pend = new Map(); this.done = new Set();
+    this.g = game; this.scene = game.scene; this.pieces = []; this.pools = []; this.spurts = []; this.pend = new Map(); this.done = new Set(); this.cuts = [];
     this.blood = new THREE.MeshStandardMaterial({ color: 0x5a0606, roughness: 0.35, metalness: 0 });
     this.wet = new THREE.MeshStandardMaterial({ color: 0x4a0507, roughness: 0.18, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.55, side: THREE.DoubleSide });
@@ -48,9 +63,9 @@ export class Gore {
     this.bone = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.5 });
     this.capG = ragged(20, 0.28, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.25, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.CylinderGeometry(0.22, 0.26, 0.5, 10).rotateX(Math.PI / 2); /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
-    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.frustumCulled = false; this.scene.add(this.drops);
+    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.D = []; for (let i = 0; i < MAX_DROPS; i++) this.D.push({ on: false, p: V(), v: V(), r: 0 });
-    this.splats = new THREE.InstancedMesh(ragged(12, 0.45, 2.2), this.wet, MAX_SPLATS); this.splats.count = 0; this.splats.frustumCulled = false; this.splats.renderOrder = 1; this.scene.add(this.splats);
+    this.splats = new THREE.InstancedMesh(ragged(12, 0.45, 2.2), this.wet, MAX_SPLATS); this.splats.count = 0; this.splats.visible = false; this.splats.frustumCulled = false; this.splats.renderOrder = 1; this.scene.add(this.splats);
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
   }
@@ -82,22 +97,20 @@ export class Gore {
     const piece = new THREE.Group(); piece.position.copy(at);
     rig.root.traverse((sm) => {
       if (!sm.isSkinnedMesh || !sm.visible) return;
-      const idx = new Set(); sm.skeleton.bones.forEach((b, i) => { if (set.has(b)) idx.add(i); }); if (!idx.size) return;
-      const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; /* (the full-detail mesh, whatever the distance) */ const P = G.attributes.position, SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, UV = G.attributes.uv, ix = G.index, N = ix ? ix.count : P.count;
-      const inW = new Float32Array(P.count); for (let i = 0; i < P.count; i++) { let w = 0; for (let k = 0; k < 4; k++) if (idx.has(SI.getComponent(i, k))) w += SW.getComponent(i, k); inW[i] = w; }
-      const mats = Array.isArray(sm.material) ? sm.material : [sm.material], groups = G.groups.length ? G.groups : [{ start: 0, count: N, materialIndex: 0 }];
+      const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; /* (the full-detail mesh, whatever the distance) */
+      const parts = cutList(G, sm.skeleton, set, GORE_BONES[code]); if (!parts.length) return;
+      const P = G.attributes.position, UV = G.attributes.uv, mats = Array.isArray(sm.material) ? sm.material : [sm.material];
       sm.updateMatrixWorld(true); sm.skeleton.update();
-      for (const gr of groups) { const pos = [], uv = [];
-        for (let t = gr.start; t < gr.start + gr.count; t += 3) { const a = ix ? ix.getX(t) : t, b = ix ? ix.getX(t + 1) : t + 1, c = ix ? ix.getX(t + 2) : t + 2; if (inW[a] + inW[b] + inW[c] < 1.5) continue;
-          for (const i of [a, b, c]) { _v.fromBufferAttribute(P, i); sm.applyBoneTransform(i, _v); _v.applyMatrix4(sm.matrixWorld).sub(at); pos.push(_v.x, _v.y, _v.z); if (UV) uv.push(UV.getX(i), UV.getY(i)); } }
-        if (!pos.length) continue;
-        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uv.length) bg.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); bg.computeVertexNormals();
-        const m = new THREE.Mesh(bg, mats[gr.materialIndex || 0]); m.castShadow = true; piece.add(m); }
+      for (const pt of parts) { const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
+        for (let j = 0; j < n; j++) { const i = pt.verts[j]; _v.fromBufferAttribute(P, i); sm.applyBoneTransform(i, _v); _v.applyMatrix4(sm.matrixWorld).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
+        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
+        const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = true; piece.add(m); }
     });
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true); /* (gone from the body; its children go with it) */
     const R = H * (code === 1 ? 0.034 : code >= 4 ? 0.04 : 0.027);
     // 2) the stump on the body, riding the parent bone so it falls with it; and a cap on the cut end of the piece
     const par = bone.parent, ps = par.getWorldScale(V()).x || 1, stump = this.cap(R / ps);
+    this.cuts.push({ bone, stump, view: v }); this.drops.visible = this.splats.visible = true;
     par.add(stump); stump.position.copy(bone.position); const lo = out.clone().applyQuaternion(par.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize(); stump.quaternion.setFromUnitVectors(V().set(0, 0, 1), code === 1 ? lo : lo);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(V().set(0, 0, 1), out.clone().negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning
@@ -129,6 +142,8 @@ export class Gore {
   ground(x, z) { const w = this.g.world; return w && w.heightAt ? w.heightAt(x, z) : 0; }
 
   update(dt) {
+    if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
+    if (this.cuts.length) this.cuts = this.cuts.filter((c) => this.g.views.dying.includes(c.view));
     const now = this.g.now;
     // pieces: ballistic, tumbling, bouncing once or twice, then lying still; gone when their body is gone
     for (let i = this.pieces.length - 1; i >= 0; i--) { const P = this.pieces[i], m = P.m; P.t += dt;
@@ -169,5 +184,9 @@ export class Gore {
       m.scale.set(P.R * grow, 1, P.R * grow * 0.85); m.position.set(P.x, this.ground(P.x, P.z) + 0.01, P.z); m.material.opacity = 0.95 * f;
       if (f <= 0) { this.scene.remove(m); m.material.dispose(); this.pools.splice(i, 1); } }
   }
-  clear() { for (const P of this.pieces) this.scene.remove(P.m); for (const P of this.pools) this.scene.remove(P.m); this.pieces = []; this.pools = []; this.spurts = []; for (const d of this.D) d.on = false; this.sN = 0; this.splats.count = 0; this.drops.count = 0; this.pend.clear(); }
+  off() { /* Gore switched off mid-run: every cut body is whole again and all the blood is gone, at once */
+    for (const c of this.cuts) { c.bone.scale.setScalar(1); if (c.stump.parent) c.stump.parent.remove(c.stump); if (c.view) c.view._gore = 0; }
+    this.cuts = []; this.clear(); this.drops.visible = this.splats.visible = false;
+  }
+  clear() { this.cuts = []; for (const P of this.pieces) this.scene.remove(P.m); for (const P of this.pools) this.scene.remove(P.m); this.pieces = []; this.pools = []; this.spurts = []; for (const d of this.D) d.on = false; this.sN = 0; this.splats.count = 0; this.drops.count = 0; this.pend.clear(); }
 }
