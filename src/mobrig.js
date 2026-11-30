@@ -1976,7 +1976,7 @@ export class MobRig {
     const o = this._fp || (this._fp = {}); o.rx = rx; o.ry = ry; o.rz = rz; o.mx = mx; o.my = my; o.mz = mz; o.limp = limp; o.ord = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; return o;
   }
   /* Turn the whole fall round the upright so the head comes down along the way the body is sent (this.dA), whatever the kind or the recorded
-     clip lays it, and work out how far the body is carried that way: at least 0.4 m (so it leaves at 1.8 m/s or more) and far enough that it
+     clip lays it, and work out how far the body is carried that way: at least 0.55 m (so it leaves at 2.5 m/s, 1.8 m/s over its first 0.15 s) and far enough that it
      comes to rest at least 1.35 m from whoever killed it (this.kd, the distance at the blow). */
   aimFall() {
     const rs = this.root.scale.x || 1; let nA, ex = 0, ez = 0;
@@ -1986,7 +1986,7 @@ export class MobRig {
     const c = Math.cos(dy), s = Math.sin(dy), Ex = (ex * c + ez * s) * rs, Ez = (-ex * s + ez * c) * rs, sl = this.slide * 0.25 * rs;
     const aX = this.awX ?? 0, aZ = this.awZ ?? -1, dist = this.kd > 0 ? this.kd : 0, px = aX * dist + Ex + this.dX * sl, pz = aZ * dist + Ez + this.dZ * sl, pd = px * this.dX + pz * this.dZ, R = 1.35;
     const q = pd * pd - (px * px + pz * pz) + R * R, need = dist > 0 && q > 0 ? -pd + Math.sqrt(q) : 0;
-    this.trv = Math.min(3, Math.max(0.4, need)) / rs;
+    this.trv = Math.min(3, Math.max(0.55, need)) / rs;
   }
   die(dt) {
     const first = this.dieT < 0, L = this.look;
@@ -2040,7 +2040,7 @@ export class MobRig {
     const LIE = 2; /* (Nutty 2026-11-30: two seconds on the floor, then gone) */ /* seconds the body lies where it fell before the ground takes it */
     const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = (dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE;
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
-       (0.4 m or more, eased out at 4.5/s: 1.8 m/s or faster at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
+       (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
     if (yw) piv.quaternion.premultiply(_dq.setFromAxisAngle(_dUP, yw));
     const go = (this.trv || 0) * (1 - Math.exp(-t * 4.5)) + this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? 0.2 : 0.4);
