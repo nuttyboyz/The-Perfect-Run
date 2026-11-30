@@ -82,7 +82,7 @@ Object.assign(MOVES, {
     [[0, 0, 0, 0, 0], [0.22, 0.75, -0.12, -0.14, -0.1], [0.36, 0.08, 0.16, 0, -0.8], [0.46, -0.58, 0.3, 0.14, -1.15], [0.64, -0.85, 0.34, 0.18, -1], [1, 0, 0.02, 0, 0]]),
   // Overhead: raised high behind the head with the back arched, then brought straight down with the whole body crunching in behind it.
   overhead: V3('chop', [[0, -0.1, 0.05, 0.95, 0.25], [0.24, -0.15, 1.72, 0.7, 1.05], [0.34, -0.06, 0.95, 0.98, 0.3], [0.45, 0.02, -0.3, 1.12, -0.3], [0.64, 0.05, -0.82, 1.0, -0.4], [1, -0.08, -0.08, 0.95, 0.2]],
-    [[0, 0, 0, 0, 0], [0.24, -0.2, -0.32, 0.04, 0.15], [0.36, -0.05, 0.1, 0, 0.8], [0.47, 0.04, 0.5, 0, 1.15], [0.66, 0.05, 0.55, 0, 1], [1, 0, 0.02, 0, 0]], { hit: 0.41 }),
+    [[0, 0, 0, 0, 0], [0.24, -0.2, -0.32, 0.04, 0.15], [0.36, -0.05, 0.1, 0, 0.8], [0.47, 0.04, 0.5, 0, 1.15], [0.66, 0.05, 0.55, 0, 1], [1, 0, 0.02, 0, 0]], { hit: 0.41, fpOff: [0.02, 0.1, 0.8, 0.96] /* (first person: a two-hander's off hand lets go through the overhead and comes back as the weapon comes home, characters.js; outside critic review 5: the off arm covered the left half of the view) */ }),
   // Thrust: the right shoulder draws back with the point at the target, then the hips square up, the right foot drives forward and the
   // arm spears straight out; a quick pull back to guard.
   thrust: V3('thrust', [[0, -0.12, 0.02, 0.95, 0], [0.24, -0.3, 0.04, 0.5, 0], [0.34, -0.12, 0.05, 1.0, 0], [0.44, 0, 0.04, 1.5, 0], [0.6, 0, 0.03, 1.45, 0], [1, -0.1, 0, 0.95, 0]],
