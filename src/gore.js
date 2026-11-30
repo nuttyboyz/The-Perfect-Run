@@ -57,7 +57,7 @@ export class Gore {
   constructor(game) {
     this.g = game; this.scene = game.scene; this.pieces = []; this.pools = []; this.spurts = []; this.pend = new Map(); this.done = new Set(); this.cuts = [];
     this.blood = new THREE.MeshStandardMaterial({ color: 0x5a0606, roughness: 0.35, metalness: 0 });
-    this.wet = new THREE.MeshStandardMaterial({ color: 0x4a0507, roughness: 0.18, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
+    this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x7a1c18, roughness: 0.55, side: THREE.DoubleSide });
     this.core = new THREE.MeshStandardMaterial({ color: 0x3a0305, roughness: 0.3, side: THREE.DoubleSide });
     this.bone = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.5 });
@@ -70,6 +70,17 @@ export class Gore {
     this.poolG = ragged(40, 0.32, 0.7);
   }
   on() { return this.g.settings.gore !== false; }
+  /* Done ahead, in idle time, the first time each kind of body appears: its limb triangle lists, and the gore materials' shaders,
+     so the first cut in a fight costs no more than any other (locked-fps pass 2026-11-30). */
+  prewarm(rig) {
+    const key = rig.kind; if (!key || (this.warm || (this.warm = new Set())).has(key)) return; this.warm.add(key);
+    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    idle(() => { try {
+      if (!this.shadersWarm) { this.shadersWarm = true; const sc = new THREE.Scene(), gg = new THREE.PlaneGeometry(0.01, 0.01); for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone]) sc.add(new THREE.Mesh(gg, m)); sc.add(this.drops.clone()); sc.add(this.splats.clone()); if (this.g.renderer.compile) this.g.renderer.compile(sc, this.g.camera); }
+      for (let c = 1; c < GORE_BONES.length; c++) { const bone = rig.b && rig.b.get(GORE_BONES[c]); if (!bone) continue; const set = new Set(); bone.traverse((b) => { if (b.isBone) set.add(b); });
+        rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; cutList(G, sm.skeleton, set, GORE_BONES[c]); }); }
+    } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } });
+  }
 
   // A kill this machine dealt: decide the cut, show it, tell the others.
   killed(v, id) {

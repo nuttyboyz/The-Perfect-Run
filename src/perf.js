@@ -13,11 +13,11 @@
 // many metres of the camera. bloomDiv: bloom works at 1/N of the screen.
 // grass: share of grass and fern tufts drawn. fx: share of particles kept. lod: how far enemies keep their detailed bodies.
 export const TIERS = [
-  { name: 'Ultra', pr: 1.5, msaa: 4, bloom: true, bloomDiv: 2, shadow: 4096, every: 1, mobShadow: 40, grass: 1, fx: 1, lod: 1.2 },
-  { name: 'High', pr: 1.0, msaa: 4, bloom: true, bloomDiv: 2, shadow: 2048, every: 1, mobShadow: 26, grass: 1, fx: 1, lod: 1 },
-  { name: 'Medium', pr: 1.0, msaa: 2, bloom: true, bloomDiv: 3, shadow: 1024, every: 2, mobShadow: 16, grass: 0.8, fx: 0.85, lod: 0.85 },
-  { name: 'Low', pr: 0.85, msaa: 0, bloom: false, bloomDiv: 3, shadow: 1024, every: 2, mobShadow: 10, grass: 0.55, fx: 0.7, lod: 0.65 },
-  { name: 'Very low', pr: 0.72, msaa: 0, bloom: false, bloomDiv: 3, shadow: 512, every: 3, mobShadow: 0, grass: 0.35, fx: 0.5, lod: 0.5 },
+  { name: 'Ultra', pr: 1.5, msaa: 4, bloom: true, bloomDiv: 2, shadow: 4096, every: 1, mobShadow: 40, shadowK: 10, grass: 1, fx: 1, lod: 1.2 },
+  { name: 'High', pr: 1.0, msaa: 4, bloom: true, bloomDiv: 2, shadow: 2048, every: 1, mobShadow: 26, shadowK: 8, grass: 1, fx: 1, lod: 1 },
+  { name: 'Medium', pr: 1.0, msaa: 2, bloom: true, bloomDiv: 3, shadow: 1024, every: 2, mobShadow: 16, shadowK: 5, grass: 0.8, fx: 0.85, lod: 0.85 },
+  { name: 'Low', pr: 0.85, msaa: 0, bloom: false, bloomDiv: 3, shadow: 1024, every: 2, mobShadow: 10, shadowK: 3, grass: 0.55, fx: 0.7, lod: 0.65 },
+  { name: 'Very low', pr: 0.72, msaa: 0, bloom: false, bloomDiv: 3, shadow: 512, every: 3, mobShadow: 0, shadowK: 0, grass: 0.35, fx: 0.5, lod: 0.5 },
   { name: 'Lowest', pr: 0.6, msaa: 0, bloom: false, bloomDiv: 3, shadow: 512, every: 4, mobShadow: 0, grass: 0.2, fx: 0.35, lod: 0.4 },
   { name: 'Rescue', pr: 0.5, msaa: 0, bloom: false, bloomDiv: 3, shadow: 512, every: 6, mobShadow: 0, grass: 0, fx: 0.25, lod: 0.3 },
 ];
@@ -55,7 +55,7 @@ export class Governor {
   apply(t) {
     const g = this.g, T = TIERS[t], r = g.renderer;
     this.tier = t;
-    PERF.mobShadow = T.mobShadow; PERF.grass = T.grass; PERF.fx = T.fx; PERF.lod = T.lod; PERF.tier = T.name;
+    PERF.mobShadow = T.mobShadow; PERF.shadowK = T.shadowK ?? 8; PERF.grass = T.grass; PERF.fx = T.fx; PERF.lod = T.lod; PERF.tier = T.name;
     applyGrass(g.world);
     // Resolution.
     const pr = Math.min(window.devicePixelRatio || 1, T.pr) * (g.split ? 0.85 : 1);

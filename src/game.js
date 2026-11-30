@@ -88,7 +88,7 @@ export class Game {
     this.pad = opts.pad === 'kb' ? new KeyPad() : new PadInput(opts.pad === undefined ? 'any' : opts.pad);
     this.hitSrc = new Map();
     this.hitInfo = new Map(); // mob id -> { head, wk } of the player's last hit on it, for the Daily Challenges
-    this.settings = Object.assign({ quality: 'high', sens: 1, vol: 0.6, name: this.seat === 2 ? 'Player 2' : 'Runner' + Math.floor(Math.random() * 900 + 100), fps: false, roundLen: 10, hard: false, speed: 1, view: 'third', layout: 'ds', sensAds: 1, invertY: false, music: true, musicVol: 1, sfx: true, fov: 70, shake: true, gore: true, dmgNums: true, mu: 0 }, LS.get(this.lsKey('settings'), {}));
+    this.settings = Object.assign({ quality: 'high', sens: 1, vol: 0.6, name: this.seat === 2 ? 'Player 2' : 'Runner' + Math.floor(Math.random() * 900 + 100), fps: false, roundLen: 10, hard: false, speed: 1, view: 'third', layout: 'ds', sensAds: 1, invertY: false, music: true, musicVol: 1, sfx: true, fov: 70, shake: true, gore: true, fpsCap: 0, dmgNums: true, mu: 0 }, LS.get(this.lsKey('settings'), {}));
     if (this.seat === 1 && !this.isBot && Profile.playName()) this.settings.name = Profile.playName(); // signed-in players play under their profile name
     this.settings.roundLen = this.settings.roundLen === 0 ? 0 : 10; // 10-minute rounds, or 0 = Endless (Nutty 2026-11-05)
     if (this.isBot) Object.assign(this.settings, { name: 'CPU', vol: 0, view: 'first' });
@@ -1107,7 +1107,16 @@ export class Game {
   }
 
   // ---------------- main loop ----------------
+  /* Only the nearest few enemies cast a real shadow (PERF.shadowK by tier); the rest get the soft contact disc. 617 casters cost 22 ms a frame in the worst fight. */
+  pickShadows() {
+    const K = PERF.shadowK ?? 8, c = this.camera.position, L = this._shL || (this._shL = []); L.length = 0;
+    for (const v of this.views.mobs.values()) { v.shadPick = false; if (v.seen !== false) { v._sd = (v.x - c.x) ** 2 + (v.z - c.z) ** 2; L.push(v); } }
+    if (K > 0) { L.sort((a, b) => a._sd - b._sd); for (let i = 0; i < Math.min(K, L.length); i++) L[i].shadPick = true; }
+  }
+
   frame() {
+    /* frame cap (Settings > Frame cap): a steady 60 or 120 instead of a rate that swings with the fight */
+    const cap = +this.settings.fpsCap || 0; if (cap) { const t = performance.now(); if (this._capT && t - this._capT < 1000 / cap - 1.5) return; this._capT = t; }
     let dt = Math.min(0.05, this.clock.getDelta());
     /* a big kill: a third of a second with the world at 30% speed (Nutty 2026-11-29, the Dying Light notes). Only where you play alone: an online game keeps one clock for everyone */
     if (this.slowT > 0) { this.slowT -= dt; if (this.mode === 'game' && !this.paused && (this.party.kind === 'solo' || this.alone)) dt *= 0.3; }
@@ -1377,6 +1386,7 @@ export class Game {
       this.world.update(vdt, this.now, this.warmBudget(dt));
       this.ambient(dt);
     }
+    this.pickShadows();
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
     if (this.gore) this.gore.update(vdt);
@@ -1553,7 +1563,7 @@ export class Game {
       seen.add(row[0]);
       let v = this.views.mobs.get(row[0]);
       if (!v && made >= 6) continue; // (its id stays in `seen`, so nothing is removed and it is built next frame)
-      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
+      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
       v.apply(row);
     }
     this.mobHiOk = true;
@@ -1732,10 +1742,10 @@ export class Game {
     const cx = this.camera.position.x, cz = this.camera.position.z, reach = PERF.mobShadow;
     const k = (bd) => (reach <= 0 ? 1 : bd < reach - 5 ? 0 : bd > reach ? 1 : (bd - (reach - 5)) / 5);
     const W = this.world;
-    const put = (x, z, y, r) => {
+    const put = (x, z, y, r, own) => {
       const bd = Math.hypot(x - cx, z - cz);
       if (bd > 120) return;
-      const s = k(bd) * (1 - Math.max(0, Math.min(1, (bd - 95) / 25))); // and out altogether at the far edge of sight
+      const s = (own === false ? 1 : k(bd)) * /* (an enemy that was not picked to cast a real shadow gets the disc even up close) */ (1 - Math.max(0, Math.min(1, (bd - 95) / 25))); // and out altogether at the far edge of sight
       if (s <= 0.02) return;
       /* The disc lies flat, so on a hillside it is set at the highest ground it covers: its edge then floats a
          little on the downhill side, which cannot be seen (the edge has already faded out), where sinking into
@@ -1749,7 +1759,7 @@ export class Game {
       if (h4 > gy) gy = h4;
       C.add(x, gy, z, y, r, s);
     };
-    for (const v of this.views.mobs.values()) if (v.seen !== false) put(v.x, v.z, v.y - v.ground, (v.base.radius || 0.5) * (v.model.scale.x || 1));
+    for (const v of this.views.mobs.values()) if (v.seen !== false) put(v.x, v.z, v.y - v.ground, (v.base.radius || 0.5) * (v.model.scale.x || 1), v.shadPick);
     for (const v of this.views.npcs.values()) put(v.x, v.z, 0, 0.5);
     for (const v of this.views.dying) if (v.rig) put(v.x, v.z, Math.max(0, v.y - v.ground), (v.base.radius || 0.5) * 0.9);
     if (this.views.boss) { const b = this.views.boss; put(b.x, b.z, Math.max(0, (b.y || 0) - this.world.heightAt(b.x, b.z)), 1.5); }

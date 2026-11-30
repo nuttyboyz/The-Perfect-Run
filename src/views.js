@@ -281,7 +281,7 @@ export class MobView {
       const behind = d > 4 && (dx * _dir.x + dz * _dir.z) / d < -0.2;
       const far = behind ? 0.2 : d < 16 ? 0 : d < 36 ? 0.05 : d < 80 ? 0.12 : 0.3;
       // With three times the crowd on a bigger map, anything a long way off is not drawn at all (nearer on the lower graphics tiers).
-      const seen = d < 75 + 55 * Math.min(1, PERF.lod);
+      const seen = d < 70 + 35 * Math.min(1, PERF.lod); /* (locked-fps pass 2026-11-30: was 75 + 55; far bodies cost draw calls for a few pixels) */
       if (seen !== this.seen) { this.seen = seen; this.model.visible = seen; }
       if (this.rig.setLod) this.rig.setLod(d);
       const st = { speed: frozen || stag ? 0 : speed, attack: this.anim, frozen, hit, stagger: stagStart, block: (this.flags & 128) !== 0, hpow: hit ? Math.min(2.2, 0.8 + hpDrop * 4) : 1, wind: this.base.slam ? MOB_WIND_BIG : MOB_WIND };
@@ -317,7 +317,7 @@ export class MobView {
     // Every enemy shows its health once you are close enough; hurt ones stay visible from further away, champions always.
     const bd = Math.hypot(this.x - camera.position.x, this.z - camera.position.z);
     // Only enemies near the camera cast shadows (the frame-rate governor sets how near).
-    const shad = bd < PERF.mobShadow;
+    this.bd = bd; const shad = bd < PERF.mobShadow && !!this.shadPick; /* (and only the nearest few: Game.pickShadows, locked-fps pass 2026-11-30) */
     if (shad !== this.shad) {
       if (!this.shMeshes) { this.shMeshes = []; this.model.traverse((o) => { if (o.isMesh && o.castShadow) this.shMeshes.push(o); }); }
       this.shad = shad;
