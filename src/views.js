@@ -46,8 +46,10 @@ function setBar(bar, frac, camera, always) {
   const w = bar.userData.width;
   bar.userData.fg.scale.x = Math.max(0.001, w * frac);
   bar.userData.fg.position.x = -(w - w * frac) / 2;
-  bar.quaternion.copy(camera.quaternion);
+  /* faces the eye whichever way the body is turned (it copied the camera's turn straight into the body's own frame, so the bar was seen square-on only by a body facing north or south and went edge-on, down to a pixel wide, for one facing east or west: kit round 7) */
+  if (bar.parent) { bar.parent.getWorldQuaternion(_barQ).invert(); bar.quaternion.copy(_barQ).multiply(camera.quaternion); } else bar.quaternion.copy(camera.quaternion);
 }
+const _barQ = new THREE.Quaternion();
 
 export class RemotePlayerView {
   constructor(scene, id, p) {
