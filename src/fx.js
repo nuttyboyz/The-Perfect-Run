@@ -259,8 +259,8 @@ export class FX {
   }
   releaseLight(l) { if (l) { l.userData.owner = null; l.userData.life = 0; l.intensity = 0; } }
 
-  decal(p, tex, size, dur, { color = 0xffffff, additive = false, opacity = 1, rot = Math.random() * 6.28, grow = 0 } = {}) {
-    const m = new THREE.MeshBasicMaterial({
+  decal(p, tex, size, dur, { color = 0xffffff, additive = false, opacity = 1, rot = Math.random() * 6.28, grow = 0, lit = false } = {}) {
+    const m = new (lit ? THREE.MeshLambertMaterial : THREE.MeshBasicMaterial)({ /* (lit: takes the sun and the shade like the ground under it, so blood does not glow like paint) */
       map: tex, color, transparent: true, depthWrite: false, opacity,
       blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending,
       polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4,
@@ -749,7 +749,7 @@ export class FX {
     // The splat lands a step away in the spray direction; a glancing hit does not always leave one.
     if (k > 0.35 || Math.random() < 0.5) {
       const d = rnd(0.3, 1.3) + k * 0.6;
-      this.decal([p[0] + dir[0] * d + rnd(-0.3, 0.3), 0, p[2] + dir[2] * d + rnd(-0.3, 0.3)], TX.bloodDecal(), rnd(1.0, 1.6) + k * 0.8, 20, { opacity: 0.9 });
+      this.decal([p[0] + dir[0] * d + rnd(-0.3, 0.3), 0, p[2] + dir[2] * d + rnd(-0.3, 0.3)], TX.bloodDecal(), rnd(1.0, 1.6) + k * 0.8, 20, { opacity: 0.85, color: 0x9a8a8a, lit: true });
     }
   }
 
@@ -794,7 +794,7 @@ export class FX {
     /* the splat lands past the body, in line with the cut; a light blow does not always leave one, and aliens leave none of ours */
     if (mat === 'flesh' && !col && Math.random() < 0.3 + 0.3 * k) {
       const d = rnd(0.9, 2.2) + 0.5 * k;
-      this.decal([p[0] + dx * d + rnd(-0.25, 0.25), 0, p[2] + dz * d + rnd(-0.25, 0.25)], TX.bloodDecal(), rnd(0.8, 1.3) + k * 0.5, 16, { opacity: 0.85 });
+      this.decal([p[0] + dx * d + rnd(-0.25, 0.25), 0, p[2] + dz * d + rnd(-0.25, 0.25)], TX.bloodDecal(), rnd(0.8, 1.3) + k * 0.5, 16, { opacity: 0.8, color: 0x9a8a8a, lit: true }); /* (lit and a shade darker: in full sun the unlit splat read as bright red paint) */
     }
   }
 
