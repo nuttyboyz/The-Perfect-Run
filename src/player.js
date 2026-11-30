@@ -2526,7 +2526,7 @@ export class LocalPlayer {
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur); }
-      g.fx.shockwave(c, 3.4, 0xfff2c0, 0.32); g.fx.impact(c, [1, 0.97, 0.78]); g.fx.impact(c, [1, 1, 1]);
+      g.fx.shockwave([c[0], this.pos.y, c[2]], 3.4, 0xfff2c0, 0.32, 0.05); g.fx.impact(c, [1, 0.97, 0.78]); g.fx.impact(c, [1, 1, 1]);
       g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18);
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
       if (g.flashScreen) g.flashScreen(0.18);
