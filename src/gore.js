@@ -36,8 +36,8 @@ export function pickCut(K, lat, ax, r, rs) {
     if (z === 'head') return [1, 0];
     if (z === 'arm') return [arm(bs), 0];
     if (z === 'leg') return [heavy || r < 0.5 ? leg(bs) : 0, 0];
-    if (r < (heavy ? 0.3 : 0.14)) return [1, 0];
-    if (r < (heavy ? 0.6 : 0.3)) return [arm(bs), 0];
+    if (r < (heavy ? 0.3 : 0.25)) return [1, 0]; /* (about one blade kill in four takes the head, critic review 6) */
+    if (r < (heavy ? 0.6 : 0.4)) return [arm(bs), 0];
     if (heavy && r < 0.72) return [leg(bs), 0];
     return [0, 0];
   }

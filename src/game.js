@@ -2812,7 +2812,7 @@ export class Game {
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
     if (this._strike) { const v = this._strike; this._strike = null; if (v === t.view && o.sd) { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0), K = v.hdK || {}; const dead = t.kind === 'mob' && v.hp <= 0.0101 && !v.mini && !(v.flags & 128) && !v.base.bomb && !v.fly;
-        if (dead) { v.preDie = performance.now(); if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
+        if (dead) { v.preDie = performance.now(); v.preDieN = 2 + 3 * (this._pdK = this._pdAt === this.now ? (this._pdK || 0) + 1 : 0); this._pdAt = this.now; /* (critic review 6: the body is held still for the 2 frames the weapon is held on it, then goes; bodies killed by one swing go 3 frames apart, not all at once) */ if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
         else v.rig.strike(o.sd[0] * cs - o.sd[2] * sn, o.sd[1], o.sd[0] * sn + o.sd[2] * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, false); } }
   }
 

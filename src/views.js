@@ -254,7 +254,7 @@ export class MobView {
   update(dt, world, camera, fx) {
     /* A blow that should have killed it (game.js damage sets preDie): the fall starts at once, here, and carries on from the dying list
        when the death comes back from the sim a few frames later. If no death comes within 0.45 s it was not a kill: back on its feet. */
-    if (this.preDie != null && this.rig) { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; }
+    if (this.preDie != null && this.rig) { if (this.preDieN > 0) { this.preDieN--; return; } /* (held as it stood while the weapon is held on it) */ if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; }
     /* Hit stop: the instant a blow lands, the struck body stops dead for a heartbeat (the same beat the player's own
        swing hangs for, player.js hitStop), so blade and body read as one collision instead of passing through
        each other. Everything freezes together: stride, swing, the capture, the drift toward the host's position. */
