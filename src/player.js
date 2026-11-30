@@ -366,7 +366,7 @@ export class LocalPlayer {
     }
     if (this.meleePending > 0) {
       this.meleePending -= dt;
-      if (this.meleePending <= 0) { if (this.weapon.summon) this.staffSlam(); else if (this.weapon.heal) this.staffHeal(); else this.meleeHit(); }
+      if (this.meleePending <= 0) { if (this.weapon.summon) this.staffSlam(); else if (this.weapon.heal) this.staffHeal(); else { this.meleeHit(); const S = this.meleeSl; if (S && ++S.i < 3) this.meleePending = S.d; else this.meleeSl = null; } }
     }
     this.tickSpecials(dt);
     // Abilities.
@@ -779,6 +779,9 @@ export class LocalPlayer {
     this.meleeT = Math.max(0.2, wp.rate / this.stats.rate);
     { const mvH = MELEE_V2 ? moveOf(wp, this.meleeMove) : null; /* the hit lands as the blade comes through the target: each move says when (a V3 swing's wind-up is longer) */
       this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(0.42, Math.max(0.12, this.meleeT * mvH.hit)) : Math.min(0.3, Math.max(0.1, this.meleeT * 0.38)); }
+    { /* first person only (Nutty 2026-11-30): a sweep is checked in three slices as the blade crosses the screen, from the side it comes from to the side it goes to, so it cleaves through a crowd in order */
+      const mvS = MELEE_V2 && wp.kind === 'melee' && !wp.cane && !wp.summon && !wp.heal ? moveOf(wp, this.meleeMove) : null, fpS = this.game.settings.view === 'first' || !!this.game.fpNow;
+      this.meleeSl = null; if (fpS && mvS && mvS.fp && mvS.type !== 'thrust' && this.meleePending > 0.06) { const d = Math.min(0.05, this.meleeT * 0.06); this.meleeSl = { i: 0, d, seen: new Set(), any: false, n: 0 }; this.meleePending -= d; } }
     this.game.audio.play('swing');
     this.game.emitFx(['melee', q10(this.pos.x), q10(this.pos.z), Math.round(this.yaw * 100), wp.id]);
   }
@@ -825,6 +828,7 @@ export class LocalPlayer {
     const hot = this.wf; // Flaming Weapons: the fire reaches past the blade
     const arc = (Math.min(360, hs.arc * rm * (hot ? FLAME.arc : 1)) * Math.PI) / 180 / 2, reach = wp.range * rm * hs.reach * (hot ? FLAME.reach : 1), dmgMul = hs.dmg;
     let hitAny = false, n = 0;
+    const SL = this.meleeSl;
     /* The way the blade is travelling as it lands, in the world: across (the move's own sweep; + = toward the player's left), down or up, and into the target. A thrust drives straight in. */
     let sd = null; if (MELEE_V2 && wp.kind === 'melee' && !wp.cane) { const mv = moveOf(wp, this.meleeMove), k = mv.k, sk = mv.sk || [1, 2], a = k[sk[0]], b = k[sk[1]], thr = mv.type === 'thrust';
       const ax = thr ? 0 : Math.max(-1, Math.min(1, b[1] - a[1])), ay = thr ? 0 : Math.max(-1, Math.min(1, (b[2] - a[2]) * 0.7)), fw = thr ? 1 : 0.4, sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), L = Math.hypot(ax, ay, fw) || 1;
@@ -837,16 +841,20 @@ export class LocalPlayer {
       let da = Math.atan2(dx, dz) - this.yaw;
       da = Math.atan2(Math.sin(da), Math.cos(da));
       if (Math.abs(da) > arc && d > 0.6) continue;
+      if (SL) { if (SL.seen.has(t)) continue; if (sd) { const sn0 = Math.sin(this.yaw), cs0 = Math.cos(this.yaw), ax0 = sd[0] * cs0 - sd[2] * sn0, dd0 = Math.hypot(dx, dz) || 1, lat = (dx * cs0 - dz * sn0) / dd0 * Math.sign(ax0 || 1), u = d <= 0.6 ? 0 : Math.asin(Math.max(-1, Math.min(1, lat))) / Math.max(0.2, arc); /* -1 where the blade comes from, +1 where it goes */
+          if (SL.i === 0 ? u > -1 / 3 : SL.i === 1 ? (u <= -1 / 3 || u > 1 / 3) : u <= 1 / 3) continue; } else if (SL.i !== 1) continue; SL.seen.add(t); }
       const kb = wp.kb || (wp.id === 'axe' ? 10 : 5);
       const dd = Math.hypot(dx, dz) || 1;
       // A wide swing can hit a whole crowd: only the first few hits get numbers, blood and sound.
       // Where the crosshair is on the body picks the hit zone: head = critical, legs = weakest.
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
-      g.damage(t, wp.dmg * dmgMul * this.wd(wp) * (ZONE_K[zone] || 1), { kx: dx / dd * kb, kz: dz / dd * kb, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n >= 4, wf: hot, sd });
+      let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
+      g.damage(t, wp.dmg * dmgMul * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
-    if (hot) { const f = this.forward(), c = [this.pos.x + f[0] * reach * 0.6, this.pos.y + 1.1 * (g.duel ? DUEL.size : 1), this.pos.z + f[2] * reach * 0.6]; for (let i = 0; i < g.fx.n(12); i++) g.fx.fire.emit({ p: [c[0] + rnd(-reach, reach) * 0.35, c[1] + rnd(-0.4, 0.4), c[2] + rnd(-reach, reach) * 0.35], v: [f[0] * rnd(2, 6), rnd(0.5, 2.5), f[2] * rnd(2, 6)], life: rnd(0.2, 0.42), s0: rnd(0.4, 0.8), s1: 0.1, c0: [1, 0.5, 0.1, 0.8], c1: [0.9, 0.14, 0.02, 0] }); }
+    if (hot && (!SL || SL.i === 1)) { const f = this.forward(), c = [this.pos.x + f[0] * reach * 0.6, this.pos.y + 1.1 * (g.duel ? DUEL.size : 1), this.pos.z + f[2] * reach * 0.6]; for (let i = 0; i < g.fx.n(12); i++) g.fx.fire.emit({ p: [c[0] + rnd(-reach, reach) * 0.35, c[1] + rnd(-0.4, 0.4), c[2] + rnd(-reach, reach) * 0.35], v: [f[0] * rnd(2, 6), rnd(0.5, 2.5), f[2] * rnd(2, 6)], life: rnd(0.2, 0.42), s0: rnd(0.4, 0.8), s1: 0.1, c0: [1, 0.5, 0.1, 0.8], c1: [0.9, 0.14, 0.02, 0] }); }
+    if (SL) { SL.n += n; if (hitAny && SL.any) hitAny = false; else if (hitAny) SL.any = true; } /* (the sound, shake and view punch come once a swing, on first contact) */
     if (hitAny) { g.audio.play('hit_melee'); g.shake(Math.min(0.45, 0.08 + wp.dmg / 450)); this.hitStop = (g.settings.view === 'first' || g.fpNow) ? 0.03 : Math.min(0.1, 0.045 + wp.rate * 0.035); /* (first person: just a tick, never a hang: Nutty 2026-11-30) */
       if (sd) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw); g.kick(-(sd[0] * cs - sd[2] * sn), sd[1], 0.014 + Math.min(0.022, wp.rate * 0.016)); } } // a heavy weapon landing is felt, and the blade bites
   }

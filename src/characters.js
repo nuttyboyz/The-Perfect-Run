@@ -707,8 +707,15 @@ export class CharacterRig {
       } else if (this.firstPerson) {
         // First person: the weapon lives in the camera's frame, arms reach for it.
         const eye = this.eyeWorld();
-        const bob = moving ? Math.sin(this.t * (st.sprint ? 13 : 9)) * (st.sprint ? 0.014 : 0.007) : Math.sin(this.t * 1.6) * 0.002;
-        const bobX = moving ? Math.cos(this.t * (st.sprint ? 6.5 : 4.5)) * 0.008 : 0;
+        let bob = moving ? Math.sin(this.t * (st.sprint ? 13 : 9)) * (st.sprint ? 0.014 : 0.007) : Math.sin(this.t * 1.6) * 0.002;
+        let bobX = moving ? Math.cos(this.t * (st.sprint ? 6.5 : 4.5)) * 0.008 : 0;
+        { /* the weapon trails the look a touch and settles back (first person only, Nutty 2026-11-30): turn right and it lags to the left, look up and it dips */
+          const f = V(0, 0, 1).applyQuaternion(aimQ), yw = Math.atan2(f.x, f.z), pt = Math.asin(Math.max(-1, Math.min(1, f.y))), S = this._sw || (this._sw = { y: yw, p: pt, x: 0, z: 0 });
+          let dy = yw - S.y; dy = Math.atan2(Math.sin(dy), Math.cos(dy)); const dp = pt - S.p; S.y = yw; S.p = pt;
+          const ad = 1 - (st.ads || 0), kd = Math.min(1, dt * 9);
+          const iv = dt > 1e-4 ? 1 / dt : 0; S.x += (Math.max(-0.03, Math.min(0.03, -dy * iv * 0.008)) - S.x) * kd; S.z += (Math.max(-0.02, Math.min(0.02, -dp * iv * 0.006)) - S.z) * kd; /* (eye space +x is the left of the view: turning left (yaw up) leaves the weapon to the right) */
+          if (dt > 0 && ad > 0.01) { bobX += S.x * ad; } }
+        bob += (this._sw ? this._sw.z : 0) * (1 - (st.ads || 0));
         const K = this.k; // a duel-sized fighter holds its (equally enlarged) weapon proportionally further out
         if (isGun) {
           // Fist weapons: both wrists up ahead of you. Pulse Cannon: braced low on the right shoulder, barrel out in front.
