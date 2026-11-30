@@ -795,7 +795,8 @@ export class CharacterRig {
             if (wd.fist) {
               // Both fists up and forward, blades pointing out ahead.
               const bareG = wd.id === 'bare' && !st.sprint, FG = globalThis.__fistG || [-0.15, 0.46, -0.45]; /* bare hands: both fists up in front of the chin, knuckles tipped up, forearms rising from the bottom of the view */
-              gp = eye.clone().add(V(0, (st.sprint ? -0.42 : bareG ? FG[0] : -0.3) + bob, st.sprint ? 0.34 : bareG ? FG[1] : 0.4).multiplyScalar(K).applyQuaternion(aimQ));
+              const fbk = st.sprint ? 0 : (this._bk || 0); /* guarding: both fists come up in front of the face */
+              gp = eye.clone().add(V(0, (st.sprint ? -0.42 : bareG ? FG[0] : -0.3) + bob + 0.13 * fbk, (st.sprint ? 0.34 : bareG ? FG[1] : 0.4) - 0.05 * fbk).multiplyScalar(K).applyQuaternion(aimQ));
               gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(st.sprint ? 0.25 : bareG ? FG[2] : -0.12, 0, 0, 'YXZ')));
             } else {
             const R0 = globalThis.__fpR || FP_REST; gp = eye.clone().add(V(R0.p[0] + bobX, R0.p[1] + bob, R0.p[2]).multiplyScalar(K).applyQuaternion(aimQ));
@@ -808,7 +809,7 @@ export class CharacterRig {
               if (ng) gq.multiply(_edgeFP);
             }
             if (!wd.shield && (this._bk || 0) > 0.01) { /* guard (Nutty 2026-11-30, every melee weapon on the aim button): the weapon comes up across the view, hilt low on the right, the blade rising to the upper left, the edge toward the enemy; __fpG tunes it [x, y, z, pitch, yaw, roll] */
-              const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__fpG || (twoH ? [-0.06, -0.24, 0.62, -0.95, 0.75, 0.25] : [-0.14, -0.22, 0.56, -0.95, 0.7, 0.2]);
+              const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__fpG || (twoH ? [-0.12, -0.22, 0.58, -0.5, 1.4, 0.3] : [-0.2, -0.2, 0.5, -0.5, 1.4, 0.3]); /* (tuned on the laptop film 2026-11-30: lying diagonally across the view, lower right to upper left, grip and forearm in frame) */
               gp.lerp(eye.clone().add(V(G[0] + bobX * 0.3, G[1] + bob * 0.3, G[2]).multiplyScalar(K).applyQuaternion(aimQ)), s);
               const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(G[3], G[4], G[5], 'YXZ'))); if (ng) qg.multiply(_edgeFP); gq.slerp(qg, s); }
             if (st.sprint) { gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.2, 0.5, 'YXZ'))); if (ng) gq.multiply(_edgeFP); }
@@ -981,6 +982,7 @@ export class CharacterRig {
       if (!this.firstPerson || isGun || !(melee > 0 || (this._bk || 0) > 0.02)) { this._wrRoll = null; this._wrAx = null; } /* (the roll and tilt below run on from frame to frame only through a swing or a guard) */
       if (this.firstPerson && !isGun && !wd.bow && !wd.fist && !wd.halves && !globalThis.__noWrist) {
         const lo = B.get(gripH + 'ForeArm'), ha = B.get(gripH + 'Hand'), mid = B.get(gripH + 'HandMiddle1'), lim = globalThis.__wristLim ?? 0.42, kn = new THREE.Vector3();
+        const gq0 = gq.clone(), gp0 = gp.clone(), gF0 = gripF.clone(), gP0 = gripP.clone(), hp0 = ha ? ha.getWorldPosition(new THREE.Vector3()) : null; /* (kept to smooth the wrist's correction below) */
         if (lo && ha && mid && !globalThis.__noRoll) { /* first the blade is rolled about its own length until the back of the fist lies along the forearm: where the blade points is untouched, only which way its edge faces */
           const hpW = ha.getWorldPosition(new THREE.Vector3()), u = hpW.clone().sub(lo.getWorldPosition(new THREE.Vector3())).normalize(), bzW = V(0, 0, 1).applyQuaternion(gq).normalize();
           mid.getWorldPosition(kn).sub(hpW).normalize(); const up_ = u.clone().addScaledVector(bzW, -u.dot(bzW)), kp = kn.clone().addScaledVector(bzW, -kn.dot(bzW));
@@ -998,7 +1000,14 @@ export class CharacterRig {
           new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true);
           ms0 = mainGrab();
         }
-      }
+        if (hp0 && !globalThis.__noWrSmooth) { /* The wrist's correction (roll + tilt) is eased from frame to frame, never more than ~8 degrees a frame: where the limit switches
+             from rolling to tilting the weapon (a fully cocked wrist late in a cut) the raw correction could leap 80 degrees in one frame (laptop film 2026-11-30). */
+          const C = gq.clone().multiply(gq0.clone().invert()), aI = aimQ.clone().invert(), Cr = aI.clone().multiply(C).multiply(aimQ), P = this._wrC;
+          let Cs = Cr; if (P) { const d = 2 * Math.acos(Math.min(1, Math.abs(P.dot(Cr)))), mx = 0.14; if (d > mx) Cs = P.clone().slerp(Cr, mx / d); }
+          this._wrC = Cs.clone(); const Cw = aimQ.clone().multiply(Cs).multiply(aI);
+          if (P && Cs !== Cr) { gq.copy(Cw).multiply(gq0); gp.copy(gp0).sub(hp0).applyQuaternion(Cw).add(hp0); gripF.copy(gF0).applyQuaternion(Cw); gripP.copy(gP0).applyQuaternion(Cw);
+            new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true); ms0 = mainGrab(); } }
+      } else this._wrC = null;
       follow(ms0);
       // Left hand: support point or free. With a shield: held at the side, or raised square in front of the chest to block.
       const supP = wd.cane ? (melee > 0 ? V(0, 0, 0.34) : null) : wd.support;
