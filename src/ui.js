@@ -1248,7 +1248,7 @@ export class UI {
     bind('set-layout', 'layout', 'select'); bind('set-sens-ads', 'sensAds'); bind('set-invert', 'invertY', 'check'); bind('set-music', 'music', 'check'); bind('set-music-vol', 'musicVol');
     bind('set-sfx', 'sfx', 'check'); bind('set-ui-scale', 'uiScale'); bind('set-cb', 'cb', 'select'); bind('set-xh', 'xh', 'select'); bind('set-xh-col', 'xhCol', 'select'); bind('set-xh-size', 'xhSize');
     this.$$('#set-nav button').forEach((b) => (b.onclick = () => { g.audio.play('ui'); this.setCat(b.dataset.cat); }));
-    this.applyLook(); bind('set-fov', 'fov'); bind('set-shake', 'shake', 'check'); bind('set-dmgnums', 'dmgNums', 'check'); bind('set-hitdir', 'hitDir', 'check');
+    this.applyLook(); bind('set-fov', 'fov'); bind('set-shake', 'shake', 'check'); bind('set-gore', 'gore', 'check'); bind('set-dmgnums', 'dmgNums', 'check'); bind('set-hitdir', 'hitDir', 'check');
     this.$('#set-view').onchange = (e) => this.setView(e.target.value);
     // Controls screen: pictures of each device, remapping. Remaps are saved with the settings.
     if (g.seat === 1) { loadBinds(g.settings.binds); applyBindLabels(); }
@@ -1415,7 +1415,7 @@ export class UI {
     set('set-music', S.music !== false); { const mv = $('set-music-vol'); if (mv) { mv.disabled = S.music === false; mv.closest('.field').classList.toggle('off', S.music === false); } } set('set-music-vol', S.musicVol ?? 1, 'music-vol-val', Math.round((S.musicVol ?? 1) * 100) + '%');
     set('set-sfx', S.sfx !== false);
     set('set-fov', S.fov || 70, 'fov-val', String(Math.round(S.fov || 70)));
-    set('set-shake', S.shake !== false); set('set-dmgnums', S.dmgNums !== false); set('set-hitdir', S.hitDir !== false);
+    set('set-shake', S.shake !== false); set('set-gore', S.gore !== false); set('set-dmgnums', S.dmgNums !== false); set('set-hitdir', S.hitDir !== false);
     set('set-vol', S.vol, 'vol-val', Math.round(S.vol * 100) + '%');
     this.setState();
   }

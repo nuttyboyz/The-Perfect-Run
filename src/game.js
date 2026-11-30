@@ -8,6 +8,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { FX } from './fx.js';
+import { Gore } from './gore.js';
 import { Elements } from './elements.js';
 import { World } from './world.js';
 import { LocalPlayer, flashSize } from './player.js';
@@ -55,7 +56,7 @@ import { Dailies } from './dailies.js';
 import { Ach } from './achievements.js';
 import { ChestFx } from './chest.js';
 import { MutatorFx } from './mufx.js';
-import { MU, MU_MASK, muList, muOn, JACKPOT, PINATA, NECRO, LOWGRAV, JACKPOT_EVERY, BULLET_TIME, DRUNK, DRUNK_DMG } from './mutators.js';
+import { MU, MU_MASK, muList, muOn, JACKPOT, PINATA, NECRO, LOWGRAV, BIG_HEAD, JACKPOT_EVERY, BULLET_TIME, DRUNK, DRUNK_DMG } from './mutators.js';
 
 const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
@@ -87,7 +88,7 @@ export class Game {
     this.pad = opts.pad === 'kb' ? new KeyPad() : new PadInput(opts.pad === undefined ? 'any' : opts.pad);
     this.hitSrc = new Map();
     this.hitInfo = new Map(); // mob id -> { head, wk } of the player's last hit on it, for the Daily Challenges
-    this.settings = Object.assign({ quality: 'high', sens: 1, vol: 0.6, name: this.seat === 2 ? 'Player 2' : 'Runner' + Math.floor(Math.random() * 900 + 100), fps: false, roundLen: 10, hard: false, speed: 1, view: 'third', layout: 'ds', sensAds: 1, invertY: false, music: true, musicVol: 1, sfx: true, fov: 70, shake: true, dmgNums: true, mu: 0 }, LS.get(this.lsKey('settings'), {}));
+    this.settings = Object.assign({ quality: 'high', sens: 1, vol: 0.6, name: this.seat === 2 ? 'Player 2' : 'Runner' + Math.floor(Math.random() * 900 + 100), fps: false, roundLen: 10, hard: false, speed: 1, view: 'third', layout: 'ds', sensAds: 1, invertY: false, music: true, musicVol: 1, sfx: true, fov: 70, shake: true, gore: true, dmgNums: true, mu: 0 }, LS.get(this.lsKey('settings'), {}));
     if (this.seat === 1 && !this.isBot && Profile.playName()) this.settings.name = Profile.playName(); // signed-in players play under their profile name
     this.settings.roundLen = this.settings.roundLen === 0 ? 0 : 10; // 10-minute rounds, or 0 = Endless (Nutty 2026-11-05)
     if (this.isBot) Object.assign(this.settings, { name: 'CPU', vol: 0, view: 'first' });
@@ -191,6 +192,7 @@ export class Game {
     this.scene.add(this.hemi);
     this.scene.fog = new THREE.FogExp2(0x333344, 0.012);
     this.fx = new FX(this.scene, this.camera, this.q);
+    this.gore = new Gore(this); /* heads and limbs come off (gore.js; Settings > Gore) */
     this.contact = new ContactShadows(this.scene); // the soft patch under every body the sun's shadow map cannot reach
     this.muFx = new MutatorFx(this);
     this.el = new Elements(this.fx, this.scene);
@@ -1096,6 +1098,7 @@ export class Game {
     for (const v of this.views.players.values()) v.dispose();
     for (const v of this.views.mobs.values()) v.dispose();
     for (const v of this.views.dying) v.dispose();
+    if (this.gore) this.gore.clear();
     for (const v of this.views.npcs.values()) v.dispose();
     if (this.views.boss) this.views.boss.dispose();
     if (this.views.demon) this.views.demon.dispose();
@@ -1376,6 +1379,7 @@ export class Game {
     }
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
+    if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
     if (this.views.boss) { this.views.boss.update(vdt, this.world, this.camera, this.fx); this.bossLaserFx(); }
     if (this.views.demon) this.views.demon.update(vdt, this.world, this.camera, this.fx);
@@ -1875,7 +1879,7 @@ export class Game {
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
             if (mine && this.now - (this.slowAt || -9) > 3.5 && ((K.melee && (K.w >= 1.5 || K.zone === 'head')) || (K.gun && K.w >= 1.9) || v.base.boss || v.elite)) { this.slowAt = this.now; this.slowT = 0.3; } }
-          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) this.views.dying.push(v); else v.dispose(); // a piñata bursts: no body left
+          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
         /* Every player sees a coin for every kill, whoever made it, and each picks up their own (Nutty 2026-11-18): coins are not shared and never taken from a teammate. */
@@ -2410,6 +2414,7 @@ export class Game {
       case 'nk': { const pm = Vault.deathPortal(this, 10); pm.set(P(0)); pm.burst(); this.fx.shockwave(P(0), 10, 0x2bff5a, 0.5); this.audio.play('thunder', 0.5 * vol); break; } /* Finger of Death let go: the portal flares where it was */
       case 'nd': { for (let i = 0; i + 3 < a.length; i += 4) Vault.soul(this, P(i), a[i + 3] / 10); this.audio.play('necro_fall', vol); break; }
       case 'nr': { const until = this.now + 10; Vault.raise(this, () => (v.alive && this.now < until && this.views.players.get(v.id) === v ? [v.pos.x, v.pos.y, v.pos.z] : null), 10); this.audio.play('necro_rise', vol); break; }
+      case 'gr': { if (!muOn(BIG_HEAD) && !muOn(LOWGRAV)) this.gore.remote(a[0], a[1], [a[2] / 100, a[3] / 100, a[4] / 100]); break; } /* another player's kill took a head or limb off (gore.js) */
       case 'tf': { // Tesla Fence: 1 = first post, 2 = both posts (strung), 3 = health % and where it was hit, 0 = destroyed
         const m = this._fences || (this._fences = new Map());
         let h = m.get(v); if (h && !h.alive) h = null;
