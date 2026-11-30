@@ -100,11 +100,11 @@ export class Gore {
       const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; /* (the full-detail mesh, whatever the distance) */
       const parts = cutList(G, sm.skeleton, set, GORE_BONES[code]); if (!parts.length) return;
       const P = G.attributes.position, UV = G.attributes.uv, mats = Array.isArray(sm.material) ? sm.material : [sm.material];
-      sm.updateMatrixWorld(true); sm.skeleton.update();
-      for (const pt of parts) { const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
+      sm.updateMatrixWorld(true); sm.skeleton.update(); const g0 = sm.geometry; sm.geometry = G; /* (applyBoneTransform reads the skin weights of sm.geometry: a body far away wears a lighter LOD mesh, whose vertices do not match the full mesh cut here) */
+      try { for (const pt of parts) { const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
         for (let j = 0; j < n; j++) { const i = pt.verts[j]; _v.fromBufferAttribute(P, i); sm.applyBoneTransform(i, _v); _v.applyMatrix4(sm.matrixWorld).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
         const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
-        const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = true; piece.add(m); }
+        const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = true; piece.add(m); } } finally { sm.geometry = g0; }
     });
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true); /* (gone from the body; its children go with it) */
     const R = H * (code === 1 ? 0.034 : code >= 4 ? 0.04 : 0.027);
