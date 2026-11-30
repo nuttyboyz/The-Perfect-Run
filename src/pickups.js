@@ -115,7 +115,7 @@ export class HealthPickups {
       const m = new THREE.Mesh(cg, cm); m.scale.setScalar(n === 1 ? 1 : 1.15);
       m.position.set(x, y + 1, z); g.scene.add(m);
       this.coins.push({ m, x: px, z: pz, y, fx: x, fz: z, t: 0, val: each + (i === 0 ? extra : 0), ph: Math.random() * 6, tier: 0 });
-      g.fx.glow.emit({ p: [px, y + 0.4, pz], life: 0.2, s0: 0.25, s1: 0.08, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] });
+      g.fx.glow.emit({ p: [px, y + 0.4, pz], life: 0.15, s0: 0.1, s1: 0.03, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] });
     }
     if (this.coins.length > COIN_SOFT) this.mergeCoins();
   }
