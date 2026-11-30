@@ -17,6 +17,7 @@ import { solidOf } from './solid.js';
 import { MocapLayer, MOCAP, mocapReady } from './mocap.js';
 import { muOn, BIG_HEAD, HEAD_SCALE } from './mutators.js';
 import { WING_KINDS, wingParts } from './mobwings.js';
+import { deathKind } from './gore.js';
 
 // h: standing height in metres. hunch: forward lean of the spine (radians).
 // float: hover height for spirits. bulk: horizontal thickening.
@@ -1630,6 +1631,7 @@ export class MobRig {
     /* Which way the blow travelled, in this body's own frame (x to its left, y up, z forward), and whether it landed on the head (Nutty 2026-11-25: bodies are thrown the way the blade went, as in Dying Light). No direction given: shoved straight back, tipping to a random side. */
     if (st.hit || st.stagger) { if (st.hx !== undefined) { this.flX = st.hx; this.flY = st.hy; this.flZ = st.hz; this.flHead = st.hzone === 'head' ? 1.7 : st.hzone === 'leg' ? 0.5 : 1; } else { this.flX = (Math.random() < 0.5 ? 0.38 : -0.38); this.flY = 0; this.flZ = -1; this.flHead = 1; } }
     if (st.stagger) this.flImp += this.look.slam ? 0.5 : 1.4; // a staggering hit rocks the whole body
+    if (st.openStart) { this.opT = 0; this.opPend = true; } /* a perfect parry threw it open (views.js st.open): kept until the next pose, even on a far body that skips frames */
     // Motion state from the transform the view just set: smoothed speed (jittery snapshot
     // interpolation would otherwise make the stride stutter), turn rate, a slower speed for acceleration.
     const root = this.root, yaw = root.rotation.y;
@@ -1644,7 +1646,7 @@ export class MobRig {
     // Distant or off-screen mobs animate at a lower rate (far = seconds between updates).
     this.acc += dt;
     if (far && this.acc < far) return;
-    dt = this.posed ? this.acc : dt; this.posed = true; this.acc = 0; // (the first pose takes one plain frame, not the head start acc was given)
+    dt = this.posed ? this.acc : dt; this.posed = true; this.acc = 0; if (this.opT !== undefined) this.opT += dt; // (the first pose takes one plain frame, not the head start acc was given)
     const L = this.look, S = this.stride, b = this.b;
     const frozen = !!st.frozen, rs = root.scale.x || 1;
     const sp = L.fly || frozen ? 0 : this.spf, sl = sp / rs; // gait speed, in the rig's own metres
@@ -1665,7 +1667,7 @@ export class MobRig {
     } else if (this.tail.length) animateTail(this.model, this.t, dt, 0, this.yr, 1.6);
     // ---- attack timeline: anticipation, fast strike with overshoot, recovery (own clock, not the noisy network value) ----
     const a = Math.min(1, st.attack || 0);
-    if (a > 0.7 && this.atkArm) { this.atkArm = false; this.atkT = 0; this.atkKind = (st.kind | 0) || (L.oneHand && L.slam ? 1 : 0); this.atkN++;
+    if (a > 0.7 && this.atkArm && !(st.open > 0)) { this.atkArm = false; this.atkT = 0; this.atkKind = (st.kind | 0) || (L.oneHand && L.slam ? 1 : 0); this.atkN++;
       /* a swing recorded from an actor, where there is one for what this body holds: the last of its wind-up is fitted to the time the blow takes to land */
       if (this.atkDur0 === undefined) this.atkDur0 = this.atkDur; const mc = this.pickMove(); if (this.mc && this.mo) this.mo.cut();
       this.mc = mc; if (mc) { this.mcWind = st.wind || (L.slam ? MOB_WIND_BIG : MOB_WIND); this.mcPre = Math.min(mc.hit, this.mcWind * (L.slam ? 1.1 : 1.35)); this.atkDur = this.mcWind + (mc.dur - mc.hit); } else this.atkDur = this.atkDur0;
@@ -1673,6 +1675,7 @@ export class MobRig {
     let u = -1; this.trailU = 0; let plantK = -1, plantSide = 1, plantL = 0;
     if (this.atkT >= 0) { this.atkT += dt; if (this.atkT >= this.atkDur) { this.atkT = -1; this.mc = null; } else u = this.atkT / this.atkDur; }
     if (st.stagger && this.mc && !L.slam) { this.atkT = -1; this.mc = null; u = -1; if (this.mo) this.mo.cut(0.2); } /* a staggering hit stops a man-sized enemy's swing (sim.js takes the blow away too) */
+    if (this.opPend) { this.opPend = false; this.atkT = -1; this.mc = null; u = -1; this.rc = null; if (this.mo) this.mo.cut(0.1); } /* thrown open: whatever swing it was in is gone, at once, whatever its size */
     /* struck hard: a recorded flinch from the side the blow came from, under the spring that rocks the body */
     if ((st.stagger || (st.hit && (st.hpow || 1) > 1.25)) && this.mo && mocapReady.v && !NO_MOCAP.v && !this.mc && !L.float && !L.fly && !this.hover && !L.slam && this.lod < 2) {
       const hx = st.hx || 0, set = MV_HIT[Math.abs(hx) < 0.35 ? 'f' : hx > 0 ? 'r' : 'l'], rc = MOCAP[set[(this.atkN + (this.hitN = (this.hitN | 0) + 1)) % set.length]]; if (rc) { if (this.rc) this.mo.cut(0.1); this.rc = rc; this.rcT = 0; } }
@@ -1794,6 +1797,11 @@ export class MobRig {
     rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4, fT * 0.5, roll * 0.35 + fR * 0.5);
     rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4, (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
     rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
+    /* Thrown open by a perfect parry (guard impact): torso bent back, head back, with a jolt as it lands; laid over whatever the pose is
+       (mocap or hand-built), so it works on every body. Bosses, giants and slam bodies open about 40%; flyers are only knocked back. */
+    const opFly = !!(L.fly || L.float || this.hover || this.wings), opS = (String(this.kind || '').startsWith('boss') || L.slam || L.h >= 3.4) ? 0.4 : 1;
+    const opK = (st.open || 0) * ss(this.opT || 0, 0, 0.06) * opS, opA = opK * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, (this.opT || 0) / 0.28)));
+    if (opA > 0.001) { rv(N.sp1, -0.3 * opA, 0, 0); rv(N.sp2, -0.24 * opA, 0, 0); if (!opFly) { rv(N.neck, -0.18 * opA, 0, 0); rv(N.head, -0.32 * opA, 0, 0); } }
     chain(N.sp2, N.neck, N.head, N.lsh, N.rsh);
     // Arms.
     if (mcOn && N.rh && !frozen && this.lod < 2 && this.sup) { const T = this.atkT, W = this.mcWind; /* (the arm is an actor's cast, and the wrist levels the staff at the target as the hand-built one did) */
@@ -1863,13 +1871,18 @@ export class MobRig {
       const hip = side > 0 ? N.lul : N.rul, knee = side > 0 ? N.lll : N.rll, hit = Math.max(0, cy) * mv;
       rv(hip, -0.3 * hit, 0, 0.18 * side * hit); rv(knee, 0.4 * hit, 0, 0); rv(N.sp, 0, 0, -0.14 * side * hit);
     }
+    if (opA > 0.001 && !opFly) { /* the arms flung wide and up, the weapon hand carried back over the shoulder; then a stumble of a step or two backward */
+      rv(N.lua, -1.45 * opA, -0.8 * opA, 0); rv(N.rua, -1.6 * opA, 0.8 * opA, 0); rv(N.lfa, -0.35 * opA, 0, 0); rv(N.rfa, -0.4 * opA, 0, 0);
+      const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
+    { const tz = st.open > 0 ? 0.3 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.5) : 0, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
+      this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 14 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
     // Weight thrown into a strike, recoil from a hit.
     /* A stride under the strike (Nutty 2026-11-24): the front foot goes out with the knee bent, the back leg trails, the hips sink. */
     let sink = 0;
     const planted = plantK >= 0 && !L.float && !L.fly && !this.hover && !frozen && this.lod < 2 && sp < 0.6 && !PLANT_OFF.v;
     if (stride && !planted && !L.float && !L.fly && !this.hover) { const k = Math.abs(stride), fu = stride > 0 ? N.lul : N.rul, fk = stride > 0 ? N.lll : N.rll, bu = stride > 0 ? N.rul : N.lul, bk = stride > 0 ? N.rll : N.lll;
       rv(fu, -0.55 * k, 0, 0); rv(fk, 0.6 * k, 0, 0); rv(bu, 0.32 * k, 0, 0); rv(bk, 0.16 * k, 0, 0); sink = 0.034 * this.h * k * k; } /* (pitch + tips the top forward, so a leg, hanging below its joint, swings BACK with +: the front thigh takes -, a knee flexes with +) */
-    this.lungeZ = lunge - flinch * 0.1 * this.h * fBack;
+    this.lungeZ = lunge - flinch * 0.1 * this.h * fBack - (this.opZ || 0);
     if (!this.hover) this.pivot.position.set(flinch * 0.14 * this.h * this.flX, -sink - Math.max(0, flinch) * 0.05 * this.h * fDown, this.lungeZ); /* (the feet give with the blow: a step to the side it was struck toward, a dip under a downward one) */
     if (planted) this.plantFeet(plantSide, plantK, plantL);
     this.fitShield(dt, st);
@@ -1919,6 +1932,11 @@ export class MobRig {
   //   fold    a thrust: doubles over the point, hangs a moment, slides off backward
   //   (else)  hit from the front falls back, from behind falls forward: a recorded fall where there is one, turned toward the blow
   // Flyers fold their wings and tumble out of the sky. The body lies where it fell for a few seconds before it sinks. Returns true while still playing.
+  dieKind(dk) { /* sets up a death kind (gore.js deathKind); 'drop' is the leg fall, faster and over the side the leg went from */
+    let T = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : dk === 'slump' ? 0.78 : dk === 'knock' ? 0.62 : this.look.slam ? 0.85 : 0.55;
+    if (dk === 'drop') { dk = 'leg'; T = 0.4; this.kside = this.gore === 5 ? 1 : -1; } /* (kside > 0: the left leg is the one gone) */
+    this.dk = dk; this.fallT = T;
+  }
   die(dt) {
     const first = this.dieT < 0, L = this.look;
     if (first) {
@@ -1928,25 +1946,22 @@ export class MobRig {
       const K = this.kill || {}, X = this.flX || 0, Y = this.flY || 0, Z = this.flZ ?? -1, wt = K.w || 1, air = !!(L.fly || L.float || this.hover || this.wings);
       this.fallDir = Math.abs(X) > 0.2 ? Math.sign(X) : Math.random() < 0.5 ? 1 : -1;
       const big = !!L.slam || this.look.h >= 3.4; /* (a giant is not thrown about like a man) */
-      let dk = '';
-      if (air) dk = '';
-      else if ((wt >= 1.9 || (!K.gun && wt >= 1.5 && Y > -0.5)) && !big) dk = 'launch';
-      else if (Y < -0.5) dk = 'crush';
-      else if (K.zone === 'head' && K.gun) dk = 'head';
-      else if (K.zone === 'leg') dk = 'leg';
-      else if (Math.abs(X) > 0.55 || K.zone === 'arm') dk = 'spin';
-      else if (K.melee && Z < -0.8 && Math.abs(X) < 0.3 && K.thrust) dk = 'fold';
-      this.dk = dk;
+      /* which death (gore.js deathKind, Left 4 Dead 2-style on top of the recorded falls): a leg gone drops it at once, a head gone or burst
+         collapses it where it stands, a heavy blunt blow launches it, a heavy melee blow from the side knocks it sideways off its feet */
+      const dk = air ? '' : deathKind(K, X, Y, Z, this.gore | 0, big);
+      this.gk = this.gore | 0; this.dAir = air; this.dBig = big;
       const r = Math.random();
       this.fallKind = L.fly ? 2 : dk ? 0 : fast ? (r < 0.8 ? 1 : 2) : Z > 0.3 ? 1 : 0; /* (0 onto its back, 1 onto its face, 2 onto its side) */
       this.slide = fast ? Math.min(2.2, this.spf * 0.25) * this.h * 0.5 : 0;
-      this.fallT = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : L.slam ? 0.85 : 0.55;
       this.impact = false;
       this.kx = X; this.kz = Z; this.kw = wt; this.kside = Math.random() < 0.5 ? 1 : -1;
+      this.dieKind(dk);
       /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
       this.dmc = null; this.mc = null; this.rc = null;
-      if (!dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : Z > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
+      if (!this.dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : Z > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
     }
+    else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
+      this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.kx, this.flY || 0, this.kz, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); } }
     this.dieT += dt;
     const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0; /* (a thrust: held on the point first) */
     const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
@@ -1965,6 +1980,12 @@ export class MobRig {
     else if (dk === 'leg') { rx = 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = 0.2 * this.look.h * e; limp = 0.6; }
     else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * 1.15 * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
     else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
+    else if (dk === 'slump') { /* no head: the knees go and it drops straight down onto them, then tips over, slack */
+      const sink = ss(tf, 0, T * 0.45), tip = ss(tf, T * 0.3, T * 1.05);
+      rx = (Z < -0.3 ? -1.45 : 1.45) * (f > 1e-3 ? tip / f : 0); rz = 0.12 * d * (f > 1e-3 ? tip / f : 0); my = -0.3 * this.look.h * sink * (1 - tip); mz = (Z < -0.3 ? -0.1 : 0.12) * this.look.h * tip; limp = 0.3; }
+    else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
+      const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = (0.9 + 0.5 * this.kw) * this.h, q = 1 - Math.exp(-tf * 4);
+      rx = back ? -0.3 : 0.3; rz = -1.45 * sg; mx = sg * far * q * 0.7; mz = Z * far * q * 0.25; my = Math.sin(Math.PI * p) * 0.16 * this.h * (p < 1 ? 1 : 0); limp = 1.2; }
     piv.rotation.order = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; /* (turned first, then tipped over: the body always ends flat on the ground whichever way the blow span it) */
     const blendIn = ss(t, 0, 0.12); // continue smoothly from the pose the mob died in
     piv.rotation.x = (this.rot0 * (1 - blendIn) + rx * f * blendIn);
@@ -1992,6 +2013,9 @@ export class MobRig {
       if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
         const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.15; /* (once down the body stays as it landed: the head no longer lifts back up, critic rule 18) */
         if (dk === 'head') { pitch(neck, (back ? 0.5 : -0.4) * hit); chain(neck, head); pitch(head, (back ? 0.75 : -0.6) * hit); pitch(sp2, (back ? 0.2 : -0.2) * hit); } /* (+ = thrown back) */
+        else if (dk === 'slump') { const kn = ss(tf, 0, T * 0.35) * (1 - ss(tf, T * 0.9, T * 1.8) * 0.55), k = hit * ease; pitch(sp1, (Z < -0.3 ? 0.15 : -0.3) * k); chain(sp1, sp2); pitch(sp2, (Z < -0.3 ? 0.1 : -0.25) * k);
+          for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.85 * kn); chain(ul, ll); pitch(ll, 1.6 * kn); } } /* (the knees buckle under it) */
+        else if (dk === 'knock') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, Fx * 0.35 * sg * k, Fy * 0.35 * sg * k, Fz * 0.35 * sg * k); chain(sp1, sp2); rotVec(sp2, Fx * 0.25 * sg * k, Fy * 0.25 * sg * k, Fz * 0.25 * sg * k); } /* (bent round the blow) */
         else if (dk === 'crush') { const k = hit * ease; pitch(sp, -0.3 * k); chain(sp, sp1, sp2); pitch(sp1, -0.35 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head); pitch(head, -0.5 * k);
           const kn = Math.sin(Math.PI * Math.min(1, p)) * 1.0; for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.9 * kn); chain(ul, ll); pitch(ll, 1.7 * kn); } }
         else if (dk === 'fold') { const k = ss(t, 0, 0.12) * (1 - ss(tf, 0.05, T * 0.9) * 0.75); pitch(sp, -0.35 * k); chain(sp, sp1, sp2); pitch(sp1, -0.4 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder')); pitch(head, -0.4 * k);
@@ -2000,7 +2024,7 @@ export class MobRig {
         else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, 0, -sg * 0.5 * k, 0); chain(sp1, sp2); rotVec(sp2, 0, -sg * 0.4 * k, 0); chain(sp2, neck, head); rotVec(head, 0, sg * 0.5 * k, 0); } /* (the shoulders are turned by it, the head left behind) */
         chain(sp, sp1, sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder'));
       }
-      if (!dmc && dk !== 'crush' && dk !== 'launch') { /* the knees give first, so no body goes over stiff as a plank: bent past 20 degrees before the trunk is half way down (critic rule 17), a little bend left as it lies */
+      if (!dmc && dk !== 'crush' && dk !== 'launch' && dk !== 'slump') { /* the knees give first, so no body goes over stiff as a plank: bent past 20 degrees before the trunk is half way down (critic rule 17), a little bend left as it lies */
         const kk = ss(tf, 0, T * 0.4) * (1 - ss(tf, T, T * 1.8) * 0.45), lg = dk === 'leg' ? (this.kside > 0 ? 'Right' : 'Left') : null;
         for (const sd of ['Left', 'Right']) { if (dk === 'leg' && sd !== lg) continue; const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); if (!ul || !ll) continue; pitch(ul, -0.42 * kk); chain(ul, ll); pitch(ll, 0.85 * kk); }
       }

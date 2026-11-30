@@ -2423,7 +2423,8 @@ export class Game {
       case 'nk': { const pm = Vault.deathPortal(this, 10); pm.set(P(0)); pm.burst(); this.fx.shockwave(P(0), 10, 0x2bff5a, 0.5); this.audio.play('thunder', 0.5 * vol); break; } /* Finger of Death let go: the portal flares where it was */
       case 'nd': { for (let i = 0; i + 3 < a.length; i += 4) Vault.soul(this, P(i), a[i + 3] / 10); this.audio.play('necro_fall', vol); break; }
       case 'nr': { const until = this.now + 10; Vault.raise(this, () => (v.alive && this.now < until && this.views.players.get(v.id) === v ? [v.pos.x, v.pos.y, v.pos.z] : null), 10); this.audio.play('necro_rise', vol); break; }
-      case 'gr': { if (!muOn(BIG_HEAD) && !muOn(LOWGRAV)) this.gore.remote(a[0], a[1], [a[2] / 100, a[3] / 100, a[4] / 100]); break; } /* another player's kill took a head or limb off (gore.js) */
+      case 'pr': { this.openView(a[0] === 'B' ? this.views.boss : a[0] === 'D' ? this.views.demon : this.views.mobs.get(a[0]), a[1] / 10); break; } /* another player's perfect parry: that attacker is thrown open here too */
+      case 'gr': { if (!muOn(BIG_HEAD) && !muOn(LOWGRAV)) this.gore.remote(a[0], a[1], [a[2] / 100, a[3] / 100, a[4] / 100], a[5] ? 1 : 0); break; } /* another player's kill took a head or limb off (gore.js) */
       case 'tf': { // Tesla Fence: 1 = first post, 2 = both posts (strung), 3 = health % and where it was hit, 0 = destroyed
         const m = this._fences || (this._fences = new Map());
         let h = m.get(v); if (h && !h.alive) h = null;
@@ -2646,6 +2647,15 @@ export class Game {
     return r;
   }
 
+  /* A perfect parry (player.js calls g.parryOpen(t, dur)): the attacker is thrown open at once, in the style of a guard impact. Its weapon is
+     knocked back, arms flung wide, torso and head back, a stumble backward; it hangs open for dur seconds, then recovers into its guard
+     (views.js passes st.open to the rig, mobrig.js draws it). t = a target from targets(), a mob or the boss. Every client sees it ('pr'). */
+  parryOpen(t, dur) {
+    if (!t || !(dur > 0)) return; const boss = t.kind === 'boss', v = boss ? (t.view || this.views.boss) : t.view || this.views.mobs.get(t.id); if (!v) return;
+    this.openView(v, dur); this.emitFx(['pr', boss ? t.id || 'B' : t.id, Math.round(dur * 10)]);
+  }
+  openView(v, dur) { if (!v || !(dur > 0)) return; v.openUntil = this.now + dur; v.openAt = this.now; v.openDur = dur; v.openNew = true; }
+
   damage(t, dmg, o = {}) {
     const p = this.player;
     const pos = o.at || [t.x, t.y + t.h * 0.7, t.z];
@@ -2656,7 +2666,11 @@ export class Game {
     if (t.view && t.kind !== 'player') { const v = t.view, h = v.hd || (v.hd = [0, 0, 0]); if (o.sd) { h[0] = o.sd[0]; h[1] = o.sd[1]; h[2] = o.sd[2]; } else { const dx = t.x - p.pos.x, dz = t.z - p.pos.z, dd = Math.hypot(dx, dz) || 1; h[0] = dx / dd; h[1] = 0; h[2] = dz / dd; } v.hdT = performance.now(); v.hdZ = o.zone || (o.head ? 'head' : '');
       /* what dealt it, for the way the body goes down if this is the blow that kills (mobrig.js die): a gun or not, and how heavy */
       { const wp = p.weapon, shot = !o.sd && (o.zone !== undefined || o.head !== undefined) && wp && wp.kind === 'gun', K = v.hdK || (v.hdK = {}); K.gun = shot; K.melee = !!o.sd; K.thrust = !!o.sd && Math.abs(o.sd[1]) < 0.25 && !!p.stab;
-        K.hv = !!o.sd && !!wp && wp.kind === 'melee' && (wp.twoHanded || wp.dmg >= 100); /* a heavy blade, for gore.js */ K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ; } }
+        K.hv = !!o.sd && !!wp && wp.kind === 'melee' && (wp.twoHanded || wp.dmg >= 100); /* a heavy blade, for gore.js */ K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ;
+        /* Left 4 Dead 2-style gore and deaths (gore.js pickCut / deathKind): what kind of weapon, how far, and which side of the body the shot landed on */
+        const wid = wp && wp.id || '', mel = !!o.sd && !!wp && wp.kind === 'melee'; K.saw = mel && wid === 'chainsaw'; K.bl = mel && (!!wp.blunt || /^(warhammer|lucille|sledge|bat|baton|pipe|wrench|crowbar|mace|club|maul|hammer|bare|healstaff|zombiestaff)$/.test(wid));
+        K.lt = mel && !K.saw && (!!wp.fist || wid === 'knife' || wid === 'whip' || wp.dmg < 40); K.pel = shot && wp.pellets > 1 ? 1 : 0; K.proj = shot && !!wp.proj; K.dist = Math.hypot(t.x - p.pos.x, t.z - p.pos.z);
+        { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0); const px = pos.isVector3 ? pos.x : pos[0], pz = pos.isVector3 ? pos.z : pos[2]; K.ax = ((px - t.x) * cs - (pz - t.z) * sn) || 0; } } }
     // Physical power-ups: Killer Instinct crits, Executioner finishes the wounded, Heavy Rounds shove.
     if (!o.chain) { // the other duelist is an enemy like any other: crits, executes and shoves land on them too (Nutty 2026-11-11)
       if (p.stats.crit && Math.random() < p.stats.crit) { dmg *= 2; o = { ...o, crit: true }; }

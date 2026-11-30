@@ -24,7 +24,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
-const PARRY = { window: 0.22, mul: 1 }; // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
+const PARRY = { window: 0.22, mul: 1, stun: 1.6, stunBig: 0.7, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const v3 = () => new THREE.Vector3();
@@ -231,7 +231,7 @@ export class LocalPlayer {
     const aimBtn = adsBtn || input.keys.has('PadClose');
     // Bullet Time mutator: holding aim slows the world (the host reads this flag), and in the air it holds you there.
     this.btHold = muOn(BULLET_TIME) && adsBtn && this.alive && !this.out;
-    this.blockStep(dt, adsBtn && !!this.weapon.shield);
+    this.blockStep(dt, adsBtn && this.weapon.kind === 'melee' && !this.weapon.summon && !this.weapon.heal); /* every melee weapon guards on the aim button (Nutty 2026-11-30); the staffs keep their own use */
     const wantAds = adsBtn && this.weapon.kind === 'gun' && !this.weapon.eyes && !this.board && !this.climb && !this.sprinting && !this.dash;
     this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * (wantAds ? this.weapon.hand || 11 : 12)); // heavier guns come up to the eye slower
     this.aimIn += ((aimBtn ? 1 : 0) - this.aimIn) * Math.min(1, dt * 11);
@@ -259,7 +259,7 @@ export class LocalPlayer {
     const sprint = k.has('ShiftLeft') || k.has('ShiftRight') || !!input.padSprint;
     this.sprinting = sprint && f > 0.3;
     if (this.stagT > 0) this.stagT -= dt;
-    const speed = (sprint && f > 0.3 ? CONFIG.sprint : CONFIG.walk) * this.stats.speed * (this.hasteUntil > g.now ? 1.45 : 1) * (1 - 0.35 * this.ads) * (this.spinMove || 1) * (this.stagT > 0 ? 0.35 : 1) * (this.slowUntil > g.now ? 0.55 : 1) * (muOn(LOWGRAV) ? LOWGRAV_WALK : 1); // Low Gravity: a slightly slower, floatier stride
+    const speed = (sprint && f > 0.3 ? CONFIG.sprint : CONFIG.walk) * this.stats.speed * (this.hasteUntil > g.now ? 1.45 : 1) * (1 - 0.35 * this.ads) * (this.spinMove || 1) * (this.stagT > 0 ? 0.35 : 1) * (this.blocking && !this.weapon.shield ? 0.6 : 1) * (this.slowUntil > g.now ? 0.55 : 1) * (muOn(LOWGRAV) ? LOWGRAV_WALK : 1); // Low Gravity: a slightly slower, floatier stride
     const fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
     let mx = fx * f - fz * s, mz = fz * f + fx * s;
     const ml = Math.hypot(mx, mz);
@@ -358,7 +358,7 @@ export class LocalPlayer {
     const wp = this.weapon;
     this.gunSpin(dt, wp, (input.mouseDown || input.padFire) && !this.dash && this.reloadT <= 0);
     if (wp.bow) this.bowStep(dt, input);
-    else if ((input.mouseDown || input.padFire) && this.fireCd <= 0 && !this.dash && (!this.blocking || wp.shield)) { /* a sword-and-shield can thrust from behind the raised shield */
+    else if ((input.mouseDown || input.padFire) && this.fireCd <= 0 && !this.dash && (!this.blocking || wp.shield || this.game.now - (this.parryT ?? -9) < PARRY.chain)) { /* (straight after a parry the counter-attack comes out even with the guard still held) */ /* a sword-and-shield can thrust from behind the raised shield */
       if (wp.kind === 'melee') this.melee();
       else this.shoot(); // every weapon keeps attacking while the trigger is held
     } else if (wp.tap && input.mouseClicked && this.fireCd > 0 && this.game.now - (this.tapT || -9) >= (wp.tapMin || TAP_MIN) && !this.dash && !this.blocking && this.reloadT <= 0) {
@@ -849,7 +849,8 @@ export class LocalPlayer {
       // Where the crosshair is on the body picks the hit zone: head = critical, legs = weakest.
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
-      g.damage(t, wp.dmg * dmgMul * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
+      const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
+      g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
@@ -2513,18 +2514,32 @@ export class LocalPlayer {
     { const gg = this.game, v = typeof src === 'number' ? gg.views.mobs.get(src) : src === 'B' ? gg.views.boss : null, at = from || (v ? [v.x, v.z] : null);
       if (at) { const dx = at[0] - this.pos.x, dz = at[1] - this.pos.z, l = Math.hypot(dx, dz); if (l > 0.05 && (dx * Math.sin(this.yaw) + dz * Math.cos(this.yaw)) / l < -0.17) return false; } }
     const g = this.game, B = this.block, c = [this.pos.x + Math.sin(this.yaw) * 0.6, this.pos.y + 1.2, this.pos.z + Math.cos(this.yaw) * 0.6];
+    const wpB = this.weapon, shieldB = !!wpB.shield;
     if (B.t <= PARRY.window && g.now - (this.parryT || -9) > 0.3) {
+      /* Perfect parry: the blow is knocked aside the instant it lands, the attacker is thrown open (arms wide, reeling back) and stunned,
+         takes extra damage while open, and you can strike straight away (Nutty 2026-11-30). */
       this.parryT = g.now;
       if (g.dailyOn && g.dailyOn()) Dailies.add('parries');
       const t = g.attackerTarget(src);
-      if (t) g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: (t.x - this.pos.x) * 2, kz: (t.z - this.pos.z) * 2, head: true });
-      g.fx.shockwave(c, 3, 0xffe9a8, 0.3); g.fx.impact(c, [1, 0.95, 0.7]);
-      g.audio.play('deflect', 1); g.shake(0.25);
+      if (t) { const big = t.kind === 'boss' || (t.r || 0) >= 1, dur = big ? PARRY.stunBig : PARRY.stun;
+        g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: (t.x - this.pos.x) * 3, kz: (t.z - this.pos.z) * 3, head: true, snare: dur });
+        if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
+        (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
+        if (g.parryOpen) g.parryOpen(t, dur); }
+      g.fx.shockwave(c, 3.4, 0xfff2c0, 0.32); g.fx.impact(c, [1, 0.97, 0.78]); g.fx.impact(c, [1, 1, 1]);
+      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18);
+      this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
+      if (g.flashScreen) g.flashScreen(0.18);
       g.ui.damageNumber(g.project(c), 'PARRY', 'crit');
     } else {
+      /* A plain block: the weapon takes the blow. A shield stops it; a weapon turns most of it aside and you are rocked back a step. */
       g.fx.impact(c, [0.8, 0.85, 1]);
-      g.audio.play('deflect', 0.5);
+      g.audio.play('deflect', shieldB ? 0.5 : 0.7); if (!shieldB) g.audio.play('clang', 0.45);
       this.blockHit = (this.blockHit || 0) + 1;
+      const fx0 = from || g.attackerPos && g.attackerPos(src);
+      if (fx0) { const ax = this.pos.x - fx0[0], az = this.pos.z - (fx0.length > 2 ? fx0[2] : fx0[1]), al = Math.hypot(ax, az) || 1, push = shieldB ? 1.2 : 2.2; this.vel.x += ax / al * push; this.vel.z += az / al * push; }
+      g.kick(0, -1, shieldB ? 0.01 : 0.018); g.shake(shieldB ? 0.05 : 0.09);
+      if (!shieldB) { this.blockChip = amount * 0.2; return 'chip'; }
     }
     return true;
   }
@@ -2532,7 +2547,7 @@ export class LocalPlayer {
   takeDamage(amount, src, from) {
     const g = this.game;
     if (!this.alive) return false;
-    if (this.tryBlock(amount, src, from)) return false;
+    { const bl = this.tryBlock(amount, src, from); if (bl === 'chip') amount = this.blockChip; else if (bl) return false; } /* (a weapon guard lets a fifth of the blow through; a shield or a parry stops it all) */
     if (src === 'gv') { this.invulnUntil = 0; this.shield.until = 0; this.endEye(); } // the Gravity Gun's blast on the other duelist is lethal: nothing stops it
     if (this.invulnUntil && g.now < this.invulnUntil) return false;
     if (src !== 'gv' && this.rocks && this.rocks.n > 0 && this.rocks.fx.alive) {

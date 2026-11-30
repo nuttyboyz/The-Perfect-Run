@@ -188,6 +188,12 @@ export class RemotePlayerView {
 
 const _dir = new THREE.Vector3();
 const _tb = new THREE.Vector3(), _tt = new THREE.Vector3(), MOB_TRAIL = [0.95, 0.9, 0.8];
+/* Thrown open by a perfect parry (Game.parryOpen sets openNew/openDur on the view): st.open is 1 while open, easing out over the last 0.25 s,
+   and st.openStart is true on the frame it begins (the rig drops any swing in progress, as a stagger does). Counted on the view's own clock. */
+function openState(v, st, dt) {
+  if (v.openNew) { v.openNew = false; v.openL = v.openDur || 0; st.openStart = true; }
+  if (v.openL > 0) { v.openL -= dt; const k = Math.min(1, Math.max(0, v.openL / 0.25)); st.open = k * k * (3 - 2 * k); } else st.open = 0;
+}
 export class MobView {
   constructor(scene, row, tint) {
     this.scene = scene;
@@ -286,6 +292,7 @@ export class MobView {
       if (this.rig.setLod) this.rig.setLod(d);
       const st = { speed: frozen || stag ? 0 : speed, attack: this.anim, frozen, hit, stagger: stagStart, block: (this.flags & 128) !== 0, hpow: hit ? Math.min(2.2, 0.8 + hpDrop * 4) : 1, wind: this.base.slam ? MOB_WIND_BIG : MOB_WIND };
       /* the blow's direction (Game.damage leaves it on this view: world x, y, z and when), turned into this body's own frame */
+      openState(this, st, dt);
       if ((hit || stagStart) && this.hd && performance.now() - this.hdT < 700) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw), h = this.hd; st.hx = h[0] * cs - h[2] * sn; st.hy = h[1]; st.hz = h[0] * sn + h[2] * cs; st.hzone = this.hdZ; }
       if (this.fly) {
         // Wing beat and body pitch follow the climb or dive.
@@ -459,7 +466,7 @@ export class BossView {
     this.model.rotation.y = this.yaw + this.spin;
     this.anim = Math.max(0, this.anim - dt * 1.5);
     const hit = this.hp < (this.lastHp ?? this.hp) - 0.02; this.lastHp = this.hp;
-    if (this.rig) this.rig.update({ speed: this.def.visitor ? 0 : speed, attack: this.spin ? 1 : this.anim, hit, kind: this.idx === 6 ? this.flag : 0 }, dt, false); // The Visitor glides: no walk cycle
+    if (this.rig) { const st = { speed: this.def.visitor ? 0 : speed, attack: this.spin ? 1 : this.anim, hit, kind: this.idx === 6 ? this.flag : 0 }; openState(this, st, dt); this.rig.update(st, dt, false); } /* The Visitor glides: no walk cycle */
     else this.model.userData.anim({ speed, attack: this.anim }, dt, this.t);
     if (this.def.visitor && this.rig && this.rig.b) {
       // The Visitor holds its blaster out like any gunman: upper arm forward and down, forearm straight at its target, recoil on each shot.
