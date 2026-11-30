@@ -1698,7 +1698,7 @@ export class Game {
     const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM); m.position.copy(bp).addScaledVector(to, r); m.position.y = Math.max(bp.y - 0.25, Math.min(bp.y + 0.2, at[1]));
     /* faces the eye, turned to the cut's own slant as the eye sees it */
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), to).normalize(), sx = sd[0] * right.x + sd[2] * right.z, ang = Math.atan2(sd[1], sx);
-    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.42, 0.045, 1); m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
+    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.26, 0.032, 1); m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
   }
 
   /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
@@ -2825,7 +2825,7 @@ export class Game {
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
     if (this._strike) { const v = this._strike; this._strike = null; if (v === t.view && o.sd) { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0), K = v.hdK || {}; const dead = t.kind === 'mob' && v.hp <= 0.0101 && !v.mini && !(v.flags & 128) && !v.base.bomb && !v.fly;
-        if (dead) { v.preDie = performance.now(); v.preDieN = 2 + 3 * (this._pdK = this._pdAt === this.now ? (this._pdK || 0) + 1 : 0); this._pdAt = this.now; /* (critic review 6: the body is held still for the 2 frames the weapon is held on it, then goes; bodies killed by one swing go 3 frames apart, not all at once) */ if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
+        if (dead) { v.preDie = performance.now(); if (v.bar) v.bar.visible = false; /* (no health bar left hanging over a body killed in one blow, critic review 6) */ v.preDieN = 2 + 3 * (this._pdK = this._pdAt === this.now ? (this._pdK || 0) + 1 : 0); this._pdAt = this.now; /* (critic review 6: the body is held still for the 2 frames the weapon is held on it, then goes; bodies killed by one swing go 3 frames apart, not all at once) */ if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
         else v.rig.strike(o.sd[0] * cs - o.sd[2] * sn, o.sd[1], o.sd[0] * sn + o.sd[2] * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, false); } }
   }
 
