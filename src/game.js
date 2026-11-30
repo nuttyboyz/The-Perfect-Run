@@ -1116,7 +1116,7 @@ export class Game {
 
   frame() {
     /* frame cap (Settings > Frame cap): a steady 60 or 120 instead of a rate that swings with the fight */
-    const cap = +this.settings.fpsCap || 0; if (cap) { const t = performance.now(); if (this._capT && t - this._capT < 1000 / cap - 1.5) return; this._capT = t; }
+    const cap = +this.settings.fpsCap || 0; if (cap) { const t = performance.now(), I = 1000 / cap; if (this._capN && t < this._capN - 1) return; this._capN = this._capN ? Math.max(this._capN + I, t - I) : t + I; } else this._capN = 0; /* (paced against a running target, not the last frame: on a 144 Hz screen a cap of 60 used to give 48 fps and 120 gave about 108; now they average 60 and 120) */
     let dt = Math.min(0.05, this.clock.getDelta());
     /* a big kill: a third of a second with the world at 30% speed (Nutty 2026-11-29, the Dying Light notes). Only where you play alone: an online game keeps one clock for everyone */
     this.now += dt;
