@@ -138,14 +138,19 @@ export class Gore {
      were not the ones the game draws with and the real compile still came on the first gore frame. And a thrown limb wears the body's own
      material on a plain (unskinned) mesh, a shader variant nothing had built. Both are now compiled against the real scene. */
   prewarm(rig) {
-    const key = rig.kind; if (!key || (this.warm || (this.warm = new Set())).has(key)) return; this.warm.add(key);
+    /* (keyed by the body's own meshes, not its kind: one kind has many looks (a grunt is a dozen different people), each with its own materials
+       and geometry, and only the first look of each kind used to be warmed: the first head cut of any other look compiled 1-5 programs, 300 ms
+       the first time, headshot check 2026-11-30) */
+    const key = rig.kind && rig.kind + ':' + (rig.full || rig.bodies || []).map((gq) => gq.uuid || (gq.geometry && gq.geometry.uuid)).join(','); if (!key || (this.warm || (this.warm = new Set())).has(key)) return; this.warm.add(key);
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
     idle(() => { try {
       const R = this.g.renderer, sc = new THREE.Scene(), gg = this.capG;
       if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
       const seen = new Set(); rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; for (const m of (Array.isArray(sm.material) ? sm.material : [sm.material])) if (m && !seen.has(m)) { seen.add(m); sc.add(new THREE.Mesh(gg, m)); } }); /* (the body's materials on an unskinned mesh: what a thrown limb is drawn with) */
       for (const o of sc.children) o.visible = true;
-      if (sc.children.length && R && R.compile) R.compile(sc, this.g.camera, this.scene);
+      if (sc.children.length && R && R.compile) { /* into the same target the real frame draws into (the composer's buffer), or the programs differ in their colour output and are built again on the first cut */
+        const prev = R.getRenderTarget(), C = this.g.composer; R.setRenderTarget(C ? C.readBuffer : null);
+        try { R.compile(sc, this.g.camera, this.scene); } finally { R.setRenderTarget(prev); } }
       for (let c = 1; c < GORE_BONES.length; c++) { if (c === 6) continue; const bone = rig.b && rig.b.get(GORE_BONES[c]); if (!bone) continue; const set = new Set(); bone.traverse((b) => { if (b.isBone) set.add(b); });
         rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; cutList(G, sm.skeleton, set, GORE_BONES[c]); }); }
     } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } });

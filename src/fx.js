@@ -767,6 +767,12 @@ export class FX {
   /* A blade landing on a body (Nutty 2026-11-25). dir = the way the blade is travelling in the world, k = how heavy the blow is (about 0.4 light to 1.6 crushing),
      mat = what it hit (mobrig hitMat). Flesh throws its blood ALONG the cut and leaves a splat past the body; plate throws sparks back off the edge;
      bone chips and dusts; a ghost only tears. */
+  /* The ground marks' textures are painted on first use (a 256 px noise picture: ~40 ms) and then sent to the GPU on the first frame that draws
+     one: both landed on the first blade hit of a session (headshot check 2026-11-30). Done up front instead, from game.js with the first enemy. */
+  warmTextures(R) {
+    for (const t of [TX.bloodDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
+  }
+
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null) {
     const dx = dir[0], dy = dir[1], dz = dir[2];
     if (mat === 'ghost') {
