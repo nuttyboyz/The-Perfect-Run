@@ -6,6 +6,7 @@
 // pulses, lands as splats, and pools under the body. Everything goes when the body goes. Settings > Gore turns it off.
 // Shared skeleton: works on any humanoid on the Mixamo bone names, so every mob, and any body built on that rig, cuts the same way.
 import * as THREE from 'three';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const V = () => new THREE.Vector3();
 const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
@@ -90,7 +91,7 @@ function ragged(n, jag, seed) { /* a disc with a torn edge, lying flat (y up) */
   return g.rotateX(-Math.PI / 2);
 }
 function lump() { /* a torn gobbet: a squashed, dented icosahedron (one shape for every chunk; each is turned and stretched differently) */
-  const g = new THREE.IcosahedronGeometry(1, 0), p = g.attributes.position;
+  const g = mergeVertices(new THREE.IcosahedronGeometry(1, 1)), p = g.attributes.position; /* (detail 1, shared vertices: rounded and smooth shaded; detail 0 read as red cubes on the laptop film) */
   for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.75 + 0.35 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)); p.setXYZ(i, x * k, y * k * 0.7, z * k); }
   g.computeVertexNormals(); return g;
 }
@@ -120,14 +121,14 @@ export class Gore {
     this.bone = new THREE.MeshStandardMaterial({ color: 0xe6dccb, roughness: 0.5 });
     this.capG = ragged(20, 0.28, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.25, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.CylinderGeometry(0.22, 0.26, 0.5, 10).rotateX(Math.PI / 2); /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
-    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 6, 4), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
+    this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.D = []; for (let i = 0; i < MAX_DROPS; i++) this.D.push({ on: false, p: V(), v: V(), r: 0 });
     this.splats = new THREE.InstancedMesh(ragged(12, 0.45, 2.2), this.wet, MAX_SPLATS); this.splats.count = 0; this.splats.visible = false; this.splats.frustumCulled = false; this.splats.renderOrder = 1; this.scene.add(this.splats);
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
     this.chunks = new THREE.InstancedMesh(lump(), this.flesh, MAX_CHUNKS); this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
-    this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xd8cbb4 : i % 3 === 0 ? 0x4a0a08 : 0xb07060)); }
+    this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
   on() { return this.g.settings.gore !== false; }
@@ -232,7 +233,7 @@ export class Gore {
     for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p);
       C.v.set(dx * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9, 1 + Math.random() * sp * 0.8, dz * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9);
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
-      C.r = H * (0.012 + 0.02 * Math.random()); C.sc.set(C.r * (0.7 + Math.random() * 0.6), C.r, C.r * (0.7 + Math.random() * 0.6)); C.w = 8 + Math.random() * 10; }
+      C.r = H * (0.009 + 0.015 * Math.random()); C.sc.set(C.r * (0.7 + Math.random() * 0.6), C.r, C.r * (0.7 + Math.random() * 0.6)); C.w = 8 + Math.random() * 10; }
   }
   cap(r) {
     const g = new THREE.Group(); g.scale.setScalar(r);
@@ -280,7 +281,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 5 === 0 ? 0xd8cbb4 : i % 3 === 0 ? 0x4a0a08 : 0xb07060)); n++; }
+        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); n++; }
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
