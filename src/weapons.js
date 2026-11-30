@@ -565,11 +565,13 @@ function sword() {
   P.push([at(new THREE.SphereGeometry(0.0108, 10, 8), -0.172, 0, 0.065), m.brass], [at(new THREE.SphereGeometry(0.0108, 10, 8), 0.172, 0, 0.065), m.brass]);
   P.push([lathe([[0, 0.066], [0.0185, 0.066], [0.026, 0.074], [0.027, 0.092], [0.021, 0.104], [0.016, 0.106], [0, 0.106]], 14), m.brass]);
   // Leather-wrapped grip with a visible spiral of strap, brass ferrule and wheel pommel.
-  wrapped(P, -0.12, 0.068, [[-0.12, 0.0135], [-0.07, 0.0172], [0, 0.0182], [0.04, 0.0168], [0.068, 0.015]], m.leather, m.cord, 13);
+  /* A longsword is a hand-and-a-half sword, held in both hands (Nutty 2026-11-30: two-handed weapons held with two hands): the grip is
+     0.25 m, room for two fists, the right hand under the guard and the left below it above the pommel. */
+  wrapped(P, -0.18, 0.068, [[-0.18, 0.0138], [-0.11, 0.0168], [-0.045, 0.0176], [0, 0.0182], [0.04, 0.0168], [0.068, 0.015]], m.leather, m.cord, 16);
   P.push([lathe([[0, 0.062], [0.0165, 0.062], [0.0198, 0.066], [0.0198, 0.072], [0, 0.072]], 14), m.brass]);
-  P.push([lathe([[0, -0.168], [0.012, -0.168], [0.024, -0.158], [0.029, -0.145], [0.027, -0.13], [0.018, -0.123], [0.0165, -0.122], [0, -0.122]], 16), m.brass]);
-  P.push([lathe([[0, -0.178], [0.008, -0.178], [0.009, -0.168], [0, -0.168]], 8), m.brass]);
-  return { parts: P, reach: 0.93, support: null, twoHanded: false };
+  P.push([lathe([[0, -0.228], [0.012, -0.228], [0.024, -0.218], [0.029, -0.205], [0.027, -0.19], [0.018, -0.183], [0.0165, -0.182], [0, -0.182]], 16), m.brass]);
+  P.push([lathe([[0, -0.238], [0.008, -0.238], [0.009, -0.228], [0, -0.228]], 8), m.brass]);
+  return { parts: P, reach: 0.93, support: [0, 0, -0.1], twoHanded: true };
 }
 
 function katana() {
@@ -979,7 +981,8 @@ function lucille() {
     P.push([c.translate(Math.cos(a) * r, Math.sin(a) * r, z), x.wire]);
   }
   P.push([at(new THREE.SphereGeometry(0.034, 10, 6).scale(1, 1, 0.5), 0.0, 0.0, 0.8), x.blood]); // stained patch near the head
-  return { parts: P, reach: 0.94, support: null, twoHanded: false };
+  /* a bat is swung with both hands stacked together on the handle (Nutty 2026-11-30): the second fist right above the first, on the taped grip */
+  return { parts: P, reach: 0.94, support: [0, 0, 0.095], twoHanded: true };
 }
 export function machete() {
   const m = mats(), x = modern(), P = [];

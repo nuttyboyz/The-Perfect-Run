@@ -1035,10 +1035,15 @@ export class CharacterRig {
           const bar = gun2 || topBar ? V(0, 0, 1).applyQuaternion(wq) : haft ? sp.clone().sub(gp).normalize() : null;
           return this.grab(supH, sp, f, p, 0.9, swap ? right : right.clone().negate(), h, 'sup', bar, gun2 ? Math.max(0, sl.z - 0.1) : topBar ? 0 : haft ? Math.max(0, sp.distanceTo(gp) / this.k - 0.12) : 0); };
         for (let it = 0; it < 4; it++) { if (!follow(supGrab())) break; follow(mainGrab()); } if (follow(mainGrab())) supGrab(); /* (a full-stretch thrust: back and forth until both hands are on it) */ /* (and once more if the main hand is still off its mark) */ /* still out of the support arm's reach: the weapon comes in to it, and both hands take hold again */
-      } else if (isGun && wd.pistol && (!this.firstPerson || st.reload)) { /* (first person, Nutty 2026-11-29 from the Dying Light clips: a pistol is held in one hand, low and right; the other hand only comes in to reload) */
+      } else if (isGun && wd.pistol && (!this.firstPerson || st.reload || (st.ads || 0) > 0.02)) { /* (first person, Nutty 2026-11-29 from the Dying Light clips: a pistol is held in one hand, low and right, at the hip; Nutty 2026-11-30: aiming down the sights it is held in BOTH hands, the left coming up to cup the grip as the aim comes in) */
         // Cup the pistol grip from below.
-        const sp = V(0.02, -0.07, -0.01).applyMatrix4(wpn.matrixWorld);
-        this.grab('Left', sp, V(-0.2, -0.3, 1).normalize().applyQuaternion(wq), V(-1, 0.4, 0).normalize().applyQuaternion(wq), 0.8, right.clone().negate(), h, 'ease');
+        const sp = V(0.02, -0.07, -0.01).applyMatrix4(wpn.matrixWorld), cf = V(-0.2, -0.3, 1).normalize().applyQuaternion(wq), cp = V(-1, 0.4, 0).normalize().applyQuaternion(wq);
+        const ak = this.firstPerson && !st.reload ? THREE.MathUtils.smoothstep(st.ads || 0, 0.02, 0.85) : 1;
+        if (ak >= 0.999) this.grab('Left', sp, cf, cp, 0.8, right.clone().negate(), h, 'ease');
+        else { /* on the way up from the hip: the hand travels from the side to the grip and takes its fitted cup only once it is there */
+          const tp = this.eyeWorld().clone().add(V(0.3, -0.8, 0.06).multiplyScalar(this.k).applyQuaternion(yaw)).lerp(sp, ak);
+          this.grab('Left', tp, V(0, -1, 0.15).normalize().applyQuaternion(yaw).lerp(cf, ak).normalize(), V(-1, 0, 0).applyQuaternion(yaw).lerp(cp, ak).normalize(), 0.4 + 0.3 * ak, right.clone().negate(), h); /* (no fitted site until it arrives: a fit is measured once where the hand first is, and kept) */
+        }
       } else if (isGun && wd.pistol) { /* first person, one hand on the pistol: the other arm hangs at the side, out of the view (it used to hover under the gun with its fingers out) */
         const tp = this.eyeWorld().clone().add(V(0.3, -0.8, 0.06).multiplyScalar(this.k).applyQuaternion(yaw));
         this.grab('Left', tp, V(0, -1, 0.15).normalize().applyQuaternion(yaw), V(-1, 0, 0).applyQuaternion(yaw), 0.4, right.clone().negate(), h);
