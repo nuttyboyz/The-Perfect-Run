@@ -38,6 +38,7 @@ import { CHAR_BY_ID, CHARACTERS } from './characters.js';
 import { validSkin, DEFAULT_SKIN, skinUnlocked, skinOf } from './skins.js';
 import { mulberry32 } from './rng.js';
 import { warmMobs, makeMobRig, hitMat, MOB_LOOKS } from './mobrig.js';
+import { lodWarm } from './lod.js';
 import { setAniso } from './aniso.js';
 import { ContactShadows } from './contact.js';
 import { PadInput, KeyPad, connectedPads } from './pad.js';
@@ -1647,11 +1648,17 @@ export class Game {
           this.renderer.setRenderTarget(prev);
           hold.remove(r.root);
         }
+      } else if (step === 1 && this._warmR && this._warmR.full) {
+        /* the lighter body copies are built a slice at a time, about 3 ms a frame (one whole build in one frame was a 20-70 ms hitch) */
+        const it = this._warmIt || (this._warmIt = (function* (gs) { for (const g of gs) yield* lodWarm(g); })(this._warmR.full));
+        let done = false; while (performance.now() - t0 < 3) { if (it.next().done) { done = true; break; } }
+        if (!done) { this._wlast = 0; return; }
+        this._warmIt = null;
       } else if (this._warmR && this._warmR.setLod) {
         this._warmR.setLod(step === 1 ? 100 : 30);
         if (step === 2) { this._warmR.setLod(0); this._warmR = null; }
       }
-    } catch (e) { /* a failed warm-up only costs the old hitch */ }
+    } catch (e) { this._warmIt = null; /* a failed warm-up only costs the old hitch */ }
     q.shift();
     this._wlast = performance.now() - t0;
   }
@@ -1889,7 +1896,7 @@ export class Game {
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
             if (mine && this.now - (this.slowAt || -9) > 3.5 && ((K.melee && (K.w >= 1.5 || K.zone === 'head')) || (K.gun && K.w >= 1.9) || v.base.boss || v.elite)) { this.slowAt = this.now; this.slowT = 0.3; } }
-          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
+          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { if (v.rig._solo) v.rig.soloParts(false); /* (a far body falls with all its parts on) */ this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
         /* Every player sees a coin for every kill, whoever made it, and each picks up their own (Nutty 2026-11-18): coins are not shared and never taken from a teammate. */

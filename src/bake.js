@@ -78,7 +78,12 @@ export function installBake() {
 ` + C.aomap_fragment;
 }
 
-const _cam = new THREE.OrthographicCamera(), _v = new THREE.Vector3(), _c = new THREE.Vector3();
+const _cam = new THREE.OrthographicCamera(), _v = new THREE.Vector3(), _c = new THREE.Vector3(), _m = new THREE.Matrix4(), _s = new THREE.Sphere();
+/* Near statics (fps-wip 2026-11-30): on the top tiers the live picture used to redraw every tree and rock inside its 90 m box, every frame.
+   Now the baked picture carries the map's shadows everywhere, and the live one adds only the props within NEAR_R of the camera, where the
+   extra sharpness shows. A tree or rock kind drawn as one instanced mesh for the whole map gets a copy holding only its nearby instances,
+   seen by the sun's shadow camera alone (layer SH_LAYER), so the far ones never reach the shadow pass. Enemies' shadows are untouched. */
+const NEAR_R = 22, SH_LAYER = 7;
 
 export class Bake {
   constructor(game) {
@@ -118,7 +123,34 @@ export class Bake {
     this.setRadii();
   }
 
-  release() { for (const o of this.statics) o.castShadow = true; }
+  release() { for (const o of this.statics) o.castShadow = true; this.dropProxies(); }
+
+  get nearR() { const r = globalThis.__nearR; return r === undefined ? NEAR_R : r; }
+
+  dropProxies() { if (this._px) { for (const q of this._px.values()) { if (q.parent) q.parent.remove(q); q.dispose(); } this._px = null; } this._pc = null; }
+
+  // Which map props the live picture holds: those within nearR of the camera, picked again after every 3 m you move.
+  nearPick(force) {
+    const c = this.g.camera.position, R = this.nearR, pc = this._pc;
+    if (!force && pc && (c.x - pc.x) ** 2 + (c.z - pc.z) ** 2 < 9) return;
+    this._pc = c.clone();
+    const px = this._px || (this._px = new Map()); this.g.sun.shadow.camera.layers.enable(SH_LAYER);
+    for (const o of this.statics) {
+      const g0 = o.geometry; if (!g0.boundingSphere) g0.computeBoundingSphere();
+      if (!o.isInstancedMesh) { _s.copy(g0.boundingSphere).applyMatrix4(o.matrixWorld); o.castShadow = Math.hypot(_s.center.x - c.x, _s.center.z - c.z) - _s.radius < R; continue; }
+      o.castShadow = false;
+      let q = px.get(o);
+      if (q && q.instanceMatrix.count < o.count) { if (q.parent) q.parent.remove(q); q.dispose(); q = null; } /* (it grew since: a bigger copy) */
+      if (!q) { q = new THREE.InstancedMesh(g0, o.material, o.count); q.layers.set(SH_LAYER); q.castShadow = true; q.receiveShadow = false; q.frustumCulled = false; q.noBake = true; q.matrixAutoUpdate = false; q.customDepthMaterial = o.customDepthMaterial; px.set(o, q); }
+      if (o.parent && q.parent !== o.parent) o.parent.add(q);
+      q.matrix.copy(o.matrix); q.matrixWorld.copy(o.matrixWorld);
+      let vis = true; for (let a = o; a; a = a.parent) if (!a.visible) { vis = false; break; }
+      let n = 0;
+      if (vis) { const r0 = g0.boundingSphere.radius * o.matrixWorld.getMaxScaleOnAxis();
+        for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, _m); _v.setFromMatrixPosition(_m).applyMatrix4(o.matrixWorld); const r = r0 * Math.cbrt(Math.abs(_m.determinant())) + R; if ((_v.x - c.x) ** 2 + (_v.z - c.z) ** 2 < r * r) q.setMatrixAt(n++, _m); } }
+      q.count = n; q.visible = n > 0; q.instanceMatrix.needsUpdate = true;
+    }
+  }
 
   // Everything that belongs to the map and casts a shadow, except what is flagged as changing (chests, dice).
   collect() {
@@ -186,14 +218,15 @@ export class Bake {
   // Scenery that finishes building a moment after the stage appears (and anything that shows or hides later) is
   // picked up by baking again. Checked often at first, then every few seconds.
   tick(now) {
+    if (this.ready && this.near && this.nearR > 0 && this.sunB.visible) this.nearPick(false);
     if (!this.world || !this.sunB.visible || this.pending || now < this.nextScan) return;
     this.nextScan = now + (this.scanN++ < 6 ? 1.5 : 5);
     if (this.collect() !== this.sig) this.pending = true;
   }
 
   applyNear(redraw = true) {
-    const on = !this.ready || this.near;
-    for (const o of this.statics) o.castShadow = on;
+    if (this.ready && this.near && this.nearR > 0) this.nearPick(true);
+    else { const on = !this.ready || this.near; for (const o of this.statics) o.castShadow = on; this.dropProxies(); }
     if (redraw) this.g.renderer.shadowMap.needsUpdate = true;
   }
 
@@ -201,7 +234,7 @@ export class Bake {
   // 0 = off. Lamp 2's radius 1 + K = sky shade of strength K, 0 = off.
   setRadii() {
     const on = this.ready && !this.mute && this.sunB.visible;
-    this.sunB.shadow.radius = on ? (this.near ? 1 : 2) : 0;
+    this.sunB.shadow.radius = on ? (this.near && !(this.nearR > 0) ? 1 : 2) : 0; /* (with near statics the baked picture carries the map everywhere; the live one only sharpens it close by) */
     this.sky.shadow.radius = on && this.skyOn ? 1 + this.K : 0;
   }
 

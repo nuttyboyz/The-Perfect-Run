@@ -4,6 +4,8 @@
 // claw swipes, casting, hit flinches and a falling death.
 import * as THREE from 'three';
 import { lodSet, lodLevel } from './lod.js';
+import { PERF } from './perf.js';
+const FAR_SOLO = 45; // metres: past this a body drops its small parts (soloParts)
 import { MOBS, MOB_MIN_H, MOB_ARMS, MOB_ARM_POOL } from './data.js';
 import { MOB_ARM_GEO, mobArmParts } from './mobarms.js';
 import * as SkeletonUtils from 'three/addons/utils/SkeletonUtils.js';
@@ -1597,6 +1599,20 @@ export class MobRig {
     if (!this.ok) return;
     const lv = lodLevel(d); // (shadow casting by distance is the frame governor's job: PERF.mobShadow in views.js)
     if (lv !== this.lod) { this.lod = lv; this.bodies.forEach((m, i) => { m.geometry = lodSet(this.full[i])[lv]; }); }
+    const solo = d > FAR_SOLO * Math.min(1, PERF.lod || 1);
+    if (solo !== !!this._solo) this.soloParts(solo);
+  }
+  /* Past FAR_SOLO metres a body is a few dozen pixels tall: its small parts (hair, pouches, small gear, a few cm across at that range) stop
+     being drawn and only the body and anything big (a shield, a long weapon) stay. Each was a draw call of its own; 80 bodies out there drew
+     about 220 (fps-wip 2026-11-30). They are taken off every camera's layers, not hidden, so nothing that shows or hides parts is overridden. */
+  soloParts(on) {
+    this._solo = on;
+    if (!this._xp) {
+      const rad = (o) => { const g = o.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); return (g.boundingSphere ? g.boundingSphere.radius : 0) * o.getWorldScale(_v1).x; };
+      let main = null, r0 = 0; for (const b of this.bodies) { const r = rad(b); if (r > r0) { r0 = r; main = b; } }
+      this._xp = []; if (main) this.model.traverse((o) => { if (o.isMesh && o !== main && rad(o) < r0 * 0.35) this._xp.push(o); });
+    }
+    for (const o of this._xp) { if (on) { if (o.layers.mask) { o.userData._lm = o.layers.mask; o.layers.mask = 0; } } else if (!o.layers.mask) o.layers.mask = o.userData._lm || 1; }
   }
 
   // Big Head mutator: the head bone (and whatever it wears) blown up; back to normal when it is off.
