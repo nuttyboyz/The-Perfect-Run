@@ -782,7 +782,8 @@ export class CharacterRig {
             gq = wd.fist ? fistBasis(p2, aimQ) : moveBasis(p2, mvDir, aimQ);
             if (mvPose.tilt && !wd.fist) gq.multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -mvPose.tilt * 0.55)); /* the wrist: cocked back, then the tip whips through */
             if (sth) gp.add(V(-0.17, -0.05, 0).multiplyScalar(K).applyQuaternion(aimQ)); /* past the shield's edge, not through it */
-            if (wd.fist) { const FG = wd.id === 'bare' ? globalThis.__fistG || [-0.15, 0.46, -0.45] : [-0.3, 0.4, -0.12]; fistGuard = { p: eye.clone().add(V(0, FG[0] + bob, FG[1]).multiplyScalar(K).applyQuaternion(aimQ)), q: aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(FG[2], 0, 0, 'YXZ'))) }; }
+            if (wd.fist) { const FG = wd.id === 'bare' ? globalThis.__fistG || [-0.15, 0.46, -0.45] : [-0.3, 0.4, -0.12]; fistGuard = { p: eye.clone().add(V(0, FG[0] + bob, FG[1]).multiplyScalar(K).applyQuaternion(aimQ)), q: aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(FG[2], 0, 0, 'YXZ'))) };
+              { const sm2 = THREE.MathUtils.smoothstep, gw = Math.max(1 - sm2(melee, 0, 0.12), sm2(melee, 0.8, 1)); if (gw > 0.001) { gp.lerp(fistGuard.p, gw); gq.slerp(fistGuard.q, gw); } } /* the punching fist leaves from and comes home to the guard, no snap on the last frame (critic 2026-11-30) */ }
           } else if (melee > 0) {
             const pivot = eye.clone().add(V(0, -0.24, 0.02).multiplyScalar(K).applyQuaternion(aimQ));
             const a = swingAng * 0.75;
