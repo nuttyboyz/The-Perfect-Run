@@ -903,7 +903,7 @@ export class LocalPlayer {
     g.ui.levelUp(this.level);
     if (g.dailyOn && g.dailyOn()) { Dailies.add('levels'); Dailies.best('level', this.level); }
     g.audio.play('crate', 0.6);
-    g.fx.shockwave([this.pos.x, this.pos.y + 0.1, this.pos.z], 6, 0xffe08a, 0.5);
+    if (!g.fpNow) g.fx.shockwave([this.pos.x, this.pos.y + 0.1, this.pos.z], 6, 0xffe08a, 0.5); /* (through the eyes the ring swept across the bottom of the view as a cream band, critic round 4: the level-up banner and sound carry it there) */
   }
 
   takePowerup(pu) {
@@ -2522,12 +2522,14 @@ export class LocalPlayer {
       if (g.dailyOn && g.dailyOn()) Dailies.add('parries');
       const t = g.attackerTarget(src);
       if (t) { const big = t.kind === 'boss' || (t.r || 0) >= 1, dur = big ? PARRY.stunBig : PARRY.stun;
-        g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: (t.x - this.pos.x) * 3, kz: (t.z - this.pos.z) * 3, head: true, snare: dur });
+        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 2, kz: pdz / pdl * 2, head: true, snare: dur }); } /* (shoved back about 0.4 m, not thrown: critic round 4) */
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur);
-        { const dx = t.x - this.pos.x, dz = t.z - this.pos.z, dl = Math.hypot(dx, dz) || 1, k = Math.min(0.85, dl * 0.5), cp = [this.pos.x + dx / dl * k, this.pos.y + 1.35, this.pos.z + dz / dl * k]; g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
-      g.fx.shockwave([c[0], this.pos.y, c[2]], 3.4, 0xfff2c0, 0.32, 0.05); g.fx.impact(c, [1, 0.97, 0.78]); g.fx.impact(c, [1, 1, 1]);
+        { const dx = t.x - this.pos.x, dz = t.z - this.pos.z, dl = Math.hypot(dx, dz) || 1, k = Math.min(0.85, dl * 0.5); let cp = [this.pos.x + dx / dl * k, this.pos.y + 1.35, this.pos.z + dz / dl * k];
+          if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); cp = cam.position.clone().addScaledVector(fw, 0.85).addScaledVector(up, 0.07).toArray(); } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
+          g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
+      /* (no ring: it read as an opaque cream band after every parry, critic round 4; the sparks where the blades meet carry it) */
       g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18);
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
       if (g.flashScreen) g.flashScreen(0.18);

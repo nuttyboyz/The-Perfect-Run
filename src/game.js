@@ -1658,10 +1658,42 @@ export class Game {
      reflection and the mirror finish held down, so a highlight stays a highlight. Checked once per held weapon. */
   tameHeld() {
     const p = this.player, r = p && p.model && p.model.userData.rig; if (!r || globalThis.__noTame) return;
+    const BB = this._bbU || (this._bbU = { b: { value: 0 }, z0: { value: 0 }, z1: { value: 1 } }); /* (one set of uniforms for whatever is in hand) */
+    if (this._bbW !== r.weapon) { this._bbW = r.weapon; this._bladeBlood = 0; } /* (a fresh weapon in hand is a clean one) */
+    BB.b.value = this._bladeBlood ? this._bladeBlood * Math.max(0, 1 - (this.now - this._bladeBloodAt) / 20) : 0;
     for (const root of [r.weapon, r.shield]) {
       if (!root || root.userData.tamed) continue; root.userData.tamed = true;
-      root.traverse((o) => { if (!o.isMesh) return; const one = (m) => { if (!m || !(m.metalness > 0.4) || m.userData.tame) return m; const c = m.clone(); c.userData.tame = true; c.envMapIntensity = Math.min(c.envMapIntensity ?? 1, 0.55); c.roughness = Math.max(c.roughness ?? 0.5, 0.42); if (c.clearcoat) c.clearcoat = Math.min(c.clearcoat, 0.2); if (c.emissive && c.emissiveIntensity > 0.6) c.emissiveIntensity = 0.6; return c; }; o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
+      let z0 = 1e9, z1 = -1e9; if (root === r.weapon) root.traverse((o) => { if (o.isMesh && o.geometry) { const g = o.geometry; if (!g.boundingBox) g.computeBoundingBox(); z0 = Math.min(z0, g.boundingBox.min.z); z1 = Math.max(z1, g.boundingBox.max.z); } });
+      if (root === r.weapon && z1 > z0) { BB.z0.value = z0 + (z1 - z0) * 0.4; BB.z1.value = z1; }
+      /* (critic round 4: blades still went pure white at some angles; reflection 0.45 and a satin finish at least 0.55 rough keep a highlight a highlight) */
+      root.traverse((o) => { if (!o.isMesh) return; const one = (m) => { if (!m || !(m.metalness > 0.4) || m.userData.tame) return m; const c = m.clone(); c.userData.tame = true; c.envMapIntensity = Math.min(c.envMapIntensity ?? 1, 0.45); c.roughness = Math.max(c.roughness ?? 0.5, 0.55); if (c.clearcoat) c.clearcoat = Math.min(c.clearcoat, 0.2); if (c.emissive && c.emissiveIntensity > 0.6) c.emissiveIntensity = 0.6;
+        if (root === r.weapon) { /* blood on the blade (critic round 4): the outer 60% of it darkens to dried red after the first flesh hit, fading over 20 s or gone with a weapon switch; built in from the start so the first hit compiles nothing */
+          c.onBeforeCompile = (sh) => { sh.uniforms.uBB = BB.b; sh.uniforms.uBZ0 = BB.z0; sh.uniforms.uBZ1 = BB.z1;
+            sh.vertexShader = 'varying float vBZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBZ = position.z;');
+            sh.fragmentShader = 'uniform float uBB; uniform float uBZ0; uniform float uBZ1; varying float vBZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float bk = uBB * smoothstep(uBZ0, uBZ0 + 0.04, vBZ) * (0.75 + 0.25 * fract(sin(vBZ * 91.7) * 437.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.012, 0.01), bk * 0.85); }'); };
+          c.customProgramCacheKey = () => 'bladeBlood'; }
+        return c; }; o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
     }
+  }
+
+  /* Hit weight in first person (critic round 4): the view dips on the frame a blow lands (see the camera), a short spray of blood comes back
+     from the wound toward the eye on flesh, and the blade picks up blood. */
+  hitWeight(at, mat) {
+    if (!this.fpNow) return; this._kickAt = this.now;
+    if (mat !== 'flesh' && mat !== 'alien') return;
+    this._bladeBlood = 1; this._bladeBloodAt = this.now;
+    const c = this.camera.position, dx = c.x - at[0], dy = c.y - at[1], dz = c.z - at[2], d = Math.hypot(dx, dy, dz) || 1, col = mat === 'alien' ? [0.2, 0.5, 0.1] : [0.45, 0.02, 0.03];
+    for (let i = 0; i < 9; i++) { const sp = 1.6 + Math.random() * 2.2, v = [dx / d * sp + (Math.random() - 0.5) * 1.6, dy / d * sp + Math.random() * 1.2, dz / d * sp + (Math.random() - 0.5) * 1.6];
+      this.fx.debris.emit({ p: [at[0], at[1], at[2]], v, life: 0.14 + Math.random() * 0.03, s0: 0.022 + Math.random() * 0.02, s1: 0.01, c0: [col[0], col[1], col[2], 1], c1: [col[0] * 0.6, col[1], col[2], 0.8], g: 9, drag: 1.2 }); }
+  }
+
+  /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
+  cornerBlood() {
+    const host = this.root || document.body; let L = this._cbL; if (!L) { L = this._cbL = document.createElement('div'); L.style.cssText = 'position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:5'; host.appendChild(L); }
+    const n = 1 + Math.floor(Math.random() * 3), corner = Math.floor(Math.random() * 4);
+    for (let i = 0; i < n; i++) { const e = document.createElement('div'), s = 4 + Math.random() * 5, x = (corner & 1 ? 100 - s - Math.random() * 9 : Math.random() * 9), y = (corner & 2 ? 100 - s * 1.6 - Math.random() * 9 : Math.random() * 9);
+      e.style.cssText = `position:absolute;left:${x}%;top:${y}%;width:${s}vw;height:${s * 0.8}vw;border-radius:${40 + Math.random() * 20}% ${50 + Math.random() * 30}% ${35 + Math.random() * 30}% ${55 + Math.random() * 20}%;background:radial-gradient(circle at 45% 40%, rgba(90,4,6,0.85), rgba(60,2,4,0.6) 55%, rgba(40,0,2,0) 72%);opacity:1;transition:opacity 0.6s linear;transform:rotate(${Math.random() * 360}deg)`;
+      L.appendChild(e); requestAnimationFrame(() => { e.style.opacity = '0'; }); setTimeout(() => e.remove(), 700); }
   }
 
   warmTick(dt) {
@@ -1933,7 +1965,8 @@ export class Game {
           this.views.mobs.delete(id);
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
-            /* (no slow motion on big kills: Nutty 2026-11-30) */ }
+            /* (no slow motion on big kills: Nutty 2026-11-30) */
+            if (mine && this.fpNow && p && Math.hypot(X - p.pos.x, Z - p.pos.z) < 1.5 + (v.base && v.base.radius || 0.5)) this.cornerBlood(); }
           if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { if (v.rig._solo) v.rig.soloParts(false); /* (a far body falls with all its parts on) */ this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
@@ -2769,7 +2802,7 @@ export class Game {
       if ((o.head || o.crit) && !o.sd) this.shake(0.07); }
     if (o.at && !o.silent) { const at = Array.isArray(o.at) ? o.at : [o.at.x, o.at.y, o.at.z];
       /* a melee blow (o.sd = the blade's own direction): what flies off depends on what was hit, and it flies the way the blade went */
-      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
+      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') this.hitWeight(at, mat); if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
       else this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
@@ -2972,6 +3005,7 @@ export class Game {
         px = v.pos.x; py = v.pos.y; pz = v.pos.z; yaw = v.yaw; pitch = Math.max(-0.5, Math.min(0.9, (v.pitch || 0) + 0.12));
       } else this.spec = null;
     } else if (this.spec) this.spec = null;
+    if (this.fpNow && this._kickAt != null) { const kt = (this.now - this._kickAt) / 0.1; if (kt >= 0 && kt < 1) pitch += 0.022 * (1 - kt) * (1 - kt); } /* hit weight (critic round 4): the view dips 1.25 degrees on the frame a blow lands and is back within 6 frames; no yaw, no roll */
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = -sp, dz = Math.cos(yaw) * cp;
     const rig = p.model.userData.rig;

@@ -293,7 +293,7 @@ function ghostMaterial(color) {
 }
 
 // Moonlit rim so dark creatures still read against a night scene.
-function addRim(m, color = 0x8fa4d8, k = 0.55) {
+function addRim(m, color = 0x8fa4d8, k = 0.17) { /* (k was 0.55: with the low sun behind them a crowd glowed at every edge and read as glass, critic round 4) */
   if (m.userData.rim) return m;
   m.userData.rim = true;
   const prev = m.onBeforeCompile;
@@ -386,9 +386,9 @@ function rotMaterial(src, kind, y0, hh, zc) {
         float mud = smoothstep(.5, .78, rn(q * 4. + 11.) * .65 + (1. - ny) * .45 + rn(q * 23.) * .15);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.2, .14, .09) * (.7 + .5 * rn(q * 30.)), mud * ${kind === 'skin' ? '.6' : '.85'});`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
-        ${kind === 'skin' ? 'totalEmissiveRadiance += vec3(1., .3, .04) * vHell * 1.2;' : ''}`);
+        ${kind === 'skin' ? 'totalEmissiveRadiance += vec3(1., .3, .04) * vHell * 0.36; /* (30% of what it was: the orange glow lit whole crowds, critic round 4) */' : ''}`);
   };
-  addRim(m, 0xff6a2a, 0.12);
+  addRim(m, 0xff6a2a, 0.04);
   m.customProgramCacheKey = () => 'zrot|' + kind + '|' + zc.key; // addRim keys the program on the shader source, which is the same for every kind
   return m;
 }
@@ -632,6 +632,19 @@ const GEAR_MATS = {
    its own piece, not glued into the skin: every frame it is set on the forearm standing upright, its face turned out at his side while he
    carries it and square to the front while he blocks. */
 const KITE_MATS = {};
+/* The kite shield's painted face (critic round 4: a bare grey placeholder): a field of worn blue with a gold cross, a darker border, scuffs and
+   chips down to the steel, painted once on a canvas. Its UVs are the shield shape's own coordinates (x -0.33..0.33, y -0.58..0.42). */
+function kiteFace() {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const x = c.getContext('2d');
+  x.fillStyle = '#1f2f58'; x.fillRect(0, 0, N, N);
+  for (let i = 0; i < 2200; i++) { const a = Math.random(); x.fillStyle = `rgba(${a < 0.5 ? '10,16,34' : '70,86,120'},${0.05 + Math.random() * 0.08})`; x.fillRect(Math.random() * N, Math.random() * N, 2 + Math.random() * 6, 1 + Math.random() * 3); }
+  x.fillStyle = '#b8922e'; x.fillRect(N * 0.43, N * 0.06, N * 0.14, N * 0.82); x.fillRect(N * 0.14, N * 0.24, N * 0.72, N * 0.12);
+  x.strokeStyle = '#151c30'; x.lineWidth = N * 0.05; x.strokeRect(N * 0.02, N * 0.02, N * 0.96, N * 0.96);
+  for (let i = 0; i < 140; i++) { x.fillStyle = `rgba(150,150,150,${0.35 + Math.random() * 0.4})`; const r = 1 + Math.random() * 3.5; x.beginPath(); x.ellipse(Math.random() * N, Math.random() * N, r * (1 + Math.random() * 2), r, Math.random() * 3, 0, 7); x.fill(); }
+  for (let i = 0; i < 40; i++) { x.strokeStyle = `rgba(20,20,24,${0.25 + Math.random() * 0.3})`; x.lineWidth = 1; x.beginPath(); const sx = Math.random() * N, sy = Math.random() * N; x.moveTo(sx, sy); x.lineTo(sx + (Math.random() - 0.5) * 60, sy + (Math.random() - 0.5) * 30); x.stroke(); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.repeat.set(1 / 0.66, 1 / 1.0); t.offset.set(0.33 / 0.66, 0.58);
+  return new THREE.MeshStandardMaterial({ map: t, metalness: 0.25, roughness: 0.62 });
+}
 function makeKite(h) {
   const sh = new THREE.Shape();
   sh.moveTo(-0.3, 0.42); sh.lineTo(0.3, 0.42); sh.lineTo(0.33, 0.06); sh.lineTo(0.18, -0.42); sh.lineTo(0, -0.58); sh.lineTo(-0.18, -0.42); sh.lineTo(-0.33, 0.06); sh.closePath();
@@ -639,8 +652,8 @@ function makeKite(h) {
   plate.rotateY(Math.PI / 2).translate(-0.02, -0.16, 0); /* its face looks down +x, its top is +y, the arm sits at x 0, the grip in its upper third as a kite shield is really held */
   const boss = mergeGeometries([new THREE.SphereGeometry(0.085, 12, 10).scale(0.55, 1, 1), new THREE.BoxGeometry(0.03, 0.7, 0.06)].map((g) => g.translate(-0.05, -0.14, 0)).map((g) => (g.index ? g.toNonIndexed() : g)));
   const g = new THREE.Group();
-  const m1 = KITE_MATS.steel || (KITE_MATS.steel = GEAR_MATS.steel()), m2 = KITE_MATS.gold || (KITE_MATS.gold = GEAR_MATS.gold());
-  for (const [geo, m] of [[plate, m1], [boss, m2]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; g.add(o); }
+  const m1 = KITE_MATS.steel || (KITE_MATS.steel = GEAR_MATS.steel()), m2 = KITE_MATS.gold || (KITE_MATS.gold = GEAR_MATS.gold()), mf = KITE_MATS.face || (KITE_MATS.face = kiteFace());
+  for (const [geo, m] of [[plate, [mf, m1]], [boss, m2]]) { const o = new THREE.Mesh(geo, m); o.castShadow = true; o.receiveShadow = true; g.add(o); } /* (the faces painted, the rim bare steel) */
   g.scale.setScalar(0.88 * h / 1.8);
   return g;
 }
@@ -1960,8 +1973,8 @@ export class MobRig {
   fallPose(tf, t, p, e, f) {
     const dk = this.dk, hold = dk === 'fold' ? 0.3 : 0, T = this.fallT, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3, dmc = this.dmc;
     let rx = dmc ? 0 : kind === 0 ? -1.45 : kind === 1 ? 1.45 : (back ? -0.35 : 0.35), rz = dmc ? 0 : kind === 2 ? -1.45 * d : 0.12 * d * (kind === 0 ? 1 : -1), ry = 0, mx = 0, mz = 0, my = 0, limp = 1;
-    if (dk === 'launch') { const far = (1.6 + this.kw * 0.9) * this.h * 1.8, q = 1 - Math.exp(-tf * 3.2); /* thrown: up and away, turning over, then sliding to a stop */
-      rx = back ? -1.5 : 1.5; rz = 0.25 * d; ry = X * 1.6 * e; mx = X * far * q * 0.55; mz = Z * far * q * 0.55; my = Math.sin(Math.PI * p) * 0.42 * this.h * 1.8 * (p < 1 ? 1 : 0); }
+    if (dk === 'launch') { const far = Math.min((1.6 + this.kw * 0.9) * this.h * 1.8, 1.0 / Math.max(0.2, this.root.scale.x || 1)), q = 1 - Math.exp(-tf * 3.2); /* (no more than about 0.55 m of throw on top of the carry, critic round 4) */ /* thrown: up and away, turning over, then sliding to a stop */
+      rx = back ? -1.5 : 1.5; rz = 0.25 * d; ry = X * 1.6 * e; mx = X * far * q * 0.55; mz = Z * far * q * 0.55; my = Math.min(Math.sin(Math.PI * p) * 0.42 * this.h * 1.8, 0.3 / Math.max(0.2, this.root.scale.x || 1)) * (p < 1 ? 1 : 0); }
     else if (dk === 'crush') { rx = back ? -1.42 : 1.42; rz = 0.1 * d; my = -0.34 * this.look.h * Math.sin(Math.PI * Math.min(1, p * 1.0)) * (1 - p); mz = (back ? -0.12 : 0.12) * this.look.h * e; limp = 0.5; } /* driven down: sinks at the knees before the body tips over them */
     else if (dk === 'head') { rx = back ? -1.47 : 1.47; rz = 0.2 * d * (back ? 1 : -1); mz = (back ? -1 : 1) * 0.16 * this.look.h * e; limp = 0.25; }
     else if (dk === 'leg') { rx = back ? -1.45 : 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = (back ? -0.2 : 0.2) * this.look.h * e; limp = 0.6; }
@@ -1971,7 +1984,7 @@ export class MobRig {
       const sink = ss(tf, 0, T * 0.45), tip = ss(tf, T * 0.3, T * 1.05);
       rx = (Z < -0.3 ? -1.45 : 1.45) * (f > 1e-3 ? tip / f : 0); rz = 0.12 * d * (f > 1e-3 ? tip / f : 0); my = -0.3 * this.look.h * sink * (1 - tip); mz = (Z < -0.3 ? -0.1 : 0.12) * this.look.h * tip; limp = 0.3; }
     else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
-      const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = (0.9 + 0.5 * this.kw) * this.h, q = 1 - Math.exp(-tf * 4);
+      const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = Math.min((0.9 + 0.5 * this.kw) * this.h, 0.7 / Math.max(0.2, this.root.scale.x || 1)), q = 1 - Math.exp(-tf * 4);
       rx = back ? -0.3 : 0.3; rz = -1.45 * sg; mx = sg * far * q * 0.7; mz = Z * far * q * 0.25; my = Math.sin(Math.PI * p) * 0.16 * this.h * (p < 1 ? 1 : 0); limp = 1.2; }
     const o = this._fp || (this._fp = {}); o.rx = rx; o.ry = ry; o.rz = rz; o.mx = mx; o.my = my; o.mz = mz; o.limp = limp; o.ord = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; return o;
   }
@@ -1986,7 +1999,7 @@ export class MobRig {
     const c = Math.cos(dy), s = Math.sin(dy), Ex = (ex * c + ez * s) * rs, Ez = (-ex * s + ez * c) * rs, sl = this.slide * 0.25 * rs;
     const aX = this.awX ?? 0, aZ = this.awZ ?? -1, dist = this.kd > 0 ? this.kd : 0, px = aX * dist + Ex + this.dX * sl, pz = aZ * dist + Ez + this.dZ * sl, pd = px * this.dX + pz * this.dZ, R = 1.35;
     const q = pd * pd - (px * px + pz * pz) + R * R, need = dist > 0 && q > 0 ? -pd + Math.sqrt(q) : 0;
-    this.trv = Math.min(3, Math.max(0.55, need)) / rs;
+    this.trv = Math.min(1.1, Math.max(0.55, need)) / rs; /* (at most 1.1 m, about 1.5 m with a knock or throw on top: it leaves the blow at about 2.5 m/s and stops; critic round 4) */
   }
   die(dt) {
     const first = this.dieT < 0, L = this.look;
@@ -2015,10 +2028,12 @@ export class MobRig {
       this.impact = false;
       this.kx = bx; this.kz = bz; this.kw = wt; this.kside = Math.random() < 0.5 ? 1 : -1;
       this.dieKind(dk);
+      const ovh = !air && !big && Y < -0.75 && (this.gore | 0) !== 4 && (this.gore | 0) !== 5; /* an overhead: the knees go and it drops where it stood within 0.4 s, nothing thrown sideways (critic round 4) */
+      if (ovh) { this.dieKind('slump'); this.fallT = 0.4; }
       /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
       this.dmc = null; this.mc = null; this.rc = null;
-      if (!this.dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2) { const set = MV_DIE[L.slam ? 'h' : bz > 0.3 ? 'f' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
-      this.aimFall();
+      if (!this.dk && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2 && !(bz > 0.3 && !L.slam)) { /* (not the forward recorded falls: one ended frozen on hands and knees, critic round 4; forward deaths take the drawn fall, which ends flat and slack) */ const set = MV_DIE[L.slam ? 'h' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
+      this.aimFall(); if (ovh) this.trv = Math.min(this.trv, 0.12 / (this.root.scale.x || 1));
     }
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
       this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); this.aimFall(); } }

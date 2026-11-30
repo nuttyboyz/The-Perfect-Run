@@ -836,9 +836,10 @@ export function bat() {
 }
 function chainsaw() {
   const m = mats(), P = [];
-  const orange = new THREE.MeshStandardMaterial({ color: 0xd8601a, metalness: 0.2, roughness: 0.5 });
+  const orange = new THREE.MeshStandardMaterial({ color: 0xb84e14, metalness: 0.1, roughness: 0.62 }); /* (a duller, worn orange: the bright flat box filled the first-person view, critic round 4) */
   // Engine housing and rear handle (the grip sits at the origin), front handle bar, then the guide bar and chain out front.
-  P.push([at(new THREE.BoxGeometry(0.13, 0.17, 0.3), 0, 0.02, 0.17), orange]);
+  { const s = new THREE.Shape(), w = 0.15, hh = 0.085, rr = 0.035; s.moveTo(-w + rr, -hh); s.lineTo(w - rr, -hh); s.quadraticCurveTo(w, -hh, w, -hh + rr); s.lineTo(w, hh - rr); s.quadraticCurveTo(w, hh, w - rr, hh); s.lineTo(-w + rr * 2, hh); s.quadraticCurveTo(-w, hh, -w, hh - rr * 2); s.lineTo(-w, -hh + rr); s.quadraticCurveTo(-w, -hh, -w + rr, -hh);
+    const hg = new THREE.ExtrudeGeometry(s, { depth: 0.11, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2, curveSegments: 4 }); hg.translate(0, 0, -0.055); hg.rotateY(-Math.PI / 2); P.push([at(hg, 0, 0.02, 0.17), orange]); } /* (the engine housing with rounded edges, not a box) */
   P.push([at(new THREE.BoxGeometry(0.12, 0.04, 0.18), 0, 0.12, 0.12), m.polymer]);
   P.push([lathe([[0, -0.122], [0.017, -0.122], [0.017, 0.12], [0, 0.12]], 8), m.polymer]);
   P.push([at(new THREE.BoxGeometry(0.03, 0.05, 0.14), 0, -0.145, 0.0), m.polymer]); /* (hand guard under the rear handle, low enough to clear a gloved hand) */
@@ -853,6 +854,22 @@ function chainsaw() {
     P.push([at(new THREE.BoxGeometry(0.03, 0.016, 0.014), 0, -0.054, z), m.steel]);
   }
   for (let i = 0; i < 6; i++) { const a = -Math.PI / 2 + (i / 5) * Math.PI; P.push([at(new THREE.BoxGeometry(0.03, 0.016, 0.014), 0, Math.cos(a) * 0.056, 1.08 + Math.sin(a) * 0.056), m.steel]); }
+  /* the detail that makes it a saw and not a box on a plank (critic round 4: placeholder): the chain as one dark run of links round the whole bar,
+     the black sprocket cover and chain brake guard, cooling fins and a vent grille on the engine, the top cover with its air-filter knob, the
+     pull-start with its T handle, a muffler, the bar's printed stripe and the rivets down it */
+  const dark = new THREE.MeshStandardMaterial({ color: 0x1c1c1e, metalness: 0.15, roughness: 0.7 }), chainM = new THREE.MeshStandardMaterial({ color: 0x55585e, metalness: 0.8, roughness: 0.45 }), stripe = new THREE.MeshStandardMaterial({ color: 0xe8e2d0, roughness: 0.6 });
+  for (let i = 0; i < 52; i++) { const z = 0.37 + i * 0.01385; for (const y of [0.05, -0.05]) P.push([at(new THREE.BoxGeometry(0.012, 0.012, 0.011), (i % 2 ? 0.004 : -0.004), y, z), chainM]); }
+  for (let i = 0; i < 12; i++) { const a = -Math.PI / 2 + (i / 11) * Math.PI; P.push([at(new THREE.BoxGeometry(0.012, 0.012, 0.011), 0, Math.cos(a) * 0.05, 1.08 + Math.sin(a) * 0.05), chainM]); }
+  P.push([at(new THREE.BoxGeometry(0.004, 0.03, 0.5), 0.0115, 0, 0.72), stripe]); P.push([at(new THREE.BoxGeometry(0.004, 0.03, 0.5), -0.0115, 0, 0.72), stripe]);
+  for (let i = 0; i < 4; i++) P.push([at(new THREE.CylinderGeometry(0.006, 0.006, 0.026, 8).rotateZ(Math.PI / 2), 0, 0, 0.5 + i * 0.15), m.steel]);
+  P.push([at(new THREE.BoxGeometry(0.02, 0.14, 0.16), 0.075, 0.0, 0.34), dark]);
+  P.push([at(new THREE.BoxGeometry(0.11, 0.13, 0.012).rotateX(-0.35), 0, 0.13, 0.33), dark]);
+  for (let i = 0; i < 6; i++) P.push([at(new THREE.BoxGeometry(0.008, 0.12, 0.012), -0.07, 0.02, 0.07 + i * 0.03), dark]);
+  for (let i = 0; i < 4; i++) P.push([at(new THREE.BoxGeometry(0.1, 0.006, 0.05), 0, 0.106, 0.1 + i * 0.022), dark]);
+  P.push([at(new THREE.CylinderGeometry(0.03, 0.034, 0.03, 14), 0, 0.125, 0.22), dark]);
+  P.push([at(new THREE.CylinderGeometry(0.05, 0.05, 0.02, 16).rotateZ(Math.PI / 2), -0.075, 0.03, 0.18), dark]);
+  P.push([at(new THREE.BoxGeometry(0.02, 0.012, 0.06), -0.095, 0.03, 0.18), m.polymer]);
+  P.push([at(new THREE.BoxGeometry(0.05, 0.06, 0.06), 0.06, -0.04, 0.3), m.steelDark]);
   return { parts: P, reach: 1.1, support: [0, 0.12, 0.3], twoHanded: true, swipe: [[[0, 0, 0.6], [0, 0, 1.15]]] };
 }
 function whip() {

@@ -149,6 +149,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 const rv = (s) => [rnd(-s, s), rnd(-s, s), rnd(-s, s)];
 
 const SWIPE_LIFE = 0.24, SWIPE_MAX = 40, BEAM_N = 12;
+const _WHITE = [1, 1, 1];
 const _sw1 = new THREE.Vector3(), _sw2 = new THREE.Vector3(), _sw3 = new THREE.Vector3(), _sw4 = new THREE.Vector3(), _sw5 = new THREE.Vector3(); /* swipe trail scratch vectors */
 
 export class FX {
@@ -451,7 +452,7 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      const fp = (s.k ?? 1) < 0.9 && (s.k ?? 1) > 0.6, life = fp ? Math.min(s.life || SWIPE_LIFE, 4 / 60) : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      const fp = (s.k ?? 1) < 0.9 && (s.k ?? 1) > 0.6, life = fp ? Math.min(s.life || SWIPE_LIFE, 3 / 60) : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
       while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
@@ -459,7 +460,8 @@ export class FX {
         if (!pts.length) { this.swipes.delete(key); this.swipeFree.push(s); }
         continue;
       }
-      const P = s.geo.attributes.position, C = s.geo.attributes.color, col = s.color;
+      const P = s.geo.attributes.position, C = s.geo.attributes.color, col = fp ? _WHITE : s.color; /* (first person: a thin additive white streak, critic round 4; it read as a grey glass wedge) */
+      { const want = fp ? THREE.AdditiveBlending : THREE.NormalBlending; if (s.mesh.material.blending !== want) { s.mesh.material.blending = want; s.mesh.material.needsUpdate = true; } }
       for (let i = 0; i < pts.length; i++) {
         const q = pts[i]; let f = Math.pow(Math.max(0, 1 - (this.time - q.at) / life), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
         /* first person: only the last fifth of the blade leaves a streak, at most 15% opaque, tapering in from its old end, and none in the

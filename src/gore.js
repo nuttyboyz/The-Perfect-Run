@@ -123,8 +123,8 @@ export class Gore {
     this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x5a1210, roughness: 0.82, side: THREE.DoubleSide }); /* (matte and darker: wet-glossy red read as plastic, critic round 3) */
     this.core = new THREE.MeshStandardMaterial({ color: 0x2a0204, roughness: 0.6, side: THREE.DoubleSide });
-    this.bone = new THREE.MeshStandardMaterial({ color: 0xa8957a, roughness: 0.85 }); /* (a stained ivory, not a white candle) */
-    this.capG = tornCap(22, 0.45, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.4, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.CylinderGeometry(0.11, 0.14, 0.24, 8).rotateX(Math.PI / 2); /* (a torn, bulging cap round a short stub of bone: the flat disc on a long white bone read as a candle in a hat, critic round 3) */ /* (caps face +z) */
+    this.bone = new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 0.7 }); /* (a stained ivory, not a white candle) */
+    this.capG = tornCap(22, 0.45, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.4, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.TorusGeometry(0.15, 0.045, 6, 16); /* (critic round 4: a pale ring of bone in the red cap, not a stub; it lies in the cap's plane) */ /* (a torn, bulging cap round a short stub of bone: the flat disc on a long white bone read as a candle in a hat, critic round 3) */ /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
     this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
     this.D = []; for (let i = 0; i < MAX_DROPS; i++) this.D.push({ on: false, p: V(), v: V(), r: 0 });
@@ -132,7 +132,7 @@ export class Gore {
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
-    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0 }); this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
+    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0, envMapIntensity: 0.5 }); /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
@@ -203,15 +203,16 @@ export class Gore {
     const stump = this.stumpOn(bone, out, R, v); this.pullIn(bone, rig);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
-    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.1 : 1.7) * (blast ? 1.7 : 1); /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
-    const vel = V().set(hx / hl * sp + out.x * 0.8, (code === 1 ? 2.9 : code >= 4 ? 1.2 : 2.2) * (blast ? 0.8 : 1), hz / hl * sp + out.z * 0.8);
+    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 1.3 : 1.7) * (blast ? 1.7 : 1); /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
+    const vel = V().set(hx / hl * sp + out.x * 0.8, (code === 1 ? 2.0 : code >= 4 ? 1.2 : 2.2) * (blast ? 0.8 : 1), hz / hl * sp + out.z * 0.8); /* (a head rises no more than about 0.2 m now, critic round 4) */
+    { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone() });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
     this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: 0.5, R, acc: 0 }); /* (a half-second spurt) */
     for (let i = 0; i < (blast ? 44 : 26); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H);
-    if (blast) this.gib(at, hx / hl, hz / hl, 5, H, 3.5);
+    if (blast) this.gib(at, hx / hl, hz / hl, 6, H, 3);
     this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15), stump);
     if (code === 1) this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.6 * this.g.distVol(at.x, at.z));
   }
@@ -226,7 +227,7 @@ export class Gore {
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true);
     const R = H * 0.03, stump = this.stumpOn(bone, o, R, v); this.pullIn(bone, rig);
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, dx = hx / hl, dz = hz / hl;
-    this.gib(mid, dx, dz, 7, H, 4.5); /* (a handful of torn pieces, not a spray of beans) */
+    this.gib(mid, dx, dz, 8, H, 3.2); /* (a handful of torn pieces, not a spray of beans) */
     for (let i = 0; i < 70; i++) this.drop(mid, _t1.set(dx * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3, 0.6 + Math.random() * 3, dz * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3), H);
     this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.5, R, acc: 0 });
     this.pool(v, at, H * 0.17, stump);
@@ -252,10 +253,10 @@ export class Gore {
     const g = new THREE.Group(); g.scale.setScalar(r);
     const a = new THREE.Mesh(this.capG, this.flesh); a.scale.setScalar(1.15); g.add(a);
     const b = new THREE.Mesh(this.coreG, this.core); b.scale.setScalar(0.7); b.position.z = 0.02; g.add(b);
-    const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.18; g.add(c);
+    const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.06; g.add(c);
     return g;
   }
-  drop(p, v, H) { const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0018 + 0.0035 * Math.random() * Math.random()) + 0.004; }
+  drop(p, v, H) { const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0012 + 0.0024 * Math.random() * Math.random()) + 0.0025; } /* (finer: big ones read as red lentils, critic round 4) */
   splat(x, y, z, r) { const i = this.sN++ % MAX_SPLATS, S = this.S[i] || (this.S[i] = {}); S.x = x; S.y = y; S.z = z; S.r = r; S.a = Math.random() * 6.28; S.t = this.g.now; this.splats.count = Math.min(MAX_SPLATS, this.sN); }
   pool(v, at, R, node) {
     if (this.pools.length >= MAX_POOLS) { const o = this.pools.shift(); this.scene.remove(o.m); o.m.material.dispose(); }
@@ -295,7 +296,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 6 === 0 ? 0x8a7a64 : i % 3 === 0 ? 0x260504 : 0x4a100c)); n++; }
+        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 3 === 0 ? 0x2a0506 : i % 3 === 1 ? 0x4a0c0e : 0x5c1416)); n++; }
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
@@ -303,7 +304,7 @@ export class Gore {
       d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt);
       const gy = this.ground(d.p.x, d.p.z);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
-      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r, d.r * (1 + Math.min(4, sp * 0.6)), d.r); _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
+      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r, d.r * (1 + Math.min(2.5, sp * 0.4)), d.r); _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
     this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
     // splats: fade out after 6 s
     let wet = false;
