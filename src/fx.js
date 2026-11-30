@@ -16,6 +16,7 @@ varying vec4 vColor;
 varying float vRot;
 varying float vFog;
 uniform float uScale;
+uniform vec2 uNear;
 uniform float uFogDensity;
 void main() {
   vColor = aColor;
@@ -29,7 +30,7 @@ void main() {
   // Fade particles that are about to hit the camera so they never fill the screen.
   // (2026-11-12: a cloud or blast right on the camera washed the whole screen white-green. A puff now fades out from 4 m in, and any
   // puff that would cover a big part of the screen is thinned in step with its size.)
-  vFog = 1.0 - (1.0 - vFog) * smoothstep(0.6, 4.0, d) * (1.0 - 0.85 * smoothstep(160.0, 420.0, ps));
+  vFog = 1.0 - (1.0 - vFog) * smoothstep(uNear.x, uNear.y, d) * (1.0 - 0.85 * smoothstep(160.0, 420.0, ps));
   gl_Position = projectionMatrix * mv;
 }`;
 
@@ -51,7 +52,7 @@ void main() {
 }`;
 
 export class ParticleSystem {
-  constructor(scene, { texture, max = 2000, additive = true, name = '' }) {
+  constructor(scene, { texture, max = 2000, additive = true, name = '', near = [0.6, 4.0] }) { /* (near: a particle fades out between these two distances from the eye, so a cloud never fills the screen) */
     this.max = max;
     this.count = 0;
     this.name = name;
@@ -70,7 +71,7 @@ export class ParticleSystem {
     this.geo.setAttribute('aRot', this.aRot);
     this.geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);
     this.mat = new THREE.ShaderMaterial({
-      uniforms: { map: { value: texture }, uScale: { value: 600 }, uFogDensity: { value: 0.01 } },
+      uniforms: { map: { value: texture }, uScale: { value: 600 }, uFogDensity: { value: 0.01 }, uNear: { value: new THREE.Vector2(near[0], near[1]) } },
       vertexShader: VERT,
       fragmentShader: FRAG,
       transparent: true,
@@ -95,7 +96,7 @@ export class ParticleSystem {
     this.vel[i3] = v[0]; this.vel[i3 + 1] = v[1]; this.vel[i3 + 2] = v[2];
     const c0 = o.c0 || [1, 1, 1, 1], c1 = o.c1 || [c0[0], c0[1], c0[2], 0];
     for (let k = 0; k < 4; k++) { this.c0[i4 + k] = c0[k]; this.c1[i4 + k] = c1[k]; }
-    this.age[i] = 0; this.life[i] = o.life || 1;
+    this.life[i] = o.life || 1; this.age[i] = (o.t0 || 0) * this.life[i]; /* (t0: born part-way through its life, so it is at full strength on its first frame instead of fading in) */
     this.s0[i] = o.s0 ?? 1; this.s1[i] = o.s1 ?? this.s0[i];
     this.rot[i] = o.rot ?? Math.random() * 6.28; this.rotV[i] = o.rotV ?? 0;
     this.grav[i] = o.g ?? 0; this.drag[i] = o.drag ?? 0; this.turb[i] = o.turb ?? 0;
@@ -168,7 +169,12 @@ export class FX {
     this.debris = new ParticleSystem(scene, { texture: TX.debrisSprite(), max: Math.floor(1500 * mul), additive: false, name: 'debris' });
     this.streak = new ParticleSystem(scene, { texture: TX.streakSprite(), max: Math.floor(1500 * mul), additive: true, name: 'streak' });
     this.plus = new ParticleSystem(scene, { texture: TX.plusSprite(), max: Math.floor(600 * mul) + 100, additive: true, name: 'plus' });
-    this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus];
+    /* blood at arm's length (critic round 5: no blood showed on the contact frame, because every particle fades out inside 4 m of the eye):
+       two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
+    this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
+    this.gdrop = new ParticleSystem(scene, { texture: TX.debrisSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] });
+    this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.3, 0.9] });
+    this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 
     // Fixed light pool: a constant light count avoids shader recompiles.
     this.lights = [];
@@ -403,7 +409,8 @@ export class FX {
   swipe(key, b, t, c, ph = 0, k = 1, color = [0.62, 0.84, 1], life = SWIPE_LIFE) {
     let s = this.swipes.get(key);
     if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set(key, s); }
-    s.color = color; s.k = k; s.life = life; /* (first person passes a shorter life: the ribbon is gone with the blade, not left across the view) */
+    if (k < 0.9 && k > 0.6) { s.pts.length = 0; return; } /* (first person, k 0.75-0.8: no ribbon off the blade any more; game.js draws the tip trail instead, see tipTrail) */
+    s.tip = false; s.color = color; s.k = k; s.life = life; /* (first person passes a shorter life: the ribbon is gone with the blade, not left across the view) */
     const last = s.pts[s.pts.length - 1], back = ph < (s.ph || 0); // the swing's progress ph (0..1) running backwards means a new swing
     s.ph = ph;
     if (!last || back || this.time - last.at > 0.12) { s.pts.length = 0; s.pts.push({ b: b.clone(), t: t.clone(), at: this.time, w: 0 }); return; }
@@ -422,6 +429,17 @@ export class FX {
     for (let i = 1; i <= n; i++) { const u = i / n; s.pts.push({ b: fpv ? last.b.clone().lerp(b, u) : mk(lb, nb, u), t: fpv ? last.t.clone().lerp(t, u) : mk(lt, nt, u), at: last.at + (this.time - last.at) * u, w: (last.w ?? w) + (w - (last.w ?? w)) * u }); }
     s.pts[s.pts.length - 1].b.copy(b); s.pts[s.pts.length - 1].t.copy(t);
     if (s.pts.length > SWIPE_MAX) s.pts.splice(0, s.pts.length - SWIPE_MAX);
+  }
+
+  /* The first-person tip trail (critic round 5): a thin line along the path the blade's TIP has taken over the last 4 frames, turned to face
+     the eye, so a blade that is edge-on and a few pixels wide still reads as it cuts. p = the tip in the world, once a frame while the cut is
+     under way, taken after the camera is placed. Additive, at most 30% white at its head and nothing at its tail: never a band. */
+  tipTrail(p) {
+    let s = this.swipes.get('__tip');
+    if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set('__tip', s); }
+    s.tip = true; s.k = 1; s.life = 4 / 60; s.color = _WHITE;
+    const last = s.pts[s.pts.length - 1]; if (last && this.time - last.at > 0.05) s.pts.length = 0;
+    s.pts.push({ b: p.clone(), t: p.clone(), at: this.time, w: 1 }); if (s.pts.length > SWIPE_MAX) s.pts.shift();
   }
 
   makeSwipe() {
@@ -452,7 +470,7 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      const fp = (s.k ?? 1) < 0.9 && (s.k ?? 1) > 0.6, life = fp ? Math.min(s.life || SWIPE_LIFE, 3 / 60) : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      const fp = !!s.tip, life = fp ? 4 / 60 : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
       while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
@@ -466,8 +484,15 @@ export class FX {
         const q = pts[i]; let f = Math.pow(Math.max(0, 1 - (this.time - q.at) / life), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
         /* first person: only the last fifth of the blade leaves a streak, at most 15% opaque, tapering in from its old end, and none in the
            bottom fifth of the screen (where it lay across the view as a cream band, critic round 3) */
-        if (fp) { const sy = _sw5.copy(q.t).project(this.camera).y; f *= THREE.MathUtils.smoothstep(sy, -0.6, -0.42) * Math.min(1, (i / Math.max(1, pts.length - 1)) * 1.5); }
-        const rows = fp ? [[q.t.clone().lerp(q.b, 0.2), 0], [q.t.clone().lerp(q.b, 0.07), 0.1], [q.t, 0.15]] : [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
+        let rows;
+        if (fp) { /* First person (critic round 5): a thin line along the path the TIP has just taken, 4 frames long, turned to face the eye so it shows
+             even when the blade itself is edge-on and a few pixels wide. Additive, at most 30% white at its head, fading to nothing at its tail:
+             never a band. (It was a strip of the blade's own surface, which vanished exactly when the blade was edge-on.) */
+          f = Math.pow(Math.max(0, 1 - (this.time - q.at) / life), 1.2) * Math.min(1, (i / Math.max(1, pts.length - 1)) * 1.5);
+          const cp = this.camera.getWorldPosition(_sw5), tan = _sw1.subVectors(pts[Math.min(pts.length - 1, i + 1)].t, pts[Math.max(0, i - 1)].t), view = _sw2.subVectors(q.t, cp), n = _sw3.crossVectors(tan, view), nL = n.length();
+          if (nL < 1e-9) f = 0; else n.multiplyScalar(0.004 * view.length() / nL);
+          rows = [[q.t.clone().sub(n), 0], [q.t, 0.3], [q.t.clone().add(n), 0]];
+        } else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
           P.setXYZ(v, rows[r][0].x, rows[r][0].y, rows[r][0].z);
@@ -807,11 +832,21 @@ export class FX {
     }
     /* blood: a fan of drops flung the way the edge is moving (fast and tight at its heart, slower at its fringe), a few that only fall, and a fine mist */
     const c = col || (mat === 'alien' ? [0.2, 0.5, 0.1] : [0.5, 0.03, 0.05]), q = mat === 'metal' ? 0.35 : 1;
+    /* The contact burst (critic round 5): on the frame the blade lands, a gout about a quarter of a metre across (6-8% of the view at sword's
+       length) at the wound, thrown along the cut and gone in 5 frames; the fan of drops below follows it. */
+    if (mat !== 'metal') {
+      const bl = 0.085, w = 0.8 + 0.2 * Math.min(1.6, k);
+      p = this.toEye(p, 0.5); /* (the point of the hit is inside the body: the burst starts a hand's width nearer the eye, on its skin, or it is drawn behind the body it comes from) */
+      this.gout.emit({ p: [p[0], p[1], p[2]], v: [dx * 1.6, dy * 1.2 + 0.2, dz * 1.6], life: bl, t0: 0.12, s0: 0.25 * w, s1: 0.38 * w, c0: [c[0] * 0.9, c[1], c[2], 0.9], c1: [c[0] * 0.55, c[1], c[2], 0], rotV: rnd(-3, 3) });
+      this.gout.emit({ p: [p[0] + dx * 0.05, p[1] + dy * 0.05, p[2] + dz * 0.05], v: [dx * 3.2, dy * 2.4 + 0.3, dz * 3.2], life: bl * 1.15, t0: 0.12, s0: 0.12 * w, s1: 0.26 * w, c0: [c[0] * 1.1, c[1], c[2], 0.7], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-3, 3) });
+      for (let i = 0; i < 9; i++) { const sp = rnd(2.2, 6.5), v = rv(1.1); v[0] += dx * sp; v[1] += dy * sp * 0.8 + rnd(0, 1.2); v[2] += dz * sp;
+        this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.08, 0.14), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [c[0] * 1.5, c[1] * 1.6, c[2] * 1.6, 1], c1: [c[0] * 0.7, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
+    }
     const n = this.n(Math.round((12 + 14 * k) * q));
     for (let i = 0; i < n; i++) {
       const tight = Math.random(), sp = (2.5 + 6.5 * tight) * (0.75 + 0.35 * k), v = rv(0.6 + 2.2 * (1 - tight));
       v[0] += dx * sp; v[1] += dy * sp * 0.7 + rnd(0.3, 2.6); v[2] += dz * sp;
-      this.debris.emit({ p: [p[0] + rnd(-0.12, 0.12), p[1] + rnd(-0.22, 0.22), p[2] + rnd(-0.12, 0.12)], v, life: rnd(0.3, 0.8), s0: rnd(0.04, 0.12) * (0.8 + 0.35 * k), s1: 0.025, c0: [c[0] * 1.7, c[1] * 2, c[2] * 2, 1], c1: [c[0] * 0.6, c[1], c[2], 0.9], g: 20, drag: 1.1, rotV: rnd(-7, 7) });
+      this.gdrop.emit({ p: [p[0] + rnd(-0.12, 0.12), p[1] + rnd(-0.22, 0.22), p[2] + rnd(-0.12, 0.12)], v, life: rnd(0.25, 0.6), s0: rnd(0.02, 0.06) * (0.8 + 0.35 * k), s1: 0.015, c0: [c[0] * 1.3, c[1] * 1.5, c[2] * 1.5, 1], c1: [c[0] * 0.6, c[1], c[2], 0.9], g: 20, drag: 1.1, rotV: rnd(-7, 7) }); /* (smaller and darker than they were: at full strength the old size read as red beads) */ /* (the close-range pool: these were three-quarters faded at sword's length) */
     }
     for (let i = 0; i < this.n(2 * q); i++) this.smoke.emit({ p: [p[0], p[1] + rnd(-0.15, 0.15), p[2]], v: [dx * rnd(1.2, 2.6) + rnd(-0.4, 0.4), 0.5 + dy, dz * rnd(1.2, 2.6) + rnd(-0.4, 0.4)], life: rnd(0.35, 0.6), s0: 0.3, s1: 1.1 + 0.5 * k, c0: [c[0] * 0.8, c[1], c[2], 0.42], c1: [c[0] * 0.4, c[1], c[2], 0] });
     /* the splat lands past the body, in line with the cut; a light blow does not always leave one, and aliens leave none of ours */
@@ -819,6 +854,24 @@ export class FX {
       const d = rnd(0.9, 2.2) + 0.5 * k;
       this.decal([p[0] + dx * d + rnd(-0.25, 0.25), 0, p[2] + dz * d + rnd(-0.25, 0.25)], TX.bloodDecal(), rnd(0.8, 1.3) + k * 0.5, 16, { opacity: 0.8, color: 0x9a8a8a, lit: true }); /* (lit and a shade darker: in full sun the unlit splat read as bright red paint) */
     }
+  }
+
+  /* A chainsaw in a body (critic round 5: it bit with nothing to show for it). Called on every tick the chain is cutting: flesh throws a rooster
+     tail of blood up and back off the top of the bar; plate and bone throw a shower of sparks. dir = the way the bar is travelling. */
+  toEye(p, d) { const c = this.camera.getWorldPosition(_sw5), x = c.x - p[0], y = c.y - p[1], z = c.z - p[2], l = Math.hypot(x, y, z) || 1, k = Math.min(d, l * 0.45) / l; return [p[0] + x * k, p[1] + y * k, p[2] + z * k]; }
+  sawBite(p, dir, mat = 'flesh') {
+    const dx = dir[0], dz = dir[2]; p = this.toEye(p, 0.5);
+    if (mat === 'metal' || mat === 'bone') {
+      for (let i = 0; i < 14; i++) { const v = rv(2.5); v[0] -= dx * rnd(2, 7); v[1] += rnd(2, 7); v[2] -= dz * rnd(2, 7);
+        this.gspark.emit({ p: [p[0], p[1], p[2]], v, life: rnd(0.12, 0.26), t0: 0.12, s0: rnd(0.04, 0.08), s1: 0.012, c0: [1, 0.85, 0.55, 1], c1: [1, 0.45, 0.1, 0], g: 14, drag: 1.2 }); }
+      this.flash(p, 0xffc070, 4, 0.06, 4);
+      return;
+    }
+    if (mat === 'ghost') return;
+    const c = mat === 'alien' ? [0.2, 0.5, 0.1] : [0.5, 0.03, 0.05];
+    for (let i = 0; i < 12; i++) { const v = rv(1.4); v[0] -= dx * rnd(0.5, 3); v[1] += rnd(2.5, 6.5); v[2] -= dz * rnd(0.5, 3);
+      this.gdrop.emit({ p: [p[0] + rnd(-0.05, 0.05), p[1] + rnd(-0.05, 0.08), p[2] + rnd(-0.05, 0.05)], v, life: rnd(0.2, 0.45), t0: 0.12, s0: rnd(0.035, 0.08), s1: 0.02, c0: [c[0] * 1.6, c[1] * 1.8, c[2] * 1.8, 1], c1: [c[0] * 0.6, c[1], c[2], 0.9], g: 18, drag: 1, rotV: rnd(-9, 9) }); }
+    this.gout.emit({ p: [p[0], p[1] + 0.05, p[2]], v: [-dx * 0.8, 1.6, -dz * 0.8], life: 0.16, t0: 0.12, s0: 0.14, s1: 0.36, c0: [c[0] * 0.9, c[1], c[2], 0.6], c1: [c[0] * 0.5, c[1], c[2], 0] });
   }
 
   blood(p, col = [0.35, 0.05, 0.08]) {

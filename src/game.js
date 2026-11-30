@@ -1409,6 +1409,7 @@ export class Game {
     this.recoilStep(dt);
     this.updateCamera(dt);
     this.updateAim();
+    if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); this.fx.tipTrail(this._tipL.clone().applyMatrix4(this._tipW.matrixWorld)); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
     if (!paused) {
       this.fx.update(vdt);
       this.world.update(vdt, this.now, this.warmBudget(dt));
@@ -1679,7 +1680,7 @@ export class Game {
   /* Hit weight in first person (critic round 4): the view dips on the frame a blow lands (see the camera), a short spray of blood comes back
      from the wound toward the eye on flesh, and the blade picks up blood. */
   hitWeight(at, mat) {
-    if (!this.fpNow) return; this._kickAt = this.now;
+    this._strike = null; if (!this.fpNow) return; this._kickAt = this.now + 1e-4; /* (a hair after this frame: the dip starts on the next frame, the first one the weapon is held still on, not a frame before it; critic round 5) */
     if (mat !== 'flesh' && mat !== 'alien') return;
     this._bladeBlood = 1; this._bladeBloodAt = this.now;
     const c = this.camera.position, dx = c.x - at[0], dy = c.y - at[1], dz = c.z - at[2], d = Math.hypot(dx, dy, dz) || 1, col = mat === 'alien' ? [0.2, 0.5, 0.1] : [0.45, 0.02, 0.03];
@@ -1959,7 +1960,7 @@ export class Game {
         const X = x / 10, Z = z / 10, y = this.world.heightAt(X, Z);
         let v = this.views.mobs.get(id); if (!v && this._gone && this._gone.has(id)) { v = this._gone.get(id); this._gone.delete(id); this.views.mobs.set(id, v); }
         if (muOn(PINATA)) this.muFx.pinata(X, y, Z, v ? v.vh : 2); // Piñata: confetti and candy instead of blood
-        else this.fx.blood([X, y + 1, Z]);
+        else if (!(v && v.hdK && v.hdK.melee && v.hdT && performance.now() - v.hdT < 600)) this.fx.blood([X, y + 1, Z]); /* (not after your own melee blow: the blade has already thrown its blood, and this round cluster of drops hung where the body had stood; critic round 5) */
         this.fx.dustBurst([X, y, Z], 0.5, [0.25, 0.22, 0.2]);
         if (v) {
           this.views.mobs.delete(id);
@@ -2802,10 +2803,17 @@ export class Game {
       if ((o.head || o.crit) && !o.sd) this.shake(0.07); }
     if (o.at && !o.silent) { const at = Array.isArray(o.at) ? o.at : [o.at.x, o.at.y, o.at.z];
       /* a melee blow (o.sd = the blade's own direction): what flies off depends on what was hit, and it flies the way the blade went */
-      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') this.hitWeight(at, mat); if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
+      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') { this.hitWeight(at, mat);
+          /* the body answers on this very frame (critic round 5: it stood unmoved for 8 frames after a bat landed): the rig is struck here, not when the health drop comes back from the sim */
+          this._strike = t.view && t.view.rig && t.view.rig.strike ? t.view : null; /* (struck below, once the health left is known) */
+          /* a chainsaw biting (critic round 5): the saw shakes in your hands and throws a spray up off the cut for as long as it is in the body */
+          if (p.weapon.id === 'chainsaw') { this.shake(0.22); this.rumble(0.7, 90); this.fx.sawBite(at, o.sd, mat); } } if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
       else this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
+    if (this._strike) { const v = this._strike; this._strike = null; if (v === t.view && o.sd) { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0), K = v.hdK || {}; const dead = t.kind === 'mob' && v.hp <= 0.0101 && !v.mini && !(v.flags & 128) && !v.base.bomb && !v.fly;
+        if (dead) { v.preDie = performance.now(); if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
+        else v.rig.strike(o.sd[0] * cs - o.sd[2] * sn, o.sd[1], o.sd[0] * sn + o.sd[2] * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, false); } }
   }
 
   // Gravity Gun well: every peer shows the vortex and its collapse; the host (sim) pulls and blasts the enemies.
@@ -2913,7 +2921,7 @@ export class Game {
   distVol(x, z) { return Math.max(0.05, Math.min(1, 1 - this.distTo(x, z) / 80)); }
 
   /* a melee blow landing: sx = the swing's sideways way across the view (+ right), sy = up (+) or down (-), a = how hard */
-  kick(sx, sy, a) { if (this.settings.shake === false) return; this.kickX = sx; this.kickY = sy; this.kickA = Math.min(0.05, a); }
+  kick(sx, sy, a) { if (this.settings.shake === false) return; if (this.fpNow) { this._kickP = [sx, sy, Math.min(0.05, a), this.now]; return; } /* (first person: the jolt starts with the hold, one frame after the blow; critic round 5) */ this.kickX = sx; this.kickY = sy; this.kickA = Math.min(0.05, a); }
   shake(a) { if (this.settings.shake === false) return; this.shakeAmt = Math.min(1, Math.max(this.shakeAmt, a)); }
   recoil(a) { if (this.player) this.player.pitch -= a * 0.012; }
   // Real recoil (data.js `rec`, degrees): each shot throws the muzzle up and a little sideways over a few frames; a burst
@@ -3045,6 +3053,7 @@ export class Game {
         else { const ps = samplePose(mvC, ph), w = Math.sin(ph * Math.PI); cam.rotateZ(-ps.az * 0.012 * w * kk); cam.rotateX(Math.min(0, ps.el) * 0.02 * w * kk); }
       }
       if (cam.near !== 0.04) { cam.near = 0.04; cam.updateProjectionMatrix(); }
+      if (this._kickP && this.now > this._kickP[3] + 1e-4) { const K = this._kickP; this._kickP = null; this.kickX = K[0]; this.kickY = K[1]; this.kickA = K[2]; }
       if (this.kickA > 0.0005) { cam.rotateX(this.kickY * this.kickA * 0.5); /* (no sideways jolt in first person: the view stays level on a hit) */ cam.translateZ(-this.kickA * 1.2); this.kickA *= Math.exp(-dt * 16); } /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);

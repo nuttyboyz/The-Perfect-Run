@@ -163,7 +163,7 @@ export class Gore {
 
   // A kill this machine dealt: decide the cut, show it, tell the others.
   killed(v, id) {
-    if (!this.on() || !v || !v.rig) return;
+    if (!this.on() || !v || !v.rig || v._gk) return; v._gk = 1; /* (once per body: it is called when the blow lands on a kill, and again when the death comes back from the sim) */
     const [c, f] = goreCut(v.hdK, v, id); if (!c) return;
     const h = v.hd || [0, 0, 1]; this.apply(v, c, h, f);
     this.g.emitFx(['gr', id, c, Math.round(h[0] * 100), Math.round(h[1] * 100), Math.round(h[2] * 100), f ? 1 : 0]); /* (the last field is new: older clients ignore it) */
@@ -203,15 +203,16 @@ export class Gore {
     const stump = this.stumpOn(bone, out, R, v); this.pullIn(bone, rig);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
-    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 1.3 : 1.7) * (blast ? 1.7 : 1); /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
-    const vel = V().set(hx / hl * sp + out.x * 0.8, (code === 1 ? 2.0 : code >= 4 ? 1.2 : 2.2) * (blast ? 0.8 : 1), hz / hl * sp + out.z * 0.8); /* (a head rises no more than about 0.2 m now, critic round 4) */
+    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.4 : 1.7) * (blast ? 1.7 : 1); /* (a head goes off along the blow, critic round 5) */ /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
+    const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? 1.5 : code >= 4 ? 1.2 : 2.2) * (blast ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone() });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
     this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: 0.5, R, acc: 0 }); /* (a half-second spurt) */
-    for (let i = 0; i < (blast ? 44 : 26); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H);
+    for (let i = 0; i < (blast ? 28 : 14); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H, i < 7 ? 1 : 0);
+    this.mist(at, hx / hl, hz / hl, H); { const gx = at.x + hx / hl * H * 0.3, gz = at.z + hz / hl * H * 0.3; for (let i = 0; i < 4; i++) { const u = 0.3 + i * 0.5, sx = gx + hx / hl * u * 0.4 + (Math.random() - 0.5) * 0.3, sz = gz + hz / hl * u * 0.4 + (Math.random() - 0.5) * 0.3; this.splat(sx, this.ground(sx, sz), sz, H * (0.03 + 0.03 * Math.random())); } } /* (mist and splats on the ground at once, critic round 5) */
     if (blast) this.gib(at, hx / hl, hz / hl, 6, H, 3);
     this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15), stump);
     if (code === 1) this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.6 * this.g.distVol(at.x, at.z));
@@ -227,8 +228,13 @@ export class Gore {
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true);
     const R = H * 0.03, stump = this.stumpOn(bone, o, R, v); this.pullIn(bone, rig);
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, dx = hx / hl, dz = hz / hl;
-    this.gib(mid, dx, dz, 8, H, 3.2); /* (a handful of torn pieces, not a spray of beans) */
-    for (let i = 0; i < 70; i++) this.drop(mid, _t1.set(dx * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3, 0.6 + Math.random() * 3, dz * (1.5 + Math.random() * 3.5) + (Math.random() - 0.5) * 3), H);
+    /* The burst (critic round 5: about 25 flat dark ovals hung in the air): a puff of red mist, 8 long thin streaks thrown the way the blow went,
+       4 solid chunks, a fine spray, and a splat on the ground past the body at once. */
+    this.gib(mid, dx, dz, 4, H, 3.0);
+    for (let i = 0; i < 8; i++) this.drop(mid, _t1.set(dx * (3.5 + Math.random() * 3) + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.8, dz * (3.5 + Math.random() * 3) + (Math.random() - 0.5) * 1.6), H, 1);
+    for (let i = 0; i < 16; i++) this.drop(mid, _t1.set(dx * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 2, dz * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4), H * 0.6);
+    this.mist(mid, dx, dz, H);
+    for (let i = 0; i < 6; i++) { const u = 0.25 + i * 0.16 + Math.random() * 0.1, gx = at.x + dx * H * u + (Math.random() - 0.5) * 0.35, gz = at.z + dz * H * u + (Math.random() - 0.5) * 0.35; this.splat(gx, this.ground(gx, gz), gz, H * (0.03 + 0.035 * Math.random())); } /* (a trail of small splats past the body, down at once) */
     this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.5, R, acc: 0 });
     this.pool(v, at, H * 0.17, stump);
     this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.7 * this.g.distVol(at.x, at.z));
@@ -247,7 +253,7 @@ export class Gore {
     for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p);
       C.v.set(dx * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9, 1 + Math.random() * sp * 0.8, dz * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9);
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
-      C.r = H * (0.01 + 0.014 * Math.random()); C.sc.set(C.r * (0.8 + Math.random() * 0.9), C.r * (0.45 + Math.random() * 0.4), C.r * (0.6 + Math.random() * 0.8)); /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
+      C.r = H * (0.013 + 0.012 * Math.random()); C.sc.set(C.r * (0.9 + Math.random() * 0.5), C.r * (0.7 + Math.random() * 0.35), C.r * (0.8 + Math.random() * 0.5)); /* (solid lumps, critic round 5: flattened ones read as flat dark ovals in the air) */ /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
   }
   cap(r) {
     const g = new THREE.Group(); g.scale.setScalar(r);
@@ -256,7 +262,11 @@ export class Gore {
     const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.06; g.add(c);
     return g;
   }
-  drop(p, v, H) { const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0012 + 0.0024 * Math.random() * Math.random()) + 0.0025; } /* (finer: big ones read as red lentils, critic round 4) */
+  /* a puff of red mist where a head burst or a limb came off: soft, gone in a third of a second, drifting the way the blow went */
+  mist(p, dx, dz, H) { const fx = this.g.fx; if (!fx || !fx.gout) return; const s = (H || 2) * 0.5;
+    for (let i = 0; i < 6; i++) { const near = this.g.camera.position.distanceTo(p) < 4, sys = near ? fx.gout : fx.smoke; /* (the ordinary smoke pool fades out inside 4 m of the eye) */
+      sys.emit({ p: [p.x + (Math.random() - 0.5) * 0.15 * s, p.y + (Math.random() - 0.5) * 0.15 * s, p.z + (Math.random() - 0.5) * 0.15 * s], v: [dx * (0.6 + Math.random() * 1.6) + (Math.random() - 0.5) * 0.8, 0.3 + Math.random() * 0.6, dz * (0.6 + Math.random() * 1.6) + (Math.random() - 0.5) * 0.8], life: 0.34 + Math.random() * 0.16, t0: 0.1, s0: 0.24 * s, s1: 0.7 * s, c0: [0.62, 0.03, 0.04, 0.8], c1: [0.4, 0.02, 0.03, 0], rotV: (Math.random() - 0.5) * 2 }); } }
+  drop(p, v, H, long) { const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0012 + 0.0024 * Math.random() * Math.random()) + 0.0025; d.k = long ? 1.8 : 1; if (long) d.r *= 0.8; } /* (long: a streak, three times as stretched along its flight) */ /* (finer: big ones read as red lentils, critic round 4) */
   splat(x, y, z, r) { const i = this.sN++ % MAX_SPLATS, S = this.S[i] || (this.S[i] = {}); S.x = x; S.y = y; S.z = z; S.r = r; S.a = Math.random() * 6.28; S.t = this.g.now; this.splats.count = Math.min(MAX_SPLATS, this.sN); }
   pool(v, at, R, node) {
     if (this.pools.length >= MAX_POOLS) { const o = this.pools.shift(); this.scene.remove(o.m); o.m.material.dispose(); }
@@ -267,7 +277,7 @@ export class Gore {
 
   update(dt) {
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
-    const dying = this.g.views.dying;
+    const dlist = this.g.views.dying, dying = { includes: (v) => dlist.includes(v) || !!(v && v.preDie != null && performance.now() - v.preDie < 450) }; /* (a body falling on a blow that should kill it counts, a few frames before its death comes back) */
     for (let i = this.cuts.length - 1; i >= 0; i--) if (!dying.includes(this.cuts[i].view)) this.cuts.splice(i, 1);
     const now = this.g.now;
     // pieces: ballistic, tumbling, bouncing once or twice, then lying still; gone when their body is gone
@@ -285,7 +295,7 @@ export class Gore {
         else { P.rest = true; /* lies flat-ish where it stopped */ this.splat(m.position.x, gy - P.R * 0.9, m.position.z, P.H * 0.07); } } }
     // spurts: pulses from the stump, wherever the falling body has taken it
     for (let i = this.spurts.length - 1; i >= 0; i--) { const S = this.spurts[i]; S.t += dt; if (S.t > S.dur || !dying.includes(S.view)) { this.spurts.splice(i, 1); continue; }
-      const pulse = 0.5 + 0.5 * Math.cos(S.t * 14), k = (1 - S.t / S.dur) * pulse; S.acc += dt * 90 * k;
+      const pulse = 0.5 + 0.5 * Math.cos(S.t * 14), k = (1 - S.t / S.dur) * pulse; S.acc += dt * 55 * k;
       if (S.acc >= 1) { S.node.updateMatrixWorld(true); const p = S.node.getWorldPosition(_s), d = _w.set(0, 0, 1).applyQuaternion(S.node.getWorldQuaternion(_q)).normalize();
         while (S.acc >= 1) { S.acc -= 1; this.drop(p, _t1.copy(d).multiplyScalar(1.5 + 2.2 * k + Math.random()).add(_t2.set((Math.random() - 0.5) * 0.8, Math.random() * 0.5, (Math.random() - 0.5) * 0.8)), S.view.vh || 2); } } }
     // chunks: thrown, tumbling, one bounce, then lying where they stopped for a few seconds before they shrink away
@@ -304,7 +314,7 @@ export class Gore {
       d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt);
       const gy = this.ground(d.p.x, d.p.z);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
-      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r, d.r * (1 + Math.min(2.5, sp * 0.4)), d.r); _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
+      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(2.5, sp * 0.4)) * (d.k || 1) * 1.25, d.r * 0.8); /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
     this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
     // splats: fade out after 6 s
     let wet = false;

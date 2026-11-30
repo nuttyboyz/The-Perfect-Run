@@ -439,6 +439,14 @@ export class LocalPlayer {
       m.userData.flaming = hot; m.userData.fwK = g.duel ? DUEL.size : 1;
       updateWeaponFlames(m, g.fx, hot, this.time, dt, { fp, ads: this.ads || 0, k: g.duel && !fp ? DUEL.size : 1, head: [this.pos.x, this.pos.y + 1.62 * (g.duel ? DUEL.size : 1), this.pos.z] });
     }
+    { /* first person: where the blade's tip is on the weapon itself, kept so game.js can lay the tip trail off the weapon as it is finally drawn (after the camera has been placed), not where it was when the arms were posed */
+      const rg = m.userData.rig, g = this.game; if (rg && rg.firstPerson && rg.weapon && rg.swipeOut && rg.swipeOut.length) { const W = rg.weapon, id = this.heldId();
+        if (W.userData._tipId !== id) { /* worked out once per weapon: the far end of the weapon's own meshes along the blade (the span handed to the swipe trail runs well past the tip that is drawn) */
+          const inv = new THREE.Matrix4().copy(W.matrixWorld).invert(), s0 = rg.swipeOut[0], bl = s0.b.clone().applyMatrix4(inv), dir = s0.t.clone().applyMatrix4(inv).sub(bl).normalize(), bb = new THREE.Box3(), c = new THREE.Vector3(), rel = new THREE.Matrix4(); let far = -1e9;
+          W.traverse((o) => { if (!o.isMesh || !o.geometry || !o.visible) return; if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); o.updateWorldMatrix(true, false); rel.multiplyMatrices(inv, o.matrixWorld); bb.copy(o.geometry.boundingBox);
+            for (let i = 0; i < 8; i++) { c.set(i & 1 ? bb.max.x : bb.min.x, i & 2 ? bb.max.y : bb.min.y, i & 4 ? bb.max.z : bb.min.z).applyMatrix4(rel); far = Math.max(far, c.dot(dir)); } });
+          W.userData._tipId = id; W.userData._tipL = far > -1e8 ? bl.clone().addScaledVector(dir, far - bl.dot(dir)) : s0.t.clone().applyMatrix4(inv); }
+        g._tipL = W.userData._tipL; g._tipAt = g.now; g._tipW = W; } }
     flushSwipes(m, this.game.fx);
     // The web line, from the hand the rig just posed up to the anchor.
     if (this.swing && this.alive) { const rig = m.userData.rig, a = this.swing.a; this.game.fx.webLine('me', rig ? rig.handWorld('Left') : this.chest(), [a.x, a.y, a.z], this.game.settings.view === 'first'); }

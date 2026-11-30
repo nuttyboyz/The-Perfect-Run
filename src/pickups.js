@@ -113,9 +113,8 @@ export class HealthPickups {
       const a = Math.random() * Math.PI * 2, d = n === 1 ? 0.3 : 0.8 + Math.random() * 1.6;
       const px = x + Math.cos(a) * d, pz = z + Math.sin(a) * d, y = g.world.heightAt(px, pz);
       const m = new THREE.Mesh(cg, cm); m.scale.setScalar(n === 1 ? 1 : 1.15);
-      m.position.set(x, y + 1, z); g.scene.add(m);
-      this.coins.push({ m, x: px, z: pz, y, fx: x, fz: z, t: 0, val: each + (i === 0 ? extra : 0), ph: Math.random() * 6, tier: 0 });
-      g.fx.glow.emit({ p: [px, y + 0.4, pz], life: 0.15, s0: 0.1, s1: 0.03, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] });
+      m.position.set(x, y + 1, z); m.visible = false; g.scene.add(m);
+      this.coins.push({ m, x: px, z: pz, y, fx: x, fz: z, t: 0, val: each + (i === 0 ? extra : 0), ph: Math.random() * 6, tier: 0, wait: 0.15 }); /* (wait: the coin appears 9 frames after the kill, so it never covers the blow landing or the body starting to fall; critic round 5) */
     }
     if (this.coins.length > COIN_SOFT) this.mergeCoins();
   }
@@ -172,6 +171,7 @@ export class HealthPickups {
     const mag = p && p.perks ? (p.perks.magnet + p.stats.magnet) : 0, reach = 2.3 + mag * 1.2;
     for (let i = this.coins.length - 1; i >= 0; i--) {
       const k = this.coins[i];
+      if (k.wait > 0) { k.wait -= dt; if (k.wait > 0) continue; k.m.visible = true; g.fx.glow.emit({ p: [k.x, k.y + 0.4, k.z], life: 0.15, s0: 0.1, s1: 0.03, c0: [1, 0.85, 0.3, 0.9], c1: [1, 0.6, 0.1, 0] }); }
       k.t += dt;
       const pop = Math.min(1, k.t / 0.45), e = 1 - (1 - pop) * (1 - pop);
       let x = k.fx + (k.x - k.fx) * e, z = k.fz + (k.z - k.fz) * e;
