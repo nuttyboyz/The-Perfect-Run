@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { Ballistics } from './ballistics.js';
 import { PlasmaShots } from './plasmashot.js';
 import * as TX from './textures.js';
+const DECAL_CAP = 90; // ground marks alive at once on the top tier (fewer on lower tiers): see decal()
 
 const VERT = /* glsl */ `
 attribute vec4 aColor;
@@ -271,15 +272,25 @@ export class FX {
     mesh.scale.set(size, 1, size);
     mesh.renderOrder = 1;
     this.scene.add(mesh);
-    return this.add({
+    const e = this.add({
       dur, mesh,
       update: (dt, t) => {
+        if (e.out != null) { e.out -= dt; m.opacity = e.o0 * Math.max(0, e.out / 0.6); return e.out > 0; } /* (retired early: fades out over 0.6 s) */
         const k = t / dur;
         m.opacity = opacity * (k > 0.7 ? (1 - k) / 0.3 : 1);
         if (grow) { const s = size * (1 + grow * Math.min(1, t * 4)); mesh.scale.set(s, 1, s); }
       },
-      dispose: () => { this.scene.remove(mesh); m.dispose(); },
+      dispose: () => { this.scene.remove(mesh); m.dispose(); e.dead = true; },
     });
+    /* At most DECAL_CAP marks on the ground at once (fps-wip 2026-11-30): every one is its own draw call, and a crowd beating on you left
+       1,800 of them alive, doubling the frame's draw calls. Past the cap the oldest fades out early. */
+    const q = this._dq || (this._dq = []); q.push(e);
+    let i = 0; while (i < q.length && q[i].dead) i++; if (i) q.splice(0, i);
+    let live = 0; for (const x of q) if (!x.dead && x.out == null) live++;
+    const cap = Math.round(DECAL_CAP * Math.max(0.4, PERF.fx || 1));
+    for (let j = 0; live > cap && j < q.length; j++) { const x = q[j]; if (!x.dead && x.out == null) { x.o0 = x.mesh.material.opacity; x.out = 0.6; live--; } }
+    if (q.length > cap * 3) this._dq = q.filter((x) => !x.dead);
+    return e;
   }
 
   shockwave(p, radius, color, dur = 0.5, y = 0.3) {

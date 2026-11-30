@@ -38,6 +38,7 @@ import { CHAR_BY_ID, CHARACTERS } from './characters.js';
 import { validSkin, DEFAULT_SKIN, skinUnlocked, skinOf } from './skins.js';
 import { mulberry32 } from './rng.js';
 import { warmMobs, makeMobRig, hitMat, MOB_LOOKS } from './mobrig.js';
+import { lodWarm } from './lod.js';
 import { setAniso } from './aniso.js';
 import { ContactShadows } from './contact.js';
 import { PadInput, KeyPad, connectedPads } from './pad.js';
@@ -213,6 +214,7 @@ export class Game {
   showPressStart() { if (this.ps || this.seat === 2 || this.headless) return; try { this.ps = new PressStart(this); } catch (e) { console.warn('press start', e); this.ps = null; } }
   startIntro() { if (this.intro || this.seat === 2 || this.headless) return; if (this.ps) this.ps.remove(); try { this.intro = new Intro(this); this.introAuto = true; } catch (e) { console.warn('intro', e); this.intro = null; } }
   onResize() {
+    this._pvs = null;
     const w = this.vw(), h = this.vh();
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h;
@@ -1171,11 +1173,39 @@ export class Game {
     if (w.sky) off(w.sky); if (w.clouds) off(w.clouds); if (w.grassField) off(w.grassField); if (w.backdrop) off(w.backdrop);
     this.scene.traverse((o) => { if (o.isPoints || o.isSprite) off(o); }); // no smoke, fire or sparks in the picture
     const fog = this.scene.fog, bg = this.scene.background, prev = R.getRenderTarget(), sh = R.shadowMap.autoUpdate;
-    this.scene.fog = null; R.shadowMap.autoUpdate = false;
+    /* fog thinned to nothing, not removed: without it every map material needs a second shader program, and compiling those made the two minimap shots at the start of a round 100-440 ms frames (fps-wip 2026-11-30) */
+    const fd = fog && fog.density, fn = fog && fog.near, ff = fog && fog.far; if (fog) { if (fd !== undefined) fog.density = 0; else { fog.near = 1e6; fog.far = 2e6; } } R.shadowMap.autoUpdate = false;
     if (this.bake) { this.bake.mute = true; this.bake.setRadii(); }
     try {
       R.setRenderTarget(rt); R.clear(); R.render(this.scene, cam);
-      const px = new Uint8Array(N * N * 4); R.readRenderTargetPixels(rt, 0, 0, N, N, px);
+      /* The picture is read back without waiting for it (fps-wip 2026-11-30: the plain read stalled the frame 95-100 ms until the GPU had drawn
+         the whole map): a pixel-pack buffer and a fence, picked up by mapPoll() on a later frame. WebGL 1 keeps the old wait. */
+      const gl = R.getContext();
+      if (gl.fenceSync && gl.PIXEL_PACK_BUFFER) {
+        if (this._mapRead) { gl.deleteSync(this._mapRead.sync); gl.deleteBuffer(this._mapRead.buf); }
+        const buf = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, N * N * 4, gl.STREAM_READ);
+        gl.readPixels(0, 0, N, N, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
+        this._mapRead = { buf, sync: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), N }; gl.flush();
+      } else { const px = new Uint8Array(N * N * 4); R.readRenderTargetPixels(rt, 0, 0, N, N, px); this.mapPixels(px, N); }
+    } catch (e) { /* keep the drawn map */ }
+    R.setRenderTarget(prev); if (fog) { if (fd !== undefined) fog.density = fd; else { fog.near = fn; fog.far = ff; } } this.scene.background = bg; R.shadowMap.autoUpdate = sh;
+    if (this.bake) { this.bake.mute = false; this.bake.setRadii(); }
+    for (const o of hide) o.visible = true;
+  }
+
+  // The minimap picture, once the GPU has it ready (see snapMinimap).
+  mapPoll() {
+    const r = this._mapRead; if (!r) return;
+    const gl = this.renderer.getContext(), st = gl.clientWaitSync(r.sync, 0, 0);
+    if (st !== gl.ALREADY_SIGNALED && st !== gl.CONDITION_SATISFIED) { if (st === gl.WAIT_FAILED) { gl.deleteSync(r.sync); gl.deleteBuffer(r.buf); this._mapRead = null; } return; }
+    this._mapRead = null;
+    const px = new Uint8Array(r.N * r.N * 4);
+    try { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, r.buf); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, px); } finally { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null); gl.deleteSync(r.sync); gl.deleteBuffer(r.buf); }
+    try { this.mapPixels(px, r.N); } catch (e) { /* keep the drawn map */ }
+  }
+
+  mapPixels(px, N) {
+    {
       const c = this._mapCv || (this._mapCv = document.createElement('canvas')); c.width = c.height = N;
       const ctx = c.getContext('2d'), img = ctx.createImageData(N, N), d = img.data;
       // linear light to screen colours (the target is not tone-mapped), lifted a little so the map reads at a glance
@@ -1186,14 +1216,12 @@ export class Game {
       for (let y = 0; y < N; y++) { const src = (N - 1 - y) * N * 4, dst = y * N * 4; for (let x = 0; x < N * 4; x += 4) { d[dst + x] = lut[px[src + x]]; d[dst + x + 1] = lut[px[src + x + 1]]; d[dst + x + 2] = lut[px[src + x + 2]]; d[dst + x + 3] = 255; } }
       ctx.putImageData(img, 0, 0);
       this.ui.minimapBase(c);
-    } catch (e) { /* keep the drawn map */ }
-    R.setRenderTarget(prev); this.scene.fog = fog; this.scene.background = bg; R.shadowMap.autoUpdate = sh;
-    if (this.bake) { this.bake.mute = false; this.bake.setRadii(); }
-    for (const o of hide) o.visible = true;
+    }
   }
 
   render(scene, camera) {
     if (this.headless) return;
+    if (this._mapRead) this.mapPoll();
     if (this.mapShots && scene === this.scene && this.mode === 'game' && performance.now() > this.mapShots[0]) { this.mapShots.shift(); if (!this.mapShots.length) this.mapShots = null; this.snapMinimap(); }
     if (this.gov) this.gov.beforeRender();
     // Behind a scope your own body and gun are left out of the picture (scope.js), so nothing can block the glass.
@@ -1646,11 +1674,17 @@ export class Game {
           this.renderer.setRenderTarget(prev);
           hold.remove(r.root);
         }
+      } else if (step === 1 && this._warmR && this._warmR.full) {
+        /* the lighter body copies are built a slice at a time, about 3 ms a frame (one whole build in one frame was a 20-70 ms hitch) */
+        const it = this._warmIt || (this._warmIt = (function* (gs) { for (const g of gs) yield* lodWarm(g); })(this._warmR.full));
+        let done = false; while (performance.now() - t0 < 3) { if (it.next().done) { done = true; break; } }
+        if (!done) { this._wlast = 0; return; }
+        this._warmIt = null;
       } else if (this._warmR && this._warmR.setLod) {
         this._warmR.setLod(step === 1 ? 100 : 30);
         if (step === 2) { this._warmR.setLod(0); this._warmR = null; }
       }
-    } catch (e) { /* a failed warm-up only costs the old hitch */ }
+    } catch (e) { this._warmIt = null; /* a failed warm-up only costs the old hitch */ }
     q.shift();
     this._wlast = performance.now() - t0;
   }
@@ -1888,7 +1922,7 @@ export class Game {
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
             /* (no slow motion on big kills: Nutty 2026-11-30) */ }
-          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
+          if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { if (v.rig._solo) v.rig.soloParts(false); /* (a far body falls with all its parts on) */ this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
         /* Every player sees a coin for every kill, whoever made it, and each picks up their own (Nutty 2026-11-18): coins are not shared and never taken from a teammate. */
@@ -2819,7 +2853,8 @@ export class Game {
   project(p) {
     const v = (this._pv = this._pv || new THREE.Vector3()).set(p[0], p[1], p[2]).project(this.camera);
     if (v.z > 1) return null;
-    return [(v.x * 0.5 + 0.5) * this.vw(), (-v.y * 0.5 + 0.5) * this.vh()];
+    const t = performance.now(); if (!this._pvs || t - this._pvs[2] > 1000) this._pvs = [this.vw(), this.vh(), t]; /* (the view size, read at most once a second: reading it right after the HUD changed forced a page layout, 14 ms on a level-up, fps-wip 2026-11-30) */
+    return [(v.x * 0.5 + 0.5) * this._pvs[0], (-v.y * 0.5 + 0.5) * this._pvs[1]];
   }
 
   /* The spawn sound now plays when a mob freshly appears, only loud enough for players close by (Nutty 2026-11-24). */

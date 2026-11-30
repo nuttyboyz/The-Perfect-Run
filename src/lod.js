@@ -6,39 +6,45 @@ import { PERF } from './perf.js';
 import * as THREE from 'three';
 
 const cache = new WeakMap(); // full geometry -> [full, mid, far]
+const STEP = 4096; // items between yields: lodWarm() spreads a build over frames, a few ms at a time (fps-wip 2026-11-30: one build was a 20-70 ms frame)
 
-function cluster(g, cells) {
-  const P = g.attributes.position, N = g.attributes.normal, n = P.count;
+function* clusterGen(g, cells) {
+  const P = g.attributes.position, N = g.attributes.normal, n = P.count, pa = P.array, ps = P.itemSize, na = N ? N.array : null, ns = N ? N.itemSize : 0;
   if (!g.boundingBox) g.computeBoundingBox();
   const b = g.boundingBox, size = Math.max(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z), c = size / cells;
-  const map = new Map(), rep = new Int32Array(n), sums = [];
+  const map = new Map(), rep = new Int32Array(n), first = [], sum = [];
   for (let i = 0; i < n; i++) {
-    const k = Math.floor((P.getX(i) - b.min.x) / c) + Math.floor((P.getY(i) - b.min.y) / c) * 4096 + Math.floor((P.getZ(i) - b.min.z) / c) * 16777216;
+    if (i % STEP === STEP - 1) yield;
+    const x = pa[i * ps], y = pa[i * ps + 1], z = pa[i * ps + 2];
+    const k = Math.floor((x - b.min.x) / c) + Math.floor((y - b.min.y) / c) * 4096 + Math.floor((z - b.min.z) / c) * 16777216;
     let r = map.get(k);
-    if (r === undefined) { r = sums.length; map.set(k, r); sums.push([i, 0, 0, 0, 0, 0, 0, 0]); }
-    const s = sums[r];
-    s[1] += P.getX(i); s[2] += P.getY(i); s[3] += P.getZ(i); s[4]++;
-    if (N) { s[5] += N.getX(i); s[6] += N.getY(i); s[7] += N.getZ(i); }
+    if (r === undefined) { r = first.length; map.set(k, r); first.push(i); sum.push(0, 0, 0, 0, 0, 0, 0); }
+    const o = r * 7; sum[o] += x; sum[o + 1] += y; sum[o + 2] += z; sum[o + 3]++;
+    if (na) { sum[o + 4] += na[i * ns]; sum[o + 5] += na[i * ns + 1]; sum[o + 6] += na[i * ns + 2]; }
     rep[i] = r;
   }
-  const m = sums.length, out = new THREE.BufferGeometry();
+  const m = first.length, out = new THREE.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes)) {
-    const arr = new a.array.constructor(m * a.itemSize);
-    for (let r = 0; r < m; r++) { const src = sums[r][0]; for (let j = 0; j < a.itemSize; j++) arr[r * a.itemSize + j] = a.array[src * a.itemSize + j]; }
-    out.setAttribute(name, new THREE.BufferAttribute(arr, a.itemSize, a.normalized));
+    const arr = new a.array.constructor(m * a.itemSize), sz = a.itemSize, src = a.array;
+    for (let r = 0; r < m; r++) { const s = first[r] * sz; for (let j = 0; j < sz; j++) arr[r * sz + j] = src[s + j]; }
+    out.setAttribute(name, new THREE.BufferAttribute(arr, sz, a.normalized));
+    yield;
   }
   const op = out.attributes.position, on = out.attributes.normal;
   for (let r = 0; r < m; r++) {
-    const s = sums[r];
-    op.setXYZ(r, s[1] / s[4], s[2] / s[4], s[3] / s[4]);
-    if (on) { const l = Math.hypot(s[5], s[6], s[7]); if (l > 0.05) on.setXYZ(r, s[5] / l, s[6] / l, s[7] / l); /* else keep the first vertex's own normal: opposing normals cancel to zero, and a zero normal shades as NaN */ }
+    const o = r * 7;
+    op.setXYZ(r, sum[o] / sum[o + 3], sum[o + 1] / sum[o + 3], sum[o + 2] / sum[o + 3]);
+    if (on) { const l = Math.hypot(sum[o + 4], sum[o + 5], sum[o + 6]); if (l > 0.05) on.setXYZ(r, sum[o + 4] / l, sum[o + 5] / l, sum[o + 6] / l); /* else keep the first vertex's own normal: opposing normals cancel to zero, and a zero normal shades as NaN */ }
   }
-  const idx = g.index ? g.index.array : null, tri = idx ? idx.length : n, keep = [], seen = new Set();
+  yield;
+  const idx = g.index ? g.index.array : null, tri = idx ? idx.length : n, keep = [], seen = new Set(), M = 2 ** 17, num = m < M; /* (a number key, not a string, while the cells fit in 17 bits each) */
   for (let t = 0; t < tri; t += 3) {
+    if (t % (STEP * 3) === 0 && t) yield;
     const a = rep[idx ? idx[t] : t], b2 = rep[idx ? idx[t + 1] : t + 1], c2 = rep[idx ? idx[t + 2] : t + 2];
     if (a === b2 || b2 === c2 || a === c2) continue;
     // drop exact duplicates (same three cells, same winding)
-    const lo = Math.min(a, b2, c2), key = a === lo ? `${a},${b2},${c2}` : b2 === lo ? `${b2},${c2},${a}` : `${c2},${a},${b2}`;
+    const lo = Math.min(a, b2, c2), p0 = a === lo ? a : b2 === lo ? b2 : c2, p1 = a === lo ? b2 : b2 === lo ? c2 : a, p2 = a === lo ? c2 : b2 === lo ? a : b2;
+    const key = num ? (p0 * M + p1) * M + p2 : `${p0},${p1},${p2}`;
     if (seen.has(key)) continue;
     seen.add(key); keep.push(a, b2, c2);
   }
@@ -49,6 +55,8 @@ function cluster(g, cells) {
   return out;
 }
 
+function cluster(g, cells) { const it = clusterGen(g, cells); for (;;) { const r = it.next(); if (r.done) return r.value; } }
+
 export function lodSet(g) {
   let s = cache.get(g);
   if (s) return s;
@@ -56,6 +64,15 @@ export function lodSet(g) {
   s = tris < 6000 ? [g, g, g] : [g, cluster(g, 110), cluster(g, 55)];
   cache.set(g, s);
   return s;
+}
+
+// The same build, a slice at a time: game.warmTick() runs it for a few ms a frame in quiet moments.
+export function* lodWarm(g) {
+  if (cache.has(g)) return;
+  const tris = g.index ? g.index.count / 3 : g.attributes.position.count / 3;
+  if (tris < 6000) { cache.set(g, [g, g, g]); return; }
+  const mid = yield* clusterGen(g, 110), far = yield* clusterGen(g, 55);
+  if (!cache.has(g)) cache.set(g, [g, mid, far]);
 }
 
 // LOD level for a distance in metres (0 full, 1 mid, 2 far).
