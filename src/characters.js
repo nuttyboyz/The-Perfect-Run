@@ -309,6 +309,9 @@ const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
 /* Guns whose support hand has a real upright handle to hold (weapon space: the top of that handle). */
 /* Guns whose pistol grip sits behind the weapon's origin: how far back (weapon space, metres). */
 const GRIPZ = { shotgun: -0.07, coach: -0.06 };
+const PLAIN_FITS = globalThis.__plainFits = new Map(), PLAIN_WAIT = { Index: [0.3, 0.3, 0.3], Middle: [0.3, 0.3, 0.3], Ring: [0.3, 0.3, 0.3], Pinky: [0.3, 0.3, 0.3], Thumb: 0 }; /* (plainFit results; the loose hold shown for the few frames while one is measured) */
+const PLAIN_TRIG = { pistol: [0, -0.018, 0.02], revolver: [0, -0.006, 0.018], hpistol: [0, -0.016, 0.018], magnum: [0, -0.004, 0.018], _blaster: [0, -0.02, 0.036] }; /* the face of each pistol's trigger, where the trigger finger's pad rests (gun's own frame; guns.js trig(), blasters.js trigger) */
+const PLAIN_GRIP = [0, -0.05, -0.022]; /* first person, the plain pistol wrap: the palm on the middle of the grip (in the gun's own frame), not on the gun's origin up at the frame line, where the hand closed over the slide (fpfix 2026-11-30) */
 /* Guns whose body sits right on top of the grip: the main hand holds this far down it (metres). */
 const GRIPDN = { gravgun: 0.052 };
 const VGRIP = { minigun: [0, 0.002, 0.272], grenadel: [0, 0, 0.312], pulse: [0, 0, 0.22], icegun: [0, -0.012, 0.23], gravgun: [0, -0.012, 0.23], smg: [0, -0.075, 0.12] };
@@ -969,7 +972,7 @@ export class CharacterRig {
       const gripP = nf ? V(0, 1, 0) : V(mir, 0, 0); // palm faces the weapon's left side (a blade: its flat)
       gripF.normalize().applyQuaternion(wq); gripP.applyQuaternion(wq);
       const gz = !globalThis.__oldHold && isGun && GRIPZ[wd.id], gpt = () => { if (!gz) return gp; wpn.updateMatrixWorld(true); return V(0, 0, gz).applyMatrix4(wpn.matrixWorld); }; /* (these guns' grips sit behind the weapon's own origin) */
-      const mainGrab = () => { this._gax = isGun || wd.bow || globalThis.__oldHold ? null : V(0, 0, 1).applyQuaternion(wq); this._plainHold = this.firstPerson && !!wd.pistol; /* (a pistol seen through the eyes: the plain wrap, all four fingers closed round the grip; the fitted hold left them straight along its side, critic rule 10) */ const r = this.grab(gripH, gpt(), gripF, gripP, 1.0, swap ? right.clone().negate() : right, h, isGun ? 'ggrip' : 'grip'); this._gax = null; this._plainHold = false; return r; };
+      const mainGrab = () => { this._gax = isGun || wd.bow || globalThis.__oldHold ? null : V(0, 0, 1).applyQuaternion(wq); this._plainHold = this.firstPerson && !!wd.pistol; /* (a pistol seen through the eyes: the plain wrap, all four fingers closed round the grip; the fitted hold left them straight along its side, critic rule 10) */ const r = this.grab(gripH, this._plainHold && !globalThis.__oldPlain ? (wpn.updateMatrixWorld(true), V(...(globalThis.__plainGrip || PLAIN_GRIP)).applyMatrix4(wpn.matrixWorld)) : gpt(), gripF, gripP, 1.0, swap ? right.clone().negate() : right, h, isGun ? 'ggrip' : 'grip'); this._gax = null; this._plainHold = false; return r; };
       /* an arm that cannot quite reach where the weapon was put: the weapon comes to the hand (not in first person, where the sights must stay on the eye) */
       const follow = (ms) => { if (!ms || (this.firstPerson && (isGun || wd.bow)) || ms.lengthSq() < 4e-6 || ms.lengthSq() > (isGun || wd.bow ? 0.04 : 0.6)) return false; /* (a sword thrust out past the arm's reach comes back into the fist, in any view) */ gp.add(ms); wpn.position.add(ms.clone().applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()).invert()).divideScalar(this.k)); wpn.updateMatrixWorld(true); return true; };
       let ms0 = mainGrab();
@@ -1146,6 +1149,7 @@ export class CharacterRig {
         let fb = null; for (let n = 0; q > 0 && n < 4; n++, q--) { const pt = point.clone().addScaledVector(bz, -q * st), F = fitAt(key + '|s' + q, pt); if (F && !F.dbg.palm) { H = F; wrist = at(F, pt); fb = null; break; } if (F && F.dbg.palm === 98 && !fb) fb = [F, pt]; } if (fb && H.dbg.palm) { H = fb[0]; wrist = at(fb[0], fb[1]); } /* (nothing snug within reach and too far for the weapon to come in: a clear but looser hold where the arm does reach beats a hand left short of the weapon) */ } /* (no clean hold that far back, on a magazine say: the nearest good place is taken and the weapon comes in the rest of the way) */
     }
     if (!wrist) wrist = point.clone().addScaledVector(fN, -rest.len * 0.75).addScaledVector(pN, -(fit ? fit.palm : 0.025) * h);
+    if (this._plainHold && this._pfit && !globalThis.__oldPlain) { const S = this._pfit[this.weaponId + '|' + sd]; if (S && S.off) wrist.addScaledVector(pN, -S.off); } /* (the palm stands off the grip by what plainFit measured) */
     if ((this.firstPerson || site === 'ggrip') && !globalThis.__noReach) { const el = lower.getWorldPosition(new THREE.Vector3()), L = (sh.distanceTo(el) + el.distanceTo(hand.getWorldPosition(new THREE.Vector3()))) * (this.firstPerson ? 0.94 : 0.985), d = wrist.distanceTo(sh);
       /* (seen from outside only a gun or bow hand, and by no more than a hand's breadth: enough that a walking body's sway never slides the fist along the grip, Nutty 2026-11-29) */
       if (d > L) { sh.addScaledVector(wrist.clone().sub(sh).normalize(), this.firstPerson ? d - L : Math.min(d - L, 0.09 * this.k)); upper.position.copy(upper.parent.worldToLocal(sh.clone())); upper.updateWorldMatrix(false, true); } }
@@ -1169,9 +1173,57 @@ export class CharacterRig {
         for (const fn of FINGERS) for (let j = 1; j <= 3; j++) rotateWorld(B.get(sd + 'Hand' + fn + j), axis, T[j - 1]);
         const th = B.get(sd + 'HandThumb1'), th2 = B.get(sd + 'HandThumb2'), th3 = B.get(sd + 'HandThumb3'); if (th) { rotateWorld(th, fN, sg * T[3]); rotateWorld(th, pN, -sg * T[4]); if (th2) rotateWorld(th2, axis, T[5]); if (th3) rotateWorld(th3, axis, T[6]); }
         return; }
-      for (const fn of FINGERS) for (let j = 1; j <= 3; j++) rotateWorld(B.get(sd + 'Hand' + fn + j), axis, curl * [0, 1.05, 1.25, 0.85][j]);
-      const th = B.get(sd + 'HandThumb1'); if (th) { rotateWorld(th, fN, (sd === 'Left' ? -1 : 1) * 0.35 * curl); rotateWorld(B.get(sd + 'HandThumb2'), axis, 0.4 * curl); }
+      const plainCurl = (s) => { /* s: how far each finger closes, 1 = the old plain wrap */
+        for (const fn of FINGERS) for (let j = 1; j <= 3; j++) { const k = s ? (Array.isArray(s[fn]) ? s[fn][j - 1] : s[fn]) : 1; rotateWorld(B.get(sd + 'Hand' + fn + j), axis, k * curl * [0, 1.05, 1.25, 0.85][j]); } /* (s[fn]: one scale for the finger, or one per joint) */
+        const th = B.get(sd + 'HandThumb1'); if (th) { const k = s ? s.Thumb : 1; rotateWorld(th, fN, (sd === 'Left' ? -1 : 1) * 0.35 * curl * k); rotateWorld(B.get(sd + 'HandThumb2'), axis, 0.4 * curl * k); } };
+      if (this._plainHold && this.weapon && !globalThis.__oldPlain) { { const fr = this.fingerRest[sd]; if (fr) { for (const [b, q] of fr) b.quaternion.copy(q); B.get(sd + "Hand").updateMatrixWorld(true); } } /* (the wrap starts from the resting hand, as plainFit measured it) */ const C = PLAIN_FITS, key = this.def.id + '|' + this.weaponId + '|' + sd; let S = C.get(key); /* (measured once per body + gun + hand for the whole session, spread over the first frames it is held) */
+        if (!S || S.it) { if (!S) { S = { it: null, ctx: {} }; C.set(key, S); S.it = this.plainFit(sd, S.ctx); } Object.assign(S.ctx, { fN, pN, curl: plainCurl, until: performance.now() + (globalThis.__plainBudget || 2.5) }); const r = S.it.next(); if (r.done) { S = r.value; C.set(key, S); } }
+        plainCurl(S.it ? PLAIN_WAIT : S); (this._pfit || (this._pfit = {}))[this.weaponId + '|' + sd] = S.it ? null : S; return; }
+      plainCurl(null);
     }
+  }
+
+  /* The plain pistol wrap in first person (critic: "fingers sink into the grip"), measured once per body + gun + hand: how far each finger and the
+     thumb may close before it would enter the gun, and how far the palm must stand off the grip so no finger root starts inside it. Each finger
+     closes until it rests on the outside of the grip (the trigger finger on the trigger or along the guard). Fingers are sampled every quarter
+     segment and tested against the gun's own meshes by ray parity. First person only; seen from outside the fitted hold is used. */
+  *plainFit(sd, ctx) {
+    const B = this.b, hand = B.get(sd + 'Hand'), res = { Index: 1, Middle: 1, Ring: 1, Pinky: 1, Thumb: 1, off: 0 };
+    const rc = new THREE.Raycaster(), D = [V(1, 0.013, 0.021).normalize(), V(0.017, 1, 0.011).normalize(), V(0.019, 0.007, 1).normalize()];
+    const NAMES = [...FINGERS, 'Thumb'], all = []; for (const fn of NAMES) for (let j = 1; j <= 4; j++) { const b = B.get(sd + 'Hand' + fn + j); if (b) all.push(b); }
+    let meshes = [], sides = [], saved = [];
+    const restore = () => { all.forEach((b, i) => b.quaternion.copy(saved[i])); hand.updateMatrixWorld(true); };
+    const begin = () => { meshes = []; this.weapon.traverse((o) => { if (o.isMesh && o.visible && !o.isSkinnedMesh) { o.updateMatrixWorld(true); meshes.push(o); } }); sides = []; for (const m of meshes) for (const q of [].concat(m.material)) if (q) { sides.push([q, q.side]); q.side = THREE.DoubleSide; } const fr = this.fingerRest[sd]; if (fr) for (const [b, q] of fr) b.quaternion.copy(q); hand.updateMatrixWorld(true); saved = all.map((b) => b.quaternion.clone()); }; /* (from the resting hand every time: the same start for every slice, whatever the last frame left on the fingers) */
+    const end = () => { restore(); for (const [q, s] of sides) q.side = s; };
+    const inside = (P) => { let dep = 9; for (const d of D) { rc.set(P, d); rc.far = 0.6; const hit = rc.intersectObjects(meshes, false); if (hit.length % 2 === 0) return 0; dep = Math.min(dep, hit[0].distance); } return dep; };
+    const pts = (fn) => { const P = []; for (let j = 1; j <= 3; j++) { const b = B.get(sd + 'Hand' + fn + j); if (b) P.push(b.getWorldPosition(new THREE.Vector3())); } const b4 = B.get(sd + 'Hand' + fn + '4'); if (b4) P.push(b4.getWorldPosition(new THREE.Vector3())); else if (P.length >= 2) P.push(P[P.length - 1].clone().lerp(P[P.length - 2], -0.8)); return P; };
+    const pen = (P, T, segs, sum) => { let s = 0; for (let i = 0; i + 1 < P.length && i < segs; i++) for (let k = 0; k < 4; k++) { s += inside(P[i].clone().lerp(P[i + 1], k / 4).add(T)); if (s && !sum) return s; } return s; }; /* (stops at the first point inside unless the total is wanted) */
+    const zero = { Index: 0, Middle: 0, Ring: 0, Pinky: 0, Thumb: 0 }, T = new THREE.Vector3();
+    if (!hand || !this.weapon) return res;
+    begin();
+    try {
+      /* 1) the palm's stand-off: the least that clears the palm and every finger's first segment, fingers open */
+      restore(); ctx.curl(zero); const h0 = hand.getWorldPosition(new THREE.Vector3()), roots = NAMES.map(pts), palm = ['Index', 'Middle', 'Pinky'].map((fn) => { const b = B.get(sd + 'Hand' + fn + '1'); return b ? [h0, b.getWorldPosition(new THREE.Vector3())] : null; }).filter(Boolean);
+      let best = 0, bestP = 1e9; for (let off = 0; off <= 0.036 * this.k + 1e-9; off += 0.003 * this.k) { T.copy(ctx.pN).multiplyScalar(-off); let p = 0; for (const P of palm) p += pen(P, T, 1, true); for (const P of roots) p += pen(P, T, 1, true); if (p < bestP - 1e-6) { bestP = p; best = off; } if (p === 0) break; }
+      res.off = best;
+      /* 2) the four fingers close joint by joint, a tenth at a time in turn (knuckle, middle, end), each joint stopping where its next step would
+         enter the gun: the finger wraps round the outside of the grip as a real one does, instead of stopping stiff at the first touch.
+         The work is spread over frames, about 2.5 ms a frame (all of it at once was a 130 ms frame on the first draw of a pistol). */
+      const trg = PLAIN_TRIG[this.weaponId] || (/blaster/.test(this.weaponId || '') ? PLAIN_TRIG._blaster : null);
+      if (sd === 'Right' && trg) { /* the trigger finger: the pad of its last joint as near the face of the trigger as it can come without entering the gun */
+        const want = () => V(...trg).applyMatrix4(this.weapon.matrixWorld), cand = [];
+        for (let a1 = 0; a1 <= 1.3001; a1 += 0.1) for (let a2 = 0; a2 <= 1.3001; a2 += 0.1) { restore(); ctx.curl({ ...zero, Index: [a1, a2, a2] }); const P = pts('Index'); T.copy(ctx.pN).multiplyScalar(-res.off); const pad = P[P.length - 2].clone().lerp(P[P.length - 1], 0.5).add(T); cand.push([pad.distanceTo(want()), +a1.toFixed(2), +a2.toFixed(2)]); }
+        cand.sort((x, y) => x[0] - y[0]); res.Index = null;
+        for (const [d, a1, a2] of cand) { restore(); ctx.curl({ ...zero, Index: [a1, a2, a2] }); T.copy(ctx.pN).multiplyScalar(-res.off); if (pen(pts('Index'), T, 3) === 0) { res.Index = [a1, a2, a2]; res.trigCm = +(d * 100).toFixed(1); break; } if (performance.now() > ctx.until) { end(); yield; begin(); } } }
+      for (const fn of FINGERS) { if (fn === 'Index' && Array.isArray(res.Index)) continue; const a = [0, 0, 0], live = [true, true, true];
+        for (let n = 0; n < 60 && live.some(Boolean); n++) { const j = n % 3; if (!live[j]) continue; const t = a.slice(); t[j] = +(t[j] + 0.1).toFixed(2);
+          if (t[j] > 1.3) { live[j] = false; continue; } restore(); ctx.curl({ ...zero, [fn]: t }); T.copy(ctx.pN).multiplyScalar(-res.off); if (pen(pts(fn), T, 3) === 0) a[j] = t[j]; else live[j] = false;
+          if (performance.now() > ctx.until) { end(); yield; begin(); } }
+        res[fn] = a; }
+      { let pick = -1.6; for (let s = 1.15; s >= -1.6 - 1e-9; s -= 0.05) { restore(); ctx.curl({ ...zero, Thumb: s }); T.copy(ctx.pN).multiplyScalar(-res.off); if (pen(pts('Thumb'), T, 3) === 0) { pick = s; break; } if (performance.now() > ctx.until) { end(); yield; begin(); } } res.Thumb = +pick.toFixed(2); }
+    } finally { end(); }
+    if (globalThis.__plainDbg) (globalThis.__plainLog || (globalThis.__plainLog = [])).push({ w: this.weaponId, sd, ...res });
+    return res;
   }
 
   // Work out, once per character + weapon + hand, how this hand holds this weapon (see "Measured weapon holds" above).
