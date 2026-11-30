@@ -134,11 +134,12 @@ function moth(boneCol, memCol) {
 // How each kind flies. rate: wing beats (radians a second); amp: how far the wing swings; bend: how much it flexes along its length;
 // bob: how far the body rises and falls with each beat (body heights); glide: how much it may hold the wings out and coast;
 // size: wing length in body heights; mid: the angle the beat is centred on (raised a little); sweep: how far a dive folds them back.
+// nod: how much the body pitches with each beat; lean: the kind's own carriage (a wasp hangs nose-down, a bird a little nose-up on a glide); flut: an erratic wobble (a moth's flight). No two kinds share one pitch curve (critic rule 22).
 export const WING_KINDS = {
-  bat: { build: bat, rate: 8.5, amp: 0.66, bend: 1, bob: 0.05, glide: 0.35, size: 1.05, mid: 0.16, sweep: 0.7 },
-  feather: { build: bird, rate: 5.6, amp: 0.8, bend: 0.75, bob: 0.075, glide: 1, size: 1.2, mid: 0.1, sweep: 0.85 },
-  insect: { build: insect, rate: 46, amp: 0.5, bend: 0.25, bob: 0.012, glide: 0, size: 0.8, mid: 0.3, sweep: 0.2, buzz: true },
-  moth: { build: moth, rate: 11.5, amp: 0.95, bend: 0.45, bob: 0.06, glide: 0.15, size: 0.82, mid: 0.2, sweep: 0.35, flutter: true },
+  bat: { build: bat, rate: 8.5, amp: 0.66, bend: 1, bob: 0.05, glide: 0.35, size: 1.05, mid: 0.16, sweep: 0.7, nod: 0.13, lean: 0, flut: 0 },
+  feather: { build: bird, rate: 5.6, amp: 0.8, bend: 0.75, bob: 0.075, glide: 1, size: 1.2, mid: 0.1, sweep: 0.85, nod: 0.04, lean: -0.08, flut: 0 },
+  insect: { build: insect, rate: 46, amp: 0.5, bend: 0.25, bob: 0.012, glide: 0, size: 0.8, mid: 0.3, sweep: 0.2, buzz: true, nod: 0, lean: 0.32, flut: 0.03 },
+  moth: { build: moth, rate: 11.5, amp: 0.95, bend: 0.45, bob: 0.06, glide: 0.15, size: 0.82, mid: 0.2, sweep: 0.35, flutter: true, nod: 0.08, lean: 0.1, flut: 0.16 },
 };
 const cache = {};
 export function wingParts(kind, boneCol, memCol) {

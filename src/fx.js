@@ -424,6 +424,7 @@ export class FX {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
       while (pts.length && this.time - pts[0].at > SWIPE_LIFE) pts.shift();
+      if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
         s.mesh.visible = false;
         if (!pts.length) { this.swipes.delete(key); this.swipeFree.push(s); }

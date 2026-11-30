@@ -1553,7 +1553,8 @@ export class Game {
       v.apply(row);
     }
     this.mobHiOk = true;
-    for (const [id, v] of this.views.mobs) if (!seen.has(id)) { v.dispose(); this.views.mobs.delete(id); }
+    /* a mob missing from this snapshot may have died in it: its body is held back until this snapshot's events are read, so the death event still finds it and it falls (Nutty 2026-11-30: enemies vanished the instant they died, the fall never seen) */
+    const gone = this._gone = new Map(); for (const [id, v] of this.views.mobs) if (!seen.has(id)) { gone.set(id, v); this.views.mobs.delete(id); }
     // Boss.
     if (w.b) {
       if (!this.views.boss || this.views.boss.idx !== w.b[0]) { if (this.views.boss) this.views.boss.dispose(); this.views.boss = new BossView(this.scene, w.b); }
@@ -1579,6 +1580,7 @@ export class Game {
     // Events.
     const evs = (w.e || []).filter((e) => e[1] > this.lastEv).sort((a, b) => a[1] - b[1]);
     for (const e of evs) { this.lastEv = e[1]; this.handleEvent(e); }
+    if (this._gone) { for (const v of this._gone.values()) v.dispose(); this._gone = null; }
     if (w.ph !== this.phase) { const prev = this.phase; this.phase = w.ph; this.onPhase(w.ph, prev); }
   }
 
@@ -1864,7 +1866,7 @@ export class Game {
       case 'd': {
         const [, , id, killer, x, z, ti, risen] = e;
         const X = x / 10, Z = z / 10, y = this.world.heightAt(X, Z);
-        const v = this.views.mobs.get(id);
+        let v = this.views.mobs.get(id); if (!v && this._gone && this._gone.has(id)) { v = this._gone.get(id); this._gone.delete(id); this.views.mobs.set(id, v); }
         if (muOn(PINATA)) this.muFx.pinata(X, y, Z, v ? v.vh : 2); // Piñata: confetti and candy instead of blood
         else this.fx.blood([X, y + 1, Z]);
         this.fx.dustBurst([X, y, Z], 0.5, [0.25, 0.22, 0.2]);

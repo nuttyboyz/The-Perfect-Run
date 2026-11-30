@@ -1570,7 +1570,7 @@ export class MobRig {
     /* A flyer is carried by its wings (Nutty 2026-11-29: "they fly straight and stiff ... from far away you can barely tell if they're moving"):
        it leans into the way it is going, rolls hard into every turn, rises on each down-stroke and sinks between them, and drifts and
        yaws a little all the time, the way nothing in the air ever hangs dead still. */
-    const pitchT = L.fly ? clamp((st.pitch || 0) + clamp(this.spf * 0.045, 0, 0.4), -0.7, 1.15) : clamp(this.spf * 0.03, 0, 0.3);
+    const pitchT = L.fly ? clamp((st.pitch || 0) + clamp(this.spf * 0.085, 0, 0.7), -0.7, 1.25) : clamp(this.spf * 0.03, 0, 0.3);
     this.pP += (pitchT - this.pP) * k;
     const bankT = clamp(-this.yr * (L.fly ? 0.34 : 0.05), L.fly ? -0.85 : -0.5, L.fly ? 0.85 : 0.5);
     this.pB += (bankT - this.pB) * (L.fly ? 1 - Math.exp(-dt * 3.5) : k);
@@ -1582,7 +1582,7 @@ export class MobRig {
       this.bobY = (this.bobY || 0) + ((K.buzz ? Math.sin(this.t * 3.3 + this.ph) * 0.05 + Math.sin(this.t * 7.1 + this.ph * 2) * 0.02 : -Math.cos(this.wingT - 0.5) * K.bob * (0.35 + 0.65 * Math.abs(b) + 0.2)) * L.h - (this.bobY || 0)) * Math.min(1, dt * 14);
       bob = this.bobY + Math.sin(this.t * 0.8 + this.ph * 1.3) * 0.06 * L.h;
       yawW = Math.sin(this.t * 1.1 + this.ph * 2.1) * 0.12; drift = Math.sin(this.t * 0.7 + this.ph) * 0.07 * L.h;
-      nod = K.buzz ? 0 : Math.sin(this.wingT + 0.4) * 0.05 * Math.abs(b);
+      nod = (K.nod ?? 0.05) * Math.sin(this.wingT + 0.4) * Math.abs(b) + (K.lean || 0) * (K.glide ? 1 - (this.wingGl || 0) * 1.6 : 1) + (K.flut || 0) * (Math.sin(this.t * 3.1 + this.ph * 1.7) * 0.7 + Math.sin(this.t * 7.3 + this.ph) * 0.3) * (K.buzz ? Math.sin(this.t * 23) : 1);
     }
     piv.rotation.set(this.pP + nod, yawW, this.pB + sway);
     _v1.set(0, cy, 0).applyEuler(piv.rotation);
@@ -1772,8 +1772,10 @@ export class MobRig {
       const tr = -0.35 - sp * 0.04 - this.spf * 0.012;
       if (L.fly) { /* the legs hang loose and are left behind: they swing back as it speeds up, kick with each wing beat, trail to the outside of a turn, one knee always a little more bent than the other */
         const b = this.wingBeat || 0, lagP = clamp(0.25 - this.pP * 0.9 - this.spf * 0.03, -0.9, 0.5), kick = Math.cos(this.wingT - 1.1) * 0.1 * Math.abs(b), out = this.pB * 0.5, dng = Math.sin(tt * 1.3 + ph) * 0.07;
-        rv(N.lul, lagP + kick + dng, 0, -0.07 + out); rv(N.rul, lagP - kick * 0.6 - dng, 0, 0.07 + out);
-        rv(N.lll, 0.55 + kick * 1.6 + Math.max(0, this.pP) * 0.5, 0, 0); rv(N.rll, 0.85 - kick + Math.max(0, this.pP) * 0.5, 0, 0);
+        /* flying forward the legs fold up under it, knees past a right angle, the way a bat or a falcon carries them (critic rule 22); hanging still they let down */
+        const tk = ss(this.spf, 0.8, 3.5) * (this.wingK && this.wingK.buzz ? 0.88 : 1);
+        rv(N.lul, lagP * (1 - tk) - 0.22 * tk + kick + dng, 0, -0.07 + out); rv(N.rul, lagP * (1 - tk) - 0.08 * tk - kick * 0.6 - dng, 0, 0.07 + out); /* (thighs near in line with the leaning body, shins folded back under it: not kneeling in the air) */
+        rv(N.lll, 0.55 + 1.15 * tk + kick * 1.6 + Math.max(0, this.pP) * 0.5 * (1 - tk), 0, 0); rv(N.rll, 0.85 + 0.95 * tk - kick + Math.max(0, this.pP) * 0.5 * (1 - tk), 0, 0);
         rv(N.sp, -this.pP * 0.18 + Math.cos(this.wingT - 0.7) * 0.05 * Math.abs(b), 0, -this.pB * 0.2); /* the back arches against the lean and gives with each beat */
         rv(N.neck, -this.pP * 0.35, 0, -this.pB * 0.3); rv(N.head, -this.pP * 0.35, 0, -this.pB * 0.3); /* the head stays level, eyes on the prey */
         if (u < 0 && !frozen) { /* arms: held ready below the chest, claws forward; reaching out ahead in a dive */
@@ -1967,31 +1969,38 @@ export class MobRig {
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
-    const LIE = 3.6; /* seconds the body lies where it fell before the ground takes it */
+    const LIE = 2; /* (Nutty 2026-11-30: two seconds on the floor, then gone) */ /* seconds the body lies where it fell before the ground takes it */
     const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = (dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE;
     const slide = this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? -0.2 : 0.4) + (dmc ? (!back ? 0.28 : -0.42) * this.h * (1 - Math.exp(-t * 5)) : 0); /* the blow carries a dying body a step the way it was hit before it goes down */
     piv.position.set(this.pos0.x * (1 - blendIn) + mx + (dmc ? X * 0.3 * this.h * (1 - Math.exp(-t * 5)) : 0), this.pos0.y * (1 - blendIn) + lift + my - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + slide + mz);
     if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
+      { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
+        if (!this._dieQ) { this._dieQ = []; this.b.forEach((bn) => { if (bn && bn.quaternion) this._dieQ.push([bn, bn.quaternion.clone()]); }); }
+        for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); }
       this.mixer.update(dt * Math.max(0, 1 - t * 2));
       for (const [b, sc] of this.keepScale) b.scale.copy(sc);
       this.headSize();
       if (dmc) this.mo.apply(dmc, Math.min(dmc.dur, t * dmc.sp), ss(t, 0, 0.16), dt, null, 1, null);
       this.root.updateMatrixWorld(true);
       // limbs go slack: arms fling out and trail, head lags the fall
-      const b = this.b, w = dmc ? 0 : Math.sin(Math.PI * Math.min(1, t / 0.9)) * (1 - ss(t, 0.9, 1.6) * 0.4) * limp;
+      const b = this.b, w = dmc ? 0 : ss(t, 0, 0.45) * (1 - ss(t, 0.6, 1.3) * 0.35) * limp; /* (flung out as it goes, then settling, never swinging back: critic rule 18, no arm pops once it is down) */
       const E = piv.matrixWorld.elements, rs = this.root.scale.x || 1;
       const Sx = E[0] / rs, Sy = E[1] / rs, Sz = E[2] / rs, Fx = E[8] / rs, Fy = E[9] / rs, Fz = E[10] / rs;
       const pitch = (bone, a) => rotVec(bone, Sx * a, Sy * a, Sz * a), sp = b.get('Spine'), sp1 = b.get('Spine1'), sp2 = b.get('Spine2'), neck = b.get('Neck'), head = b.get('Head');
       if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
-        const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.6;
+        const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.15; /* (once down the body stays as it landed: the head no longer lifts back up, critic rule 18) */
         if (dk === 'head') { pitch(neck, (back ? 0.5 : -0.4) * hit); chain(neck, head); pitch(head, (back ? 0.75 : -0.6) * hit); pitch(sp2, (back ? 0.2 : -0.2) * hit); } /* (+ = thrown back) */
         else if (dk === 'crush') { const k = hit * ease; pitch(sp, -0.3 * k); chain(sp, sp1, sp2); pitch(sp1, -0.35 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head); pitch(head, -0.5 * k);
           const kn = Math.sin(Math.PI * Math.min(1, p)) * 1.0; for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.9 * kn); chain(ul, ll); pitch(ll, 1.7 * kn); } }
         else if (dk === 'fold') { const k = ss(t, 0, 0.12) * (1 - ss(tf, 0.05, T * 0.9) * 0.75); pitch(sp, -0.35 * k); chain(sp, sp1, sp2); pitch(sp1, -0.4 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder')); pitch(head, -0.4 * k);
           for (const sd of ['Left', 'Right']) { const ua = b.get(sd + 'Arm'); chain(ua); pitch(ua, -0.7 * k); } } /* (hands come to the wound) */
-        else if (dk === 'leg') { const sd = this.kside > 0 ? 'Left' : 'Right', ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), k = hit * ease; pitch(ul, 0.8 * k); chain(ul, ll); pitch(ll, 1.3 * k); pitch(sp1, -0.3 * k); }
+        else if (dk === 'leg') { const sd = this.kside > 0 ? 'Left' : 'Right', ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), k = hit * (1 - ss(tf, T * 0.8, T * 1.7) * 0.55); /* (the taken-out leg folds as it goes, then settles toward the ground instead of sticking up once face down) */ pitch(ul, 0.8 * k); chain(ul, ll); pitch(ll, 1.3 * k); pitch(sp1, -0.3 * k); }
         else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, 0, -sg * 0.5 * k, 0); chain(sp1, sp2); rotVec(sp2, 0, -sg * 0.4 * k, 0); chain(sp2, neck, head); rotVec(head, 0, sg * 0.5 * k, 0); } /* (the shoulders are turned by it, the head left behind) */
         chain(sp, sp1, sp2, neck, head, b.get('LeftShoulder'), b.get('RightShoulder'));
+      }
+      if (!dmc && dk !== 'crush' && dk !== 'launch') { /* the knees give first, so no body goes over stiff as a plank: bent past 20 degrees before the trunk is half way down (critic rule 17), a little bend left as it lies */
+        const kk = ss(tf, 0, T * 0.4) * (1 - ss(tf, T, T * 1.8) * 0.45), lg = dk === 'leg' ? (this.kside > 0 ? 'Right' : 'Left') : null;
+        for (const sd of ['Left', 'Right']) { if (dk === 'leg' && sd !== lg) continue; const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); if (!ul || !ll) continue; pitch(ul, -0.42 * kk); chain(ul, ll); pitch(ll, 0.85 * kk); }
       }
       if (w > 0.01) {
         const fl = w * (kind === 1 ? -1 : 1);

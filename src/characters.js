@@ -8,10 +8,12 @@ import { muOn, BIG_HEAD, HEAD_SCALE } from './mutators.js';
 import { assetGLTF } from './assets.js';
 import { retargetClip, boneKey, tposeArms } from './retarget.js';
 import { mocapRest, MocapLayer, MOCAP, mocapReady } from './mocap.js';
+/* First-person one-hand melee ready stance: hand position from the eye (x = its left, y up, z ahead) and the hand turn (Euler YXZ). __fpR tunes it live. */
+const FP_REST = { p: [-0.29, -0.36, 0.695], e: [-0.65, 0.2, 0.15] }; /* (critic rule 5, 2026-11-30: grip in view low right, blade leaning up and left clear of the crosshair) */
 /* Motion capture swings for the heroes (Nutty 2026-11-25: move like actors), seen in third person: which actor's clip plays for each kind of
    weapon and move. A move not listed here (only the fencing lunge now) keeps its hand-built keys. First person keeps its own view. */
 export const HERO_MOCAP = { v: true };
-const HMC = { one: { slashR: 'in', slashL: 'out', overhead: 'chop', thrust: 'stab1', cross: 'cross', hookL: 'hookL', rake: 'swipe', rakeL: 'swipeL', lash: 'lash', sidelash: 'in' }, /* (the fencing lunge was tried on the knife's stab 2026-11-25 and came out worse: arms flung wide, the point off the target. Its hand-built lunge stays.) */ shield: { slashR: 'ss1', slashL: 'ss3', sthrust: 'stab1' }, two: { slashR: 'gs1', slashL: 'gs3', overhead: 'chop', thrust: 'bstab', saw: 'bstab', sawdiag: 'gs3', sawrip: 'cut' } };
+const HMC = { one: { /* slashR / slashL: the actor's cuts came out flat and level (critic rule 15, 2026-11-30): the hand-built diagonals from each shoulder play instead, hips turning through them */ overhead: 'chop', thrust: 'stab1', cross: 'cross', hookL: 'hookL', rake: 'swipe', rakeL: 'swipeL', lash: 'lash', sidelash: 'in' }, /* (the fencing lunge was tried on the knife's stab 2026-11-25 and came out worse: arms flung wide, the point off the target. Its hand-built lunge stays.) */ shield: { slashR: 'ss1', slashL: 'ss3', sthrust: 'stab1' }, two: { slashR: 'gs1', slashL: 'gs3', overhead: 'chop', thrust: 'bstab', saw: 'bstab', sawdiag: 'gs3', sawrip: 'cut' } };
 const _fistI = new THREE.Matrix4();
 const HMC_NO = {} /* (the spear's thrusts and its one cut are captured now; these two have no clip that fits) */, HMASK = new Float32Array(22).fill(1), _mcM = new THREE.Matrix4(), _mcP = new THREE.Vector3(), _mcQ = new THREE.Quaternion(), _mcS = new THREE.Vector3();
 import { buildSkeleton, boneMaterial } from './skeleton.js';
@@ -584,11 +586,14 @@ export class CharacterRig {
       if (hips && UL && UR && LL && LR) {
         rotateWorld(hips, right, -wF * 0.35); rotateWorld(hips, fwd, wS * 0.35);
         { /* standing: the feet come in under the hips and the weight rests on one leg, shifting slowly from side to side, the free knee soft (Nutty 2026-11-29: "fix the broad legged stance ... extremely stiff") */
-          const SK = globalThis.__stance || [0.115, 0.05, 0.16, 0.5], tgt = (this.blend.idle || 0) * (1 - airK) * (melee > 0 || st.block ? 0.5 : 1); this._stK = (this._stK || 0) + (tgt - (this._stK || 0)) * Math.min(1, dt * 5);
-          const k = this._stK, a = -SK[0] * k, ws = Math.sin(this.t * SK[3] + (this.ph || 0)), LF = B.get('LeftFoot'), RF = B.get('RightFoot');
+          const SK = globalThis.__stance || [0.115, 0.08, 0.2, 0.35], tgt = (this.blend.idle || 0) * (1 - airK) * (melee > 0 || st.block ? 0.5 : 1); this._stK = (this._stK || 0) + (tgt - (this._stK || 0)) * Math.min(1, dt * 5);
+          const k = this._stK, a = -SK[0] * k, ws = 0.45 + 0.55 * Math.sin(this.t * SK[3] + (this.ph || 0)), /* (the weight sits mostly on one hip, rocking over to the other now and then) */ LF = B.get('LeftFoot'), RF = B.get('RightFoot');
           if (k > 0.01) { rotateWorld(UL, fwd, a); rotateWorld(UR, fwd, -a); if (LF) rotateWorld(LF, fwd, -a); if (RF) rotateWorld(RF, fwd, a);
             rotateWorld(hips, fwd, ws * SK[1] * k); rotateWorld(UL, fwd, -ws * SK[1] * k); rotateWorld(UR, fwd, -ws * SK[1] * k);
-            const fl = ws > 0 ? [UL, LL, LF] : [UR, LR, RF], kb = Math.abs(ws) * SK[2] * k; rotateWorld(fl[0], right, -kb); rotateWorld(fl[1], right, 2 * kb); if (fl[2]) rotateWorld(fl[2], right, -kb); } }
+            /* both knees soft (about 12 degrees, the hips sinking to match), the free one more, so the stance is never locked straight or mirror-even (critic rule 13) */
+            const kb0 = 0.2 * k, ps0 = hips.parent.getWorldScale(new THREE.Vector3()).y || 1; hips.position.y -= 0.9 * this.h * (1 - Math.cos(kb0)) / ps0;
+            for (const [u, l, f] of [[UL, LL, LF], [UR, LR, RF]]) { rotateWorld(u, right, kb0); rotateWorld(l, right, -2 * kb0); if (f) rotateWorld(f, right, kb0); }
+            const fl = ws > 0 ? [UL, LL, LF] : [UR, LR, RF], kb = Math.abs(ws) * SK[2] * k; rotateWorld(fl[0], right, kb); rotateWorld(fl[1], right, -2 * kb); if (fl[2]) rotateWorld(fl[2], right, kb); } }
         if (airK > 0.02) { const tuck = airK * C(0.55 + (st.vy || 0) * 0.07, 0.25, 1); rotateWorld(UL, right, 0.75 * tuck); rotateWorld(LL, right, -1.1 * tuck); rotateWorld(UR, right, 0.2 * tuck); rotateWorld(LR, right, -0.7 * tuck); }
         if (landK > 0.01) { /* the hips drop and both knees take the weight, feet staying where they landed */
           const d = 0.11 * this.h * landK, a = Math.acos(Math.max(0.2, 1 - d / (0.5 * this.h))), ps = hips.parent.getWorldScale(new THREE.Vector3()).y || 1;
@@ -661,6 +666,12 @@ export class CharacterRig {
       if (B.get('Head')) rotateWorld(B.get('Head'), right, -breathK * 0.09);
     }
 
+    { /* the free arm swings against the stride on the move, forward as the right foot goes forward, elbow bent (critic rule 14) */
+      const wdA = wd, lfb = B.get('LeftFoot'), rfb = B.get('RightFoot'), la = B.get('LeftArm'), lfa = B.get('LeftForeArm'), mvK = Math.min(1, (this.blend.run || 0) + (this.blend.walk || 0) * 0.6);
+      if (!this.firstPerson && !st.dead && wdA && wdA.kind === 'melee' && !wdA.twoHanded && !wdA.shield && !wdA.fist && !st.cast && !(st.melee > 0) && lfb && rfb && la && lfa && mvK > 0.02) {
+        const fw3 = fwd, fd = THREE.MathUtils.clamp(rfb.getWorldPosition(new THREE.Vector3()).sub(lfb.getWorldPosition(new THREE.Vector3())).dot(fw3) / (this.h || 1), -0.7, 0.7);
+        rotateWorld(la, right, fd * 1.1 * mvK); rotateWorld(lfa, right, (0.5 + Math.max(0, fd) * 0.6) * mvK); }
+    }
     // Heavy builds carry the free arm away from the lats, slightly forward with a soft elbow.
     const ap = this.def.armPose;
     if (ap && !st.dead) {
@@ -714,6 +725,7 @@ export class CharacterRig {
             // lands where the sights line up. A gun with no sights: a little above the barrel.
             const sl = wd.sight;
             const sight = ep ? V(-ep.p.x, -ep.p.y, eyeRelief(ep) + CAM_LEAD - ep.p.z) : sl ? V(-sl.x, -sl.y, (st.adsBack ?? 0.78) + 0.16 - mz.z) : V(-mz.x, -(mz.y + (st.adsUp ?? 0.075)), (st.adsBack ?? 0.78) + 0.16 - mz.z);
+            if (wd.pistol && !ep) sight.add(V(globalThis.__pADS ? __pADS[0] : -0.012, globalThis.__pADS ? __pADS[1] : -0.045, globalThis.__pADS ? __pADS[2] : 0.1)); /* a pistol is held a hair low and out, the eye just over the slide: its top and rear sight show, not a thin black bar on the crosshair (critic rule 10) */
             off.lerp(sight, e);
           }
           const rk = (st.recoil || 0) * (1 - 0.8 * (st.ads || 0));
@@ -721,7 +733,7 @@ export class CharacterRig {
           if (wd.pistol && !wd.fist && !wd.shoulder) { const hk = 1 - (st.ads || 0); off.x -= 0.035 * hk; off.y -= 0.012 * hk; }
           gp = eye.clone().add(off.multiplyScalar(K).applyQuaternion(aimQ));
           gq = aimQ.clone();
-          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0); if (hk > 0.001) gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.09 * hk, -0.12 * hk, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
+          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0), ak = 1 - hk; gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((globalThis.__pADS ? __pADS[3] : 0.15) * ak, 0.09 * hk + (globalThis.__pADS ? __pADS[4] : 0.25) * ak, -0.12 * hk - (globalThis.__pADS ? __pADS[5] : 0.15) * ak, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
           if (st.recoil) gq.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), (wd.shoulder ? -0.03 : -0.1) * rk));
           const special = wd.fist || wd.shoulder;
           if (st.reload) {
@@ -746,7 +758,7 @@ export class CharacterRig {
                FPK). The ready stance is blended in and out at the ends, so it leaves from and comes home to wherever this weapon is carried. */
             const F = sampleFP(mvCur, melee, this._fpk || (this._fpk = {})), sm = THREE.MathUtils.smoothstep, w = sm(melee, 0, 0.14) * (1 - sm(melee, 0.86, 1));
             const sx = wd.shield ? 0.1 + F.x * 0.62 : twoH ? F.x * 0.6 : F.x; /* (a shield arm keeps the left of the view; two hands cannot go as far out to the side) */
-            const p0 = wd.shield ? V(-0.3, -0.36, 0.4) : V(-0.25, -0.34, 0.42), q0 = wd.shield ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.95, -0.9, 'YXZ')) : new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 0.2, -0.45, 'YXZ')); if (NEWGRIP(wd, isGun)) q0.multiply(_edgeFP);
+            const R0 = globalThis.__fpR || FP_REST, p0 = wd.shield ? V(-0.3, -0.36, 0.4) : V(R0.p[0], R0.p[1], R0.p[2]), q0 = wd.shield ? new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.95, -0.9, 'YXZ')) : new THREE.Quaternion().setFromEuler(new THREE.Euler(R0.e[0], R0.e[1], R0.e[2], 'YXZ')); if (NEWGRIP(wd, isGun)) q0.multiply(_edgeFP);
             const sy = twoH && F.y > -0.1 ? -0.1 + (F.y + 0.1) * 0.45 : F.y; /* (two arms lifted high would fill the view with shoulders) */ const hp = p0.lerp(V(-sx, sy - (twoH ? 0.06 : 0), F.z + (twoH ? 0.26 : 0)), w); /* (both fists on one haft put the near forearm against the lens: a two-hander is held further out and a shade lower, so the swing is seen and not worn) */ hp.x += bobX * (1 - w); hp.y += bob * (1 - w);
             { const L = hp.length(), mn = twoH ? 0.54 : wd.shield ? 0.46 : 0.44; if (L > 1e-4 && L < mn) hp.multiplyScalar(mn / L); } /* (the wind-up draws the fist back toward the head: held no nearer than this, a forearm can never be pressed against the lens) */
             gp = eye.clone().add(hp.multiplyScalar(K).applyQuaternion(aimQ));
@@ -779,8 +791,8 @@ export class CharacterRig {
               gp = eye.clone().add(V(0, (st.sprint ? -0.42 : bareG ? FG[0] : -0.3) + bob, st.sprint ? 0.34 : bareG ? FG[1] : 0.4).multiplyScalar(K).applyQuaternion(aimQ));
               gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(st.sprint ? 0.25 : bareG ? FG[2] : -0.12, 0, 0, 'YXZ')));
             } else {
-            gp = eye.clone().add(V(-0.25 + bobX, -0.34 + bob, 0.42).multiplyScalar(K).applyQuaternion(aimQ));
-            gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.55, 0.2, -0.45, 'YXZ')));
+            const R0 = globalThis.__fpR || FP_REST; gp = eye.clone().add(V(R0.p[0] + bobX, R0.p[1] + bob, R0.p[2]).multiplyScalar(K).applyQuaternion(aimQ));
+            gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(R0.e[0], R0.e[1], R0.e[2], 'YXZ')));
             const ng = NEWGRIP(wd, isGun); if (ng && !wd.shield) gq.multiply(_edgeFP);
             if (wd.shield) { /* held low on the right with the blade turned across to the side, clear of the shield (Nutty 2026-11-19) */
               const b = this._bk || 0;
@@ -869,6 +881,10 @@ export class CharacterRig {
           gq = yaw.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(twoH ? -0.35 : 0.35, twoH ? 0.3 : 0.12, 0, 'YXZ')));
           if (st.sprint) gq = yaw.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0.1, 0, 'YXZ')));
           if (NEWGRIP(wd, isGun)) gq.multiply(_edgeDown); /* carried edge down, the palm on the flat */
+          { /* the weapon arm swings with the stride, forward as the opposite foot goes forward (critic rule 14: no arms frozen at the chest on the run) */
+            const lfb = B.get('LeftFoot'), rfb = B.get('RightFoot'), mvK = Math.min(1, (this.blend.run || 0) + (this.blend.walk || 0) * 0.6);
+            if (lfb && rfb && mvK > 0.02 && !twoH) { const fw3 = V(0, 0, 1).applyQuaternion(yaw), fd = THREE.MathUtils.clamp(lfb.getWorldPosition(new THREE.Vector3()).sub(rfb.getWorldPosition(new THREE.Vector3())).dot(fw3) / (h || 1), -0.7, 0.7);
+              gp.addScaledVector(fw3, fd * 0.42 * h * mvK); gp.y += Math.abs(fd) * 0.06 * h * mvK; gq.premultiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0).applyQuaternion(yaw), -fd * 0.35 * mvK)); } }
           }
         }
       }
@@ -1083,7 +1099,7 @@ export class CharacterRig {
     const aP0 = this._armP0 || (this._armP0 = {}); if (!aP0[sd]) aP0[sd] = upper.position.clone(); else if (!upper.position.equals(aP0[sd])) { upper.position.copy(aP0[sd]); upper.updateWorldMatrix(true, true); }
     const sh = upper.getWorldPosition(new THREE.Vector3());
     let H = null, wrist = null;
-    if (site && this.weapon && this.fingerRest[sd] && curl >= 0.75 && !globalThis.__oldHold) {
+    if (site && this.weapon && this.fingerRest[sd] && curl >= 0.75 && !globalThis.__oldHold && !this._clench) { /* (bare fists skip the fitted hold: it wrapped open claws round nothing; the clench below makes a real fist, critic rule 12) */
       const key = this.weaponId + '|' + sd + '|' + site + (this.firstPerson ? '|fp' : ''), fitAt = (kk, pt) => { let F = this.gfit[kk]; if (F === undefined) { const k3 = kk.replace('|fp', ''); /* (first person takes the hold already worked out and checked for this body and weapon seen from outside, when there is one: the same hand on the same handle) */
         F = this.gfit[kk] = this.fitHold(sd, site, pt, fN, pN, curl, globalThis.__fpBaked && k3 !== kk && BAKED_HOLDS[this.def.id + '|' + k3] ? k3 : kk, bar, outward); } return F; };
       const aN = new THREE.Vector3().crossVectors(fN, pN).normalize(), p2 = new THREE.Vector3().crossVectors(aN, fN), at = (F, pt) => pt.clone().addScaledVector(fN, F.wf * this.k).addScaledVector(p2, F.wp * this.k).addScaledVector(aN, F.wa * this.k); /* (fN, p2, aN: square to each other even when the palm direction given is not quite square to the fingers) */
@@ -1113,7 +1129,7 @@ export class CharacterRig {
     // Curl fingers around the grip.
     if (curl > 0) {
       const axis = new THREE.Vector3().crossVectors(fN, pN).normalize();
-      if (this._clench) { const T = globalThis.__thumb || [1.5, 1.6, 1.15, 0.3, -1.0, 0.65, 0.55], sg = sd === 'Left' ? -1 : 1, fr = this.fingerRest[sd]; if (fr) for (const [b, q] of fr) b.quaternion.copy(q);
+      if (this._clench) { const T = globalThis.__thumb || [1.95, 1.5, 1.0, 0.75, -1.35, 0.85, 0.7] /* (thumb folded across under the fingers, 2026-11-30) */, sg = sd === 'Left' ? -1 : 1, fr = this.fingerRest[sd]; if (fr) for (const [b, q] of fr) b.quaternion.copy(q);
         for (const fn of FINGERS) for (let j = 1; j <= 3; j++) rotateWorld(B.get(sd + 'Hand' + fn + j), axis, T[j - 1]);
         const th = B.get(sd + 'HandThumb1'), th2 = B.get(sd + 'HandThumb2'), th3 = B.get(sd + 'HandThumb3'); if (th) { rotateWorld(th, fN, sg * T[3]); rotateWorld(th, pN, -sg * T[4]); if (th2) rotateWorld(th2, axis, T[5]); if (th3) rotateWorld(th3, axis, T[6]); }
         return; }

@@ -160,7 +160,8 @@ export class RemotePlayerView {
     this.specials(p, dt);
     this.alive = !!p.al && !p.out;
     this.hp = p.hp || 0; this.mh = p.mh || 1; this.name = String(p.n || 'Player');
-    this.model.visible = (!p.out || !!p.al) && !this.mist && !this.ball && !this.spirit; // Cloud Form: only the mist shows. Snowball: the runner is inside it
+    this.downT = p.al ? 0 : (this.downT || 0) + dt; /* (a teammate who is out for good still falls and lies there two seconds before the body goes) */
+    this.model.visible = (!p.out || !!p.al || this.downT < 2.75) && !this.mist && !this.ball && !this.spirit; // Cloud Form: only the mist shows. Snowball: the runner is inside it
   }
   // Orbiting blades and the fire ring of a power-up the other fighter holds.
   specials(p, dt) {
