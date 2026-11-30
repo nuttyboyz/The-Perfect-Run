@@ -86,7 +86,8 @@ export class Gore {
   }
   started(v, id) { id = String(id); const P = this.pend.get(id); if (P) { this.pend.delete(id); if (this.g.now - P.t < 3) this.apply(v, P.c, P.h); } }
 
-  apply(v, code, h) {
+  apply(v, code, h) { try { this.cutBody(v, code, h); } catch (e) { console.warn('gore', e); } } /* (gore can never take the game down) */
+  cutBody(v, code, h) {
     if (v._gore || this.pieces.length >= MAX_PIECES) return; v._gore = code;
     const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return;
     rig.root.updateMatrixWorld(true);
