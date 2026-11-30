@@ -21,8 +21,8 @@ export function goreCode(K, view, id) {
   if (K.melee && !K.thrust && w > 0.75) { /* a cut or a chop (fists and stabs take nothing off) */
     if (K.zone === 'head') return 1;
     if (K.zone === 'arm') return side ? 2 : 3;
-    if (K.zone === 'leg') return w >= 1.5 || r < 0.5 ? (side ? 4 : 5) : 0;
-    const heavy = w >= 1.5;
+    if (K.zone === 'leg') return w >= 1.5 || K.hv || r < 0.5 ? (side ? 4 : 5) : 0;
+    const heavy = w >= 1.5 || !!K.hv; /* (a heavy blade: two-handed, or a one-handed axe that hits as hard) */
     if (r < (heavy ? 0.3 : 0.14)) return 1;
     if (r < (heavy ? 0.6 : 0.3)) return side ? 2 : 3;
     if (heavy && r < 0.72) return side ? 4 : 5;
@@ -101,15 +101,15 @@ export class Gore {
     par.add(stump); stump.position.copy(bone.position); const lo = out.clone().applyQuaternion(par.getWorldQuaternion(new THREE.Quaternion()).invert()).normalize(); stump.quaternion.setFromUnitVectors(V().set(0, 0, 1), code === 1 ? lo : lo);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(V().set(0, 0, 1), out.clone().negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning
-    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = code === 1 ? 3.2 : 2.4;
-    const vel = V().set(hx / hl * sp + out.x * 1.2, (code === 1 ? 4.2 : code >= 4 ? 1.6 : 3) , hz / hl * sp + out.z * 1.2);
+    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = code === 1 ? 2.1 : 1.7; /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
+    const vel = V().set(hx / hl * sp + out.x * 0.8, (code === 1 ? 2.9 : code >= 4 ? 1.2 : 2.2), hz / hl * sp + out.z * 0.8);
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar(code === 1 ? 9 : 7);
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone() });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body
     this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: code === 1 ? 1.1 : 0.8, R, acc: 0 });
     for (let i = 0; i < 26; i++) this.drop(at, V().copy(out).multiplyScalar(2 + Math.random() * 2).add(V().set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H);
-    this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15));
+    this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15), stump);
     if (code === 1) this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.6 * this.g.distVol(at.x, at.z));
   }
   cap(r) {
@@ -121,10 +121,10 @@ export class Gore {
   }
   drop(p, v, H) { const d = this.D.find((x) => !x.on); if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0018 + 0.0035 * Math.random() * Math.random()) + 0.004; }
   splat(x, y, z, r) { const i = this.sN++ % MAX_SPLATS, S = this.S[i] || (this.S[i] = {}); S.x = x; S.y = y; S.z = z; S.r = r; S.a = Math.random() * 6.28; S.t = this.g.now; this.splats.count = Math.min(MAX_SPLATS, this.sN); }
-  pool(v, at, R) {
+  pool(v, at, R, node) {
     if (this.pools.length >= MAX_POOLS) { const o = this.pools.shift(); this.scene.remove(o.m); }
     const m = new THREE.Mesh(this.poolG, this.wet.clone()); m.renderOrder = 1; m.receiveShadow = true; m.rotation.y = Math.random() * 6.28; m.scale.setScalar(0.001); this.scene.add(m);
-    this.pools.push({ m, view: v, R, t: 0, x: at.x, z: at.z });
+    this.pools.push({ m, view: v, R, t: 0, x: at.x, z: at.z, node });
   }
   ground(x, z) { const w = this.g.world; return w && w.heightAt ? w.heightAt(x, z) : 0; }
 
@@ -160,9 +160,10 @@ export class Gore {
     for (let i = 0; i < this.splats.count; i++) { const S = this.S[i]; if (!S) continue; const age = now - S.t, f = age > 8 ? 0 : age > 6 ? 1 - (age - 6) / 2 : Math.min(1, 0.4 + age * 3);
       _s.set(S.r * f, 1, S.r * f * 0.8); _q.setFromAxisAngle(_up, S.a); _w.set(S.x, S.y + 0.012 + (i % 7) * 0.0006, S.z); _m.compose(_w, _q, _s); this.splats.setMatrixAt(i, _m); k++; }
     this.splats.instanceMatrix.needsUpdate = true;
+    if (this.sN && this.S.every((S) => !S || now - S.t > 8)) { this.sN = 0; this.splats.count = 0; } /* (all dried away: nothing left drawn) */
     // pools: spread over a second and a half under the body, then dry away with it
     for (let i = this.pools.length - 1; i >= 0; i--) { const P = this.pools[i], m = P.m; P.t += dt;
-      if (P.t < 0.25 && P.view && P.view.model) { P.x = P.view.x ?? P.x; P.z = P.view.z ?? P.z; }
+      if (P.t < 1.6 && P.node && P.node.parent) { P.node.getWorldPosition(_v); P.x = _v.x; P.z = _v.z; } /* (the pool gathers under the stump as the body falls, not where it stood) */
       const alive = this.g.views.dying.includes(P.view), grow = 1 - Math.pow(1 - Math.min(1, P.t / 1.6), 2);
       if (!alive) P.fade = (P.fade || 0) + dt; const f = P.fade ? Math.max(0, 1 - P.fade / 2.5) : 1;
       m.scale.set(P.R * grow, 1, P.R * grow * 0.85); m.position.set(P.x, this.ground(P.x, P.z) + 0.01, P.z); m.material.opacity = 0.95 * f;

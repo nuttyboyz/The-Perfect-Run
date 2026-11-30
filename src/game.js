@@ -2647,7 +2647,7 @@ export class Game {
     if (t.view && t.kind !== 'player') { const v = t.view, h = v.hd || (v.hd = [0, 0, 0]); if (o.sd) { h[0] = o.sd[0]; h[1] = o.sd[1]; h[2] = o.sd[2]; } else { const dx = t.x - p.pos.x, dz = t.z - p.pos.z, dd = Math.hypot(dx, dz) || 1; h[0] = dx / dd; h[1] = 0; h[2] = dz / dd; } v.hdT = performance.now(); v.hdZ = o.zone || (o.head ? 'head' : '');
       /* what dealt it, for the way the body goes down if this is the blow that kills (mobrig.js die): a gun or not, and how heavy */
       { const wp = p.weapon, shot = !o.sd && (o.zone !== undefined || o.head !== undefined) && wp && wp.kind === 'gun', K = v.hdK || (v.hdK = {}); K.gun = shot; K.melee = !!o.sd; K.thrust = !!o.sd && Math.abs(o.sd[1]) < 0.25 && !!p.stab;
-        K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ; } }
+        K.hv = !!o.sd && !!wp && wp.kind === 'melee' && (wp.twoHanded || wp.dmg >= 100); /* a heavy blade, for gore.js */ K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ; } }
     // Physical power-ups: Killer Instinct crits, Executioner finishes the wounded, Heavy Rounds shove.
     if (!o.chain) { // the other duelist is an enemy like any other: crits, executes and shoves land on them too (Nutty 2026-11-11)
       if (p.stats.crit && Math.random() < p.stats.crit) { dmg *= 2; o = { ...o, crit: true }; }
