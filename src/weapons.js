@@ -567,11 +567,11 @@ function sword() {
   // Leather-wrapped grip with a visible spiral of strap, brass ferrule and wheel pommel.
   /* A longsword is a hand-and-a-half sword, held in both hands (Nutty 2026-11-30: two-handed weapons held with two hands): the grip is
      0.25 m, room for two fists, the right hand under the guard and the left below it above the pommel. */
-  wrapped(P, -0.18, 0.068, [[-0.18, 0.0138], [-0.11, 0.0168], [-0.045, 0.0176], [0, 0.0182], [0.04, 0.0168], [0.068, 0.015]], m.leather, m.cord, 16);
+  wrapped(P, -0.18, 0.068, [[-0.18, 0.0135], [-0.1, 0.0155], [-0.045, 0.0174], [0, 0.0182], [0.04, 0.0168], [0.068, 0.015]], m.leather, m.cord, 16);
   P.push([lathe([[0, 0.062], [0.0165, 0.062], [0.0198, 0.066], [0.0198, 0.072], [0, 0.072]], 14), m.brass]);
   P.push([lathe([[0, -0.228], [0.012, -0.228], [0.024, -0.218], [0.029, -0.205], [0.027, -0.19], [0.018, -0.183], [0.0165, -0.182], [0, -0.182]], 16), m.brass]);
   P.push([lathe([[0, -0.238], [0.008, -0.238], [0.009, -0.228], [0, -0.228]], 8), m.brass]);
-  return { parts: P, reach: 0.93, support: [0, 0, -0.1], twoHanded: true };
+  return { parts: P, reach: 0.93, support: [0, 0, -0.11], twoHanded: true };
 }
 
 function katana() {

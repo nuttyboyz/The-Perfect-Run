@@ -807,6 +807,10 @@ export class CharacterRig {
               gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.95 - 0.5 * b, -0.9 + 0.3 * b, 'YXZ')));
               if (ng) gq.multiply(_edgeFP);
             }
+            if (!wd.shield && (this._bk || 0) > 0.01) { /* guard (Nutty 2026-11-30, every melee weapon on the aim button): the weapon comes up across the view, hilt low on the right, the blade rising to the upper left, the edge toward the enemy; __fpG tunes it [x, y, z, pitch, yaw, roll] */
+              const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__fpG || (twoH ? [-0.06, -0.24, 0.62, -0.95, 0.75, 0.25] : [-0.14, -0.22, 0.56, -0.95, 0.7, 0.2]);
+              gp.lerp(eye.clone().add(V(G[0] + bobX * 0.3, G[1] + bob * 0.3, G[2]).multiplyScalar(K).applyQuaternion(aimQ)), s);
+              const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(G[3], G[4], G[5], 'YXZ'))); if (ng) qg.multiply(_edgeFP); gq.slerp(qg, s); }
             if (st.sprint) { gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.2, 0.5, 'YXZ'))); if (ng) gq.multiply(_edgeFP); }
             }
           }
@@ -888,6 +892,10 @@ export class CharacterRig {
           gq = yaw.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(twoH ? -0.35 : 0.35, twoH ? 0.3 : 0.12, 0, 'YXZ')));
           if (st.sprint) gq = yaw.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.2, 0.1, 0, 'YXZ')));
           if (NEWGRIP(wd, isGun)) gq.multiply(_edgeDown); /* carried edge down, the palm on the flat */
+          if (!wd.shield && (this._bk || 0) > 0.01) { /* guard, seen from outside: the weapon raised across the chest, blade rising to the left of the head; __tpG tunes it */
+            const b = this._bk, s = b * b * (3 - 2 * b), G = globalThis.__tpG || [twoH ? -0.05 : -0.12, -0.08, 0.34, -1.0, 0.75, 0.2];
+            gp.lerp(sc.clone().add(V(G[0], G[1], G[2]).multiplyScalar(h).applyQuaternion(yaw)), s);
+            const qg = yaw.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(G[3], G[4], G[5], 'YXZ'))); if (NEWGRIP(wd, isGun)) qg.multiply(_edgeDown); gq.slerp(qg, s); }
           { /* the weapon arm swings with the stride, forward as the opposite foot goes forward (critic rule 14: no arms frozen at the chest on the run) */
             const lfb = B.get('LeftFoot'), rfb = B.get('RightFoot'), mvK = Math.min(1, (this.blend.run || 0) + (this.blend.walk || 0) * 0.6);
             if (lfb && rfb && mvK > 0.02 && !twoH) { const fw3 = V(0, 0, 1).applyQuaternion(yaw), fd = THREE.MathUtils.clamp(lfb.getWorldPosition(new THREE.Vector3()).sub(rfb.getWorldPosition(new THREE.Vector3())).dot(fw3) / (h || 1), -0.7, 0.7);
@@ -970,20 +978,22 @@ export class CharacterRig {
       /* The straight wrist (Nutty 2026-11-29, from the Dying Light clips: "especially the bend in the wrist"): in first person the fist and the
          forearm are one solid line. The knuckles may lean no more than a real wrist allows off the line of the forearm; past that it is the WEAPON
          that turns about the fist, so the blade's angle comes from the shoulder and the elbow and never from a folded wrist. */
+      if (!this.firstPerson || isGun || !(melee > 0 || (this._bk || 0) > 0.02)) { this._wrRoll = null; this._wrAx = null; } /* (the roll and tilt below run on from frame to frame only through a swing or a guard) */
       if (this.firstPerson && !isGun && !wd.bow && !wd.fist && !wd.halves && !globalThis.__noWrist) {
         const lo = B.get(gripH + 'ForeArm'), ha = B.get(gripH + 'Hand'), mid = B.get(gripH + 'HandMiddle1'), lim = globalThis.__wristLim ?? 0.42, kn = new THREE.Vector3();
         if (lo && ha && mid && !globalThis.__noRoll) { /* first the blade is rolled about its own length until the back of the fist lies along the forearm: where the blade points is untouched, only which way its edge faces */
           const hpW = ha.getWorldPosition(new THREE.Vector3()), u = hpW.clone().sub(lo.getWorldPosition(new THREE.Vector3())).normalize(), bzW = V(0, 0, 1).applyQuaternion(gq).normalize();
           mid.getWorldPosition(kn).sub(hpW).normalize(); const up_ = u.clone().addScaledVector(bzW, -u.dot(bzW)), kp = kn.clone().addScaledVector(bzW, -kn.dot(bzW));
-          if (up_.lengthSq() > 0.04 && kp.lengthSq() > 0.04) { up_.normalize(); kp.normalize(); const ang = THREE.MathUtils.clamp(Math.atan2(new THREE.Vector3().crossVectors(kp, up_).dot(bzW), kp.dot(up_)), -1.4, 1.4);
+          if (up_.lengthSq() > 0.04 && kp.lengthSq() > 0.04) { up_.normalize(); kp.normalize(); let ang = Math.atan2(new THREE.Vector3().crossVectors(kp, up_).dot(bzW), kp.dot(up_)); /* (continuous, Nutty 2026-11-30 laptop film: the blade turned 71-130 deg between two frames when kp and up_ were near opposite and atan2 jumped from +PI to -PI. The roll is taken on the branch nearest last frame's, clamped, and moves at most 0.15 rad a frame, easing in; it starts afresh whenever no swing or guard is on) */ const pr = this._wrRoll; if (pr != null) { while (ang - pr > Math.PI) ang -= 2 * Math.PI; while (ang - pr < -Math.PI) ang += 2 * Math.PI; } ang = THREE.MathUtils.clamp(ang, -1.4, 1.4); if (pr != null) ang = pr + THREE.MathUtils.clamp((ang - pr) * 0.6, -0.15, 0.15); this._wrRoll = ang;
             if (Math.abs(ang) > 0.05) { const dq = new THREE.Quaternion().setFromAxisAngle(bzW, ang); gp.sub(hpW).applyQuaternion(dq).add(hpW); gq.premultiply(dq); gripF.applyQuaternion(dq); gripP.applyQuaternion(dq);
               new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true); ms0 = mainGrab(); } } }
         for (let n = 0; lo && ha && mid && n < 3; n++) {
           const hpW = ha.getWorldPosition(new THREE.Vector3()), u = hpW.clone().sub(lo.getWorldPosition(new THREE.Vector3())).normalize();
           mid.getWorldPosition(kn).sub(hpW).normalize(); /* (the back of the hand as it really lies: wrist to knuckle) */ const a = Math.acos(THREE.MathUtils.clamp(kn.dot(u), -1, 1)); this._wristA = n ? this._wristA : a;
           if (a <= lim + 0.01) break;
-          const ax = new THREE.Vector3().crossVectors(kn, u); if (ax.lengthSq() < 1e-8) break;
-          const dq = new THREE.Quaternion().setFromAxisAngle(ax.normalize(), a - lim);
+          const ax = new THREE.Vector3().crossVectors(kn, u); if (ax.lengthSq() < 1e-8) break; ax.normalize(); let turn = a - lim;
+          /* (near a full fold the tilt axis can flip sign from one frame to the next and the blade would swing the other way round: it keeps last frame's side, turning the other way about it to the same limit) */ if (n === 0) { const pa = this._wrAx; if (pa && a > 2.6 && ax.dot(pa) < 0) { ax.negate(); turn = 2 * Math.PI - a - lim; } this._wrAx = (pa || new THREE.Vector3()).copy(ax); }
+          const dq = new THREE.Quaternion().setFromAxisAngle(ax, turn);
           gp.sub(hpW).applyQuaternion(dq).add(hpW); gq.premultiply(dq); gripF.applyQuaternion(dq); gripP.applyQuaternion(dq);
           new THREE.Matrix4().compose(gp, gq, V(1, 1, 1)).premultiply(inv).decompose(wpn.position, wpn.quaternion, wpn.scale); wpn.scale.setScalar(1); wpn.updateMatrixWorld(true);
           ms0 = mainGrab();
@@ -1343,8 +1353,8 @@ export function flushSwipes(model, fx) {
   if (!r || !r.swipeOut || !r.swipeOut.length) return;
   const hot = !!model.userData.flaming; // Flaming Weapons: the trail is fire, and flames pour off the blade as it cuts
   for (const s of r.swipeOut) {
-    if (hot) { fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.8 : 1.25, [1, 0.42, 0.08]); swingFire(fx, s.b, s.t, r.firstPerson ? 0.5 : (model.userData.fwK || 1)); }
-    else fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.75 : 1); /* (first person a little stronger: the ribbon now fades wherever it would streak, critic rule 9) */
+    if (hot) { fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.8 : 1.25, [1, 0.42, 0.08], r.firstPerson ? 0.12 : undefined); swingFire(fx, s.b, s.t, r.firstPerson ? 0.5 : (model.userData.fwK || 1)); }
+    else fx.swipe(r.swipeId + ':' + s.k, s.b, s.t, s.c, s.ph, r.firstPerson ? 0.75 : 1, undefined, r.firstPerson ? 0.12 : undefined); /* (a shorter trail seen through the eyes) (first person a little stronger: the ribbon now fades wherever it would streak, critic rule 9) */
   }
   r.swipeOut.length = 0;
 }

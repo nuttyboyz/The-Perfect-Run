@@ -388,10 +388,10 @@ export class FX {
   // A blade traces a glowing ribbon between its base point `b` and tip `t` (world space) as it cuts. Call every frame
   // the blade is moving, with a stable `key` per blade, the swing's progress `ph` and an opacity scale `k`; `c` is the wearer's position, used to keep fast swings round
   // between frames. A new swing (a gap of more than 0.12 s) starts a fresh ribbon; it fades over SWIPE_LIFE.
-  swipe(key, b, t, c, ph = 0, k = 1, color = [0.62, 0.84, 1]) {
+  swipe(key, b, t, c, ph = 0, k = 1, color = [0.62, 0.84, 1], life = SWIPE_LIFE) {
     let s = this.swipes.get(key);
     if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set(key, s); }
-    s.color = color; s.k = k;
+    s.color = color; s.k = k; s.life = life; /* (first person passes a shorter life: the ribbon is gone with the blade, not left across the view) */
     const last = s.pts[s.pts.length - 1], back = ph < (s.ph || 0); // the swing's progress ph (0..1) running backwards means a new swing
     s.ph = ph;
     if (!last || back || this.time - last.at > 0.12) { s.pts.length = 0; s.pts.push({ b: b.clone(), t: t.clone(), at: this.time, w: 0 }); return; }
@@ -440,7 +440,7 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      while (pts.length && this.time - pts[0].at > SWIPE_LIFE) pts.shift();
+      while (pts.length && this.time - pts[0].at > (s.life || SWIPE_LIFE)) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
         s.mesh.visible = false;
@@ -449,7 +449,7 @@ export class FX {
       }
       const P = s.geo.attributes.position, C = s.geo.attributes.color, col = s.color;
       for (let i = 0; i < pts.length; i++) {
-        const q = pts[i], f = Math.pow(Math.max(0, 1 - (this.time - q.at) / SWIPE_LIFE), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
+        const q = pts[i], f = Math.pow(Math.max(0, 1 - (this.time - q.at) / (s.life || SWIPE_LIFE)), 1.6) * (q.w ?? 1) * this.swipeFacing(pts, i);
         const rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
