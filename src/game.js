@@ -1119,7 +1119,6 @@ export class Game {
     const cap = +this.settings.fpsCap || 0; if (cap) { const t = performance.now(); if (this._capT && t - this._capT < 1000 / cap - 1.5) return; this._capT = t; }
     let dt = Math.min(0.05, this.clock.getDelta());
     /* a big kill: a third of a second with the world at 30% speed (Nutty 2026-11-29, the Dying Light notes). Only where you play alone: an online game keeps one clock for everyone */
-    if (this.slowT > 0) { this.slowT -= dt; if (this.mode === 'game' && !this.paused && (this.party.kind === 'solo' || this.alone)) dt *= 0.3; }
     this.now += dt;
     this.trackPerf(dt);
     this.pollPad(dt);
@@ -1888,7 +1887,7 @@ export class Game {
           this.views.mobs.delete(id);
           if (risen) v.risen = true; // Necromancer: the body drops, then gets back up as yours (the thrall takes over from here)
           { const K = v.hdK, mine = K && v.hdT && performance.now() - v.hdT < 400; /* (your own blow, a moment ago) */
-            if (mine && this.now - (this.slowAt || -9) > 3.5 && ((K.melee && (K.w >= 1.5 || K.zone === 'head')) || (K.gun && K.w >= 1.9) || v.base.boss || v.elite)) { this.slowAt = this.now; this.slowT = 0.3; } }
+            /* (no slow motion on big kills: Nutty 2026-11-30) */ }
           if (v.rig && !v.base.bomb && (risen || !muOn(PINATA))) { this.views.dying.push(v); if (!risen && !muOn(BIG_HEAD) && !muOn(LOWGRAV)) { const K = v.hdK; if (K && v.hdT && performance.now() - v.hdT < 400) this.gore.killed(v, id); else this.gore.started(v, id); } } else v.dispose(); // a piñata bursts: no body left
         }
         if (p && p.supperUntil > this.now) p.supperFeed([X, y + 1, Z]); // Last Supper: every death feeds the Necromancer
@@ -2946,12 +2945,12 @@ export class Game {
       // Your head goes with a melee swing: the view rolls into the cut and dips with a chop, more for heavier weapons.
       if (p.meleeT > 0 && wpn.kind === 'melee' && !wpn.cane && this.settings.shake !== false) {
         const dur = Math.max(0.2, wpn.rate / p.stats.rate), ph = Math.min(1, Math.max(0, 1 - p.meleeT / dur));
-        const mvC = moveOf(wpn, p.meleeMove), kk = Math.min(1.7, Math.max(0.6, wpn.rate / 0.6));
+        const mvC = moveOf(wpn, p.meleeMove), kk = Math.min(1, Math.max(0.6, wpn.rate / 0.6)); /* (a heavy two-hander no longer swings the head further: Nutty 2026-11-30, the view stays put) */
         if (mvC.cam) { const c = sampleCam(mvC, ph, this._mcam || (this._mcam = {})); cam.rotateY(c.yaw * kk); cam.rotateX(c.pitch * kk); cam.rotateZ(c.roll * kk); } /* the head goes with the cut the way it does in Dying Light: it turns back with the wind-up, then whips round and tips into the swing */
-        else { const ps = samplePose(mvC, ph), w = Math.sin(ph * Math.PI); cam.rotateZ(-ps.az * 0.045 * w * kk); cam.rotateX(Math.min(0, ps.el) * 0.02 * w * kk); }
+        else { const ps = samplePose(mvC, ph), w = Math.sin(ph * Math.PI); cam.rotateZ(-ps.az * 0.012 * w * kk); cam.rotateX(Math.min(0, ps.el) * 0.02 * w * kk); }
       }
       if (cam.near !== 0.04) { cam.near = 0.04; cam.updateProjectionMatrix(); }
-      if (this.kickA > 0.0005) { cam.rotateY(-this.kickX * this.kickA); cam.rotateX(this.kickY * this.kickA); cam.translateZ(-this.kickA * 1.2); this.kickA *= Math.exp(-dt * 16); } /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
+      if (this.kickA > 0.0005) { cam.rotateX(this.kickY * this.kickA * 0.5); /* (no sideways jolt in first person: the view stays level on a hit) */ cam.translateZ(-this.kickA * 1.2); this.kickA *= Math.exp(-dt * 16); } /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);
       this.sun.target.position.set(px, py, pz);

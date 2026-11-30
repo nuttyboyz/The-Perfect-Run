@@ -847,7 +847,7 @@ export class LocalPlayer {
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
     if (hot) { const f = this.forward(), c = [this.pos.x + f[0] * reach * 0.6, this.pos.y + 1.1 * (g.duel ? DUEL.size : 1), this.pos.z + f[2] * reach * 0.6]; for (let i = 0; i < g.fx.n(12); i++) g.fx.fire.emit({ p: [c[0] + rnd(-reach, reach) * 0.35, c[1] + rnd(-0.4, 0.4), c[2] + rnd(-reach, reach) * 0.35], v: [f[0] * rnd(2, 6), rnd(0.5, 2.5), f[2] * rnd(2, 6)], life: rnd(0.2, 0.42), s0: rnd(0.4, 0.8), s1: 0.1, c0: [1, 0.5, 0.1, 0.8], c1: [0.9, 0.14, 0.02, 0] }); }
-    if (hitAny) { g.audio.play('hit_melee'); g.shake(Math.min(0.45, 0.08 + wp.dmg / 450)); this.hitStop = Math.min(0.1, 0.045 + wp.rate * 0.035);
+    if (hitAny) { g.audio.play('hit_melee'); g.shake(Math.min(0.45, 0.08 + wp.dmg / 450)); this.hitStop = (g.settings.view === 'first' || g.fpNow) ? 0.03 : Math.min(0.1, 0.045 + wp.rate * 0.035); /* (first person: just a tick, never a hang: Nutty 2026-11-30) */
       if (sd) { const sn = Math.sin(this.yaw), cs = Math.cos(this.yaw); g.kick(-(sd[0] * cs - sd[2] * sn), sd[1], 0.014 + Math.min(0.022, wp.rate * 0.016)); } } // a heavy weapon landing is felt, and the blade bites
   }
 
