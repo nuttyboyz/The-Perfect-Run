@@ -2015,7 +2015,8 @@ export class MobRig {
   }
   undie() {
     if (this._drop) { for (const [m, par, p, q, sc] of this._drop.keep) { par.add(m); m.position.copy(p); m.quaternion.copy(q); m.scale.copy(sc); } this.root.remove(this._drop.F); this._drop = null; } /* (the weapon back in the hand) */
-    if (this.dieT < 0) return; this.dieT = -1; this.dmc = null; this.dk = ''; this._legK = null;
+    if (this.dieT < 0) return; this.dieT = -1; this.dmc = null; this.dk = ''; this._legK = null; this._sinkT = null;
+    if (this._gs0) { const [a, b, k] = this._gs0; this.root.scale.set(a, b, a); this.pivot.scale.set(1, 1, 1); if (this.pos0) { this.pos0.x /= k; this.pos0.z /= k; } this._gs0 = null; this.gS = 1; } /* (its girth back on the root) */
     if (this._dieQ) { for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); this._dieQ = null; }
     this.pivot.rotation.order = 'XYZ'; this.pivot.rotation.set(this.rot0 || 0, this.rotY0 || 0, this.rotZ0 || 0); if (this.pos0) this.pivot.position.copy(this.pos0); this.fl = this.flv = 0;
   }
@@ -2041,7 +2042,7 @@ export class MobRig {
     else if (dk === 'crush') { rx = back ? -1.42 : 1.42; rz = 0.1 * d; my = -0.34 * this.look.h * Math.sin(Math.PI * Math.min(1, p * 1.0)) * (1 - p); mz = (back ? -0.12 : 0.12) * this.look.h * e; limp = 0.5; } /* driven down: sinks at the knees before the body tips over them */
     else if (dk === 'head') { rx = back ? -1.47 : 1.47; rz = 0.2 * d * (back ? 1 : -1); mz = (back ? -1 : 1) * 0.16 * this.look.h * e; limp = 0.25; }
     else if (dk === 'leg') { rx = back ? -1.45 : 1.45; rz = -0.16 * this.kside; ry = 0.55 * this.kside * e; my = -0.2 * this.look.h * Math.sin(Math.PI * p) * (1 - p); mz = (back ? -0.2 : 0.2) * this.look.h * e; limp = 0.6; }
-    else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * 1.15 * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
+    else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * (this.dQuick ? 1 : 1.15) * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); /* (quick: half a turn about its own length, see ord below) */ rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
     else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
     else if (dk === 'slump') { /* no head: the knees go and it drops straight down onto them, then tips over, slack */
       const sink = ss(tf, 0, T * 0.45), tip = this.dQuick ? 1 - Math.pow(1 - Math.min(1, tf / T), 2.2) : ss(tf, T * 0.3, T * 1.05); /* (quick: it tips as the knees go, not after) */
@@ -2049,7 +2050,7 @@ export class MobRig {
     else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
       const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = Math.min((0.9 + 0.5 * this.kw) * this.h, 0.7 / Math.max(0.2, this.root.scale.x || 1)), q = 1 - Math.exp(-tf * 4);
       rx = back ? -0.3 : 0.3; rz = -1.45 * sg; mx = sg * far * q * 0.7; mz = Z * far * q * 0.25; my = Math.sin(Math.PI * p) * 0.16 * this.h * (p < 1 ? 1 : 0); limp = 1.2; }
-    const o = this._fp || (this._fp = {}); o.rx = rx; o.ry = ry; o.rz = rz; o.mx = mx; o.my = my; o.mz = mz; o.limp = limp; o.ord = dk === 'leg' || dk === 'spin' || dk === 'launch' ? 'YXZ' : 'XYZ'; return o;
+    const o = this._fp || (this._fp = {}); o.rx = rx; o.ry = ry; o.rz = rz; o.mx = mx; o.my = my; o.mz = mz; o.limp = limp; o.ord = dk === 'leg' || (dk === 'spin' && !this.dQuick) || dk === 'launch' ? 'YXZ' : 'XYZ'; /* (a quick spin turns the body about its own length as it tips one way (XYZ); turned about the upright after tipping (YXZ) the laid-out body swept round like a clock hand through 200 degrees, its hips 1.5 m out and back in 15 frames, across the camera: critic review 8) */ return o;
   }
   /* Turn the whole fall round the upright so the head comes down along the way the body is sent (this.dA), whatever the kind or the recorded
      clip lays it, and work out how far the body is carried that way: at least 0.55 m (so it leaves at 2.5 m/s, 1.8 m/s over its first 0.15 s) and far enough that it
@@ -2063,11 +2064,15 @@ export class MobRig {
     const aX = this.awX ?? 0, aZ = this.awZ ?? -1, dist = this.kd > 0 ? this.kd : 0, px = aX * dist + Ex + this.dX * sl, pz = aZ * dist + Ez + this.dZ * sl, pd = px * this.dX + pz * this.dZ, R = 1.35;
     const q = pd * pd - (px * px + pz * pz) + R * R, need = dist > 0 && q > 0 ? -pd + Math.sqrt(q) : 0;
     this.trv = Math.min(1.1, Math.max(0.55, need)) / rs; /* (at most 1.1 m, about 1.5 m with a knock or throw on top: it leaves the blow at about 2.5 m/s and stops; critic round 4) */
+    if (this.dQuick) { /* the pose's own turn off the line of the fall, kept within 50 degrees of straight away from the killer (critic review 8: at least 60% of where the body goes is away from the player) */
+      let off = this.dA + DIE_POSE[this.dPose][9] - Math.atan2(aX, aZ); off = Math.atan2(Math.sin(off), Math.cos(off)); off = clamp(off, -0.87, 0.87); const dy = this.dYaw + Math.atan2(aX, aZ) + off - this.dA; this.dYaw = Math.atan2(Math.sin(dy), Math.cos(dy)); this.dAf = Math.atan2(aX, aZ) + off; } else this.dAf = null;
   }
   die(dt) {
     const first = this.dieT < 0, L = this.look;
     if (first) {
       this.dieT = 0; for (const o of this.orbs) o.visible = false; if (this.handOrb) this.handOrb.visible = false;
+      { /* a thick-set body's girth is moved off the root onto the pivot for the fall (critic review 8: a corpse stretched as it went down): on the root it widens whatever lies along the world's x and z, so a body laid flat grew 20-32% longer; on the pivot it stays the body's own width */
+        const R = this.root.scale, a = R.x, b = R.y; if (!this._gs0 && b > 0 && Math.abs(a / b - 1) > 0.01 && Math.abs(R.z - a) < 1e-4) { const k = a / b; this._gs0 = [a, b, k]; R.set(b, b, b); this.pivot.scale.set(k, 1, k); this.pivot.position.x *= k; this.pivot.position.z *= k; this.gS = k; } }
       this.rot0 = this.pivot.rotation.x; this.rotZ0 = this.pivot.rotation.z; this.rotY0 = this.pivot.rotation.y; this.pos0 = this.pivot.position.clone();
       const fast = this.spf / (this.root.scale.x || 1) > this.stride.vr * 0.9 && !L.fly;
       const K = this.kill || {}, X = this.flX || 0, Y = this.flY || 0, Z = this.flZ ?? -1, wt = K.w || 1, air = !!(L.fly || L.float || this.hover || this.wings);
@@ -2077,7 +2082,8 @@ export class MobRig {
       if (bn < 0.2) { bx = aX; bz = aZ; bn = 1; } bx /= bn; bz /= bn;
       const bk0 = bx * aX + bz * aZ; if (bk0 < 0) { bx -= bk0 * aX; bz -= bk0 * aZ; }
       bn = Math.hypot(bx, bz); if (bn < 0.25) { bx = aX; bz = aZ; } else { bx /= bn; bz /= bn; }
-      const lean = Math.max(0, 0.35 - (bx * aX + bz * aZ)); bx += lean * aX; bz += lean * aZ; bn = Math.hypot(bx, bz); bx /= bn; bz /= bn;
+      { /* at least 60% of the push is away from the killer (critic review 8), the rest along the blade's way across them */
+        const c = bx * aX + bz * aZ; if (c < 0.6) { let px = bx - c * aX, pz = bz - c * aZ; const pl = Math.hypot(px, pz); if (pl > 1e-3) { px /= pl; pz /= pl; bx = 0.6 * aX + 0.8 * px; bz = 0.6 * aZ + 0.8 * pz; } else { bx = aX; bz = aZ; } } }
       this.dX = bx; this.dZ = bz; this.dA = Math.atan2(bx, bz); this.rX = X; this.rZ = Z;
       this.fallDir = Math.abs(bx) > 0.2 ? Math.sign(bx) : Math.random() < 0.5 ? 1 : -1;
       const big = !!L.slam || this.look.h >= 3.4; /* (a giant is not thrown about like a man) */
@@ -2098,7 +2104,6 @@ export class MobRig {
       this.dmc = null; this.mc = null; this.rc = null;
       if (!this.dk && !this.dQuick && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2 && !(bz > 0.3 && !L.slam)) { /* (not for man-sized bodies any more: the recorded falls take over a second to fold, and the critic wants the trunk past 45 degrees in 6 frames) */ /* (not the forward recorded falls: one ended frozen on hands and knees, critic round 4; forward deaths take the drawn fall, which ends flat and slack) */ const set = MV_DIE[L.slam ? 'h' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
       this.aimFall(); if (ovh) this.trv = Math.min(this.trv, 0.12 / (this.root.scale.x || 1));
-      if (this.dQuick) this.dYaw += DIE_POSE[this.dPose][9];
       if (!air) this.dropArm();
     }
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
@@ -2119,7 +2124,7 @@ export class MobRig {
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
     const LIE = 2; /* (Nutty 2026-11-30: two seconds on the floor, then gone) */ /* seconds the body lies where it fell before the ground takes it */
-    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = (dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE;
+    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, this.dQuick ? 0.16 : 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
@@ -2130,7 +2135,7 @@ export class MobRig {
     if (this.dQuick && this.kill && this.kill.melee) { /* a melee kill carries the feet no more than this (critic round 5: about 1.2 m of travel for a blade and 2 m for a blunt weapon, measured at the hips once it lies; lying down is itself about 0.9 m of that) */
       const rsq = this.root.scale.x || 1, cap = (this.kill.bl ? DIE_TUNE.capBl : DIE_TUNE.cap) / rsq, ol = Math.hypot(ox, oz); if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
       /* and the feet go out from under it, back along the fall, so the body folds down near where it stood instead of laying its whole length out beyond that spot */
-      const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, lx = Math.sin(this.dA || 0), lz = Math.cos(this.dA || 0); ox -= lx * pull; oz -= lz * pull; }
+      const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, la = this.dAf ?? (this.dA || 0), lx = Math.sin(la), lz = Math.cos(la); ox -= lx * pull; oz -= lz * pull; } /* (dAf: the way it actually lies, with its pose's turn) */
     if (this.dQuick) { const pk = DIE_TUNE.push * ss(t, 0.004, 0.04) / (this.root.scale.x || 1); ox += this.dX * pk; oz += this.dZ * pk; } /* (critic review 7: the trunk is driven 5-8 cm back along the blow over the first two frames, not held as it stood) */
     if (this._drop) this.dropStep(t, sinkT);
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
@@ -2145,8 +2150,8 @@ export class MobRig {
       this.root.updateMatrixWorld(true);
       // limbs go slack: arms fling out and trail, head lags the fall
       const b = this.b, w = dmc ? 0 : ss(t, 0, 0.45) * (1 - ss(t, 0.6, 1.3) * 0.35) * limp; /* (flung out as it goes, then settling, never swinging back: critic rule 18, no arm pops once it is down) */
-      const E = piv.matrixWorld.elements, rs = this.root.scale.x || 1;
-      const Sx = E[0] / rs, Sy = E[1] / rs, Sz = E[2] / rs, Fx = E[8] / rs, Fy = E[9] / rs, Fz = E[10] / rs;
+      const E = piv.matrixWorld.elements, rs = this.root.scale.x || 1, rg = rs * (this.gS || 1); /* (rg: the pivot's side and front axes carry the girth while it falls) */
+      const Sx = E[0] / rg, Sy = E[1] / rg, Sz = E[2] / rg, Fx = E[8] / rg, Fy = E[9] / rg, Fz = E[10] / rg;
       const pitch = (bone, a) => rotVec(bone, Sx * a, Sy * a, Sz * a), sp = b.get('Spine'), sp1 = b.get('Spine1'), sp2 = b.get('Spine2'), neck = b.get('Neck'), head = b.get('Head');
       if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
         const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.15; /* (once down the body stays as it landed: the head no longer lifts back up, critic rule 18) */

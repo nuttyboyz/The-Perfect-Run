@@ -405,12 +405,27 @@ export class MobView {
       this.fy = Math.max(0, this.fy - this.fvy * dt);
       this.model.position.y = this.ground + this.fy;
     }
-    return this.rig.die(dt);
+    const more = this.rig.die(dt); this.deadGuard(dt); return more;
+  }
+  /* A falling body and the eye (critic review 8: a corpse stretched and came at the camera). While it falls, no part of it comes within 1.5 m of
+     the camera: the whole body is slid away along the ground, at 5 m/s at most. Once it lies, a body with any part within 1.2 m of the player goes
+     into the ground at once instead of lying its two seconds. And a guard: a body whose head, hips and feet are ever more than 1.5 times as far
+     apart as when it died is not drawn. Reads the bones' world matrices as die() left them: nothing is recomputed here. */
+  deadGuard(dt) {
+    const r = this.rig, g = this.game, b = r && r.b; if (!b || !g || !g.camera || r.dieT < 0) return;
+    const P = _dgP; let n = 0; for (const nm of DG_BONES) { const bn = b.get(nm); if (bn) P[n++].setFromMatrixPosition(bn.matrixWorld); } if (n < 2) return;
+    let L = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const d = P[i].distanceToSquared(P[j]); if (d > L) L = d; } L = Math.sqrt(L);
+    if (this._dgL == null || this._dgR !== r) { this._dgL = Math.max(L, (this.vh || 1) * 0.6); this._dgR = r; } else if (L > this._dgL * 1.5) { this.model.visible = false; this._dgHid = 1; }
+    const cp = g.camera.position, pp = g.player && g.player.pos;
+    if (r.dieT < 1.0) { let md = 1e9, mx = 0, mz = 0; for (let i = 0; i < n; i++) { const dx = P[i].x - cp.x, dz = P[i].z - cp.z, d = Math.hypot(dx, dz); if (d < md) { md = d; mx = dx; mz = dz; } }
+      if (md < 1.5) { if (md < 1e-3) { mx = this.x - cp.x; mz = this.z - cp.z; md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md; md = 0; } else { mx /= md; mz /= md; } const s = Math.min(1.5 - md, 5 * dt); this.x += mx * s; this.z += mz * s; this.tx = this.x; this.tz = this.z; this.model.position.x += mx * s; this.model.position.z += mz * s; } }
+    else if (pp && r._sinkT == null) { for (let i = 0; i < n; i++) if (Math.hypot(P[i].x - pp.x, P[i].z - pp.z) < 1.2) { r._sinkT = Math.max(r.dieT, 1.1); break; } }
   }
   dispose() { this.scene.remove(this.model); if (this.drone) this.drone.dispose(); if (this.turret) this.turret.dispose(); }
 }
 
 // Turn a bone so the line from it to its child points along a world direction (used to aim the Visitor's gun arm).
+const DG_BONES = ['Head', 'Hips', 'LeftFoot', 'RightFoot'], _dgP = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const AIM_V = new THREE.Vector3(), AIM_A = new THREE.Vector3(), AIM_C = new THREE.Vector3(), AIM_Q = new THREE.Quaternion(), AIM_W = new THREE.Quaternion(), AIM_P = new THREE.Quaternion();
 const AXE_CURL = [0.7, 2.0, 3.2], AXE_THUMB = [[0.3, 0.9, 0.3], [0, 0.8, -0.6], [-0.5, 0.3, -0.8]], AXE_A = new THREE.Vector3(), AXE_B = new THREE.Vector3(), AXE_C = new THREE.Vector3();
 const GUN_S = 7, GRIP_FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'], GRIP_CURL = [0.9, 1.5, 1.2];
