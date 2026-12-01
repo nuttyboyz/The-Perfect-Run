@@ -996,7 +996,7 @@ export function stageIdx(runSeed, round) {
 // field: how many are alive at once. bosses: BOSSES indices a boss wave can draw (never Thermes or The Visitor).
 export const HORDE = {
   rest: 30, bossEvery: 5, grow: 1.2, pcKill: 2, bossWaveK: 1, /* Nutty 2026-11-18: 2 PC a kill again, on boss waves too */ // bossWaveK: while a boss is up, its extra enemies pay half the coins
-  quota: (w) => Math.round(37.5 * w), // was 50 a wave (Nutty 2026-11-13); a quarter fewer everywhere (Nutty 2026-11-16): wave 1 is 38, wave 2 is 75
+  quota: (w) => 40 + 20 * (Math.max(1, w) - 1), // Nutty 2026-12-01: wave 1 is 40 enemies and every wave adds 20 (was 37.5 a wave)
   field: (w, n) => Math.round(Math.min(150, 30 + 10 * w) * (0.6 + 0.4 * n) * 0.75),
   crate: 15, bossPc: 500, flyFrom: 7, // chests are a flat 15 PC; a boss pays 500 PC and one Deity Blessing
   // Durability: every weapon wears out and must be repaired or replaced at a stall. A gun lasts gunMags magazines, a blade meleeSwings swings.

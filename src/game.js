@@ -1052,6 +1052,7 @@ export class Game {
     this.lastEv = 0; this.epoch = null;
     this.myW = this.lastW = this.syncedW = null; this.snapT = 0;
     this.myVote = null;
+    this.myReady = 0;
     this.phase = null;
     this.runStats = { pcEarned: 0, roundsCleared: 0, bosses: 0, start: performance.now() };
     if (this.seat === 1 && !this.isBot) Ach.newRun();
@@ -1394,6 +1395,7 @@ export class Game {
       if (this.phase === 'vote' && !p.out) this.voteKeys();
       if ((this.phase === 'bless' || this.horde) && this.blessOpen) this.blessKeys();
       if (this.phase === 'spaceq' && this.isHost) { if (this.input.pressed.has('Digit1')) this.answerSpace(true); else if (this.input.pressed.has('Digit2')) this.answerSpace(false); }
+      if (this.horde && this.hw) this.hordeReadyKey();
       p.update(dt, inp);
       this.interactions();
     }
@@ -1530,6 +1532,7 @@ export class Game {
       rq: this.reqs.slice(-20),
       f: this.fxOut.map((f) => f.e),
       v: this.myVote,
+      hr: this.myReady || 0,
       lc: this.elemOpen ? 1 : 0,
       dk: this.dpDone || 0,
       host: this.isHost ? 1 : 0,
@@ -3385,6 +3388,18 @@ export class Game {
     this.fx.dustBurst([pos.x, g.position.y, pos.z], 0.4);
   }
   removeBedMesh() { if (this.bedMesh) { this.scene.remove(this.bedMesh); this.bedMesh = null; } }
+
+  // Horde break: the Dash button readies you up for the next wave (Nutty 2026-12-01). The first press in a break is the ready-up
+  // (it does not dash); after that Dash is Dash again. The host starts the wave once everyone in the run is ready (sim.hordeTick).
+  hordeReadyKey() {
+    const hw = this.hw, tag = hw[0] + 1, p = this.player;
+    if (!(hw[3] > 0) || this.phase !== 'play' || this.myReady === tag || !p || p.out || this.isBot) return;
+    if (this.shopOpen || this.blessOpen || this.elemOpen) return;
+    if (hw[0] > 0 && hw[0] % HORDE.bossEvery === 0 && hw[3] > (HORDE.rest - 3.5) * 10) return; // a boss has just fallen: its blessing comes up first
+    if (!this.input.pressed.has('KeyX')) return;
+    this.input.pressed.delete('KeyX');
+    this.myReady = tag; this.audio.play('ui');
+  }
 
   // ---------------- vote / blessings ----------------
   voteKeys() {

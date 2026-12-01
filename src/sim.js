@@ -267,7 +267,11 @@ export class HostSim {
   }
   hordeTick(dt) {
     if (this.phase !== 'play') return;
-    if (this.rest > 0) { this.rest -= dt; if (this.rest <= 0) this.beginWave(this.wave + 1); }
+    if (this.rest > 0) {
+      /* everyone in the run has readied up on the Dash button: the break ends now (Nutty 2026-12-01). 'hr' carries the break it was pressed in. */
+      if (this.rest > 0.3) { const ps = this.lastPlayers.filter((p) => !p.out); if (ps.length && ps.every((p) => p.raw && p.raw.hr === this.wave + 1)) this.rest = 0.3; }
+      this.rest -= dt; if (this.rest <= 0) this.beginWave(this.wave + 1);
+    }
     else if (this.wave > 0 && this.waveLeft <= 0) this.endWave();
   }
   // A wave's enemies come at you from just out of sight, all round.
