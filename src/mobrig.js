@@ -2209,7 +2209,7 @@ export class MobRig {
     if (this.kneel) { const sl = 0.9 * ss(t, 0.033, 0.27) / (this.root.scale.x || 1); /* (0.9 m from the 2nd frame, was 0.4 m) */ ox += this.dX * sl; oz += this.dZ * sl; } /* (from the 3rd frame after the blow it slides back, away from the player, critic review 9) */
     if (this._drop) this.dropStep(t, sinkT);
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
-    if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
+    if (this.mixer && t < (this.dQuick && !dmc ? Math.min(sinkT - LIE + 1.4, hold + T + 0.85) : sinkT - LIE + 1.4)) { /* (once it lies still nothing is animated any more) */ /* (fps, round 11: a quick fall has settled 0.75 s after it lands (the settle ends at 0.45 s, the leg turns are kept from 0.7 s, the head roll and chest bounce end by 0.5 s), but every bone was still re-posed until 2.5 s after the blow. With nine bodies down at once in a Lucille fight that was 1.2 ms a frame) */
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
         if (!this._dieQ) { this._dieQ = []; this.b.forEach((bn) => { if (bn && bn.quaternion) this._dieQ.push([bn, bn.quaternion.clone()]); }); }
         for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); }

@@ -1410,6 +1410,7 @@ export class Game {
     this.recoilStep(dt);
     this.updateCamera(dt);
     this.updateAim();
+    this.fx.fpView = !!this.fpNow;
     if (this._smear) { const k = 1 - (this.now - this._smearAt) / 8; if (k <= 0) { this._smear.g.visible = false; this._smear = null; } else this._smear.m.opacity = 0.9 * Math.min(1, k * 1.6); }
     if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); const tw = this._tipL.clone().applyMatrix4(this._tipW.matrixWorld), tn = tw.clone().project(this.camera); this.fx.tipTrail(tw, Math.abs(tn.x) > 1.02 || Math.abs(tn.y) > 1.02 || tn.z > 1); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
     if (!paused) {
