@@ -105,7 +105,7 @@ export class HealthPickups {
   dropCoins(x, z, amount, n = 1) {
     const g = this.game;
     if (!g.world || amount <= 0) return;
-    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.2, 0.2, 0.05, 14).rotateX(Math.PI / 2)) /* (Nutty 2026-12-01: coins back to their size before the critic rounds, 0.4 m across; do not shrink them again) */);
+    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.2, 0.2, 0.05, 14).rotateX(Math.PI / 2)); /* (Nutty 2026-12-01: coins back to their size before the critic rounds, 0.4 m across; do not shrink them again) */
     const cm = this.coinMat(0);
     n = Math.max(1, Math.min(n, amount));
     const each = Math.floor(amount / n), extra = amount - each * n;
