@@ -1839,8 +1839,8 @@ export class MobRig {
     if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
     rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
     rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4 + OH_FOLD[2] * oh, fT * 0.5, roll * 0.35 + fR * 0.5);
-    rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4, (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
-    rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
+    rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4 + 0.5 * oh, /* (a heavy blow on the skull: the head is snapped down with the fold, about 35 degrees between neck and head) */ (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
+    rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH + 0.5 * oh, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
     /* Thrown open by a perfect parry (guard impact): torso bent back, head back, with a jolt as it lands; laid over whatever the pose is
        (mocap or hand-built), so it works on every body. Bosses, giants and slam bodies open about 40%; flyers are only knocked back. */
     const opFly = !!(L.fly || L.float || this.hover || this.wings), opS = (String(this.kind || '').startsWith('boss') || L.slam || L.h >= 3.4) ? 0.4 : 1;
