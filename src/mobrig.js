@@ -1268,6 +1268,7 @@ export function thumbFit(G, root, sd, meshes, wid) {
 }
 let _wingGeo = {};
 
+const RC_SIDE_W = globalThis.__rcSideW ?? 0.55, RC_SIDE_SP = globalThis.__rcSideSp ?? 2, RC_SIDE_E = globalThis.__rcSideE ?? 0.75, FR_CAP = globalThis.__frCap ?? 0.3; /* (critic review 11: a body that lived through a katana or machete slashR bent 50-55 degrees sideways, peaking 10 frames after the blow: the recorded side flinch (weighted 0.9) on top of the spring's own 30-degree side bend. The side flinches now play at 0.55, twice as fast, and fade to a quarter between 3 and 9 frames after the blow, so the bend peaks about 3 frames after the blow and is mostly gone by 10; the spring bends at most 0.3 rad at the lower chest) */
 export class MobRig {
   // Close the right hand into a fist round a grip: each finger joint is turned toward the palm about the knuckle line, the thumb
   // folds over. The axes come from the hand's own bones in the rest pose, so it works on every rig. Held every frame in update().
@@ -1720,7 +1721,7 @@ export class MobRig {
     if (this.opPend) { this.opPend = false; this.atkT = -1; this.mc = null; u = -1; this.rc = null; if (this.mo) this.mo.cut(0.1); } /* thrown open: whatever swing it was in is gone, at once, whatever its size */
     /* struck hard: a recorded flinch from the side the blow came from, under the spring that rocks the body */
     if ((st.stagger || (st.hit && (st.hpow || 1) > 1.25)) && this.mo && mocapReady.v && !NO_MOCAP.v && !this.mc && !L.float && !L.fly && !this.hover && !L.slam && this.lod < 2) {
-      const hx = st.hx || 0, set = MV_HIT[Math.abs(hx) < 0.35 ? 'f' : hx > 0 ? 'r' : 'l'], rc = MOCAP[set[(this.atkN + (this.hitN = (this.hitN | 0) + 1)) % set.length]]; if (rc) { if (this.rc) this.mo.cut(0.1); this.rc = rc; this.rcT = 0; } }
+      const hx = st.hx || 0, set = MV_HIT[Math.abs(hx) < 0.35 ? 'f' : hx > 0 ? 'r' : 'l'], rc = MOCAP[set[(this.atkN + (this.hitN = (this.hitN | 0) + 1)) % set.length]]; if (rc) { if (this.rc) this.mo.cut(0.1); this.rc = rc; this.rcT = 0; this.rcW = Math.abs(hx) < 0.35 ? 0.9 : RC_SIDE_W; } }
     if (frozen || !dt) rewritePose(this.mixer);
     this.mixer.update(frozen ? 0 : dt);
     for (const [b, sc] of this.keepScale) b.scale.copy(sc);
@@ -1732,7 +1733,7 @@ export class MobRig {
         MASK[0] = still; for (let i = 14; i < 22; i++) MASK[i] = still;
         mo.apply(mc, tc, w, dt, MASK, still, null); on = true; this.rc = null;
         this.trailU = !L.cast && !this.sup && T > W - 0.13 && T < W + 0.1 ? 0.3 + (T - (W - 0.13)) / 0.23 * 0.3 : 0; }
-      else if (this.rc && !frozen) { const rc = this.rc; this.rcT += dt; if (this.rcT >= rc.dur) this.rc = null; else { const T = this.rcT, w = ss(T, 0, 0.07) * (1 - ss(T, rc.dur - 0.3, rc.dur)) * 0.9, still = 1 - ss(sp, 0.5, 1.6);
+      else if (this.rc && !frozen) { const rc = this.rc, sd = this.rcW != null && this.rcW !== 0.9; this.rcT += dt * (sd ? RC_SIDE_SP : 1); if (this.rcT >= rc.dur) this.rc = null; else { const T = this.rcT, w = ss(T, 0, 0.07) * (1 - ss(T, rc.dur - 0.3, rc.dur)) * (this.rcW ?? 0.9) * (sd ? 1 - RC_SIDE_E * ss(T, RC_SIDE_SP * 0.05, RC_SIDE_SP * 0.15) : 1), still = 1 - ss(sp, 0.5, 1.6);
           MASK[0] = still; for (let i = 14; i < 22; i++) MASK[i] = still; mo.apply(rc, T, w, dt, MASK, still, null); on = true; } }
       if (!on && mo.live) mo.stop(); }
     root.updateMatrixWorld(true);
@@ -1834,7 +1835,7 @@ export class MobRig {
     }
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
-    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = clamp(-flinch * 1.05 * this.flX, -0.52, 0.52), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
+    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = clamp(-flinch * 1.05 * this.flX, -FR_CAP, FR_CAP), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
     let oh = 0; if (this.ohT !== undefined) { this.ohT += dt; if (this.ohT > 0.7) this.ohT = undefined; else oh = 0.6 * ss(this.ohT, 0, 0.06) * (1 - ss(this.ohT, 0.22, 0.7)); } /* (0.6: the flinch itself folds it some 12 degrees more) */ /* (folded 25-35 degrees over 4 frames by a heavy overhead blow, strike(); up again over half a second) */
     if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
     rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
