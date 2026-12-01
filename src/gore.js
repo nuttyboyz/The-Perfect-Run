@@ -100,7 +100,10 @@ function tornCap(n, jag, seed) { /* a ragged disc that bulges out at the middle 
 }
 function lump() { /* a torn gobbet: a squashed, dented icosahedron (one shape for every chunk; each is turned and stretched differently) */
   const g = mergeVertices(new THREE.IcosahedronGeometry(1, 1)), p = g.attributes.position; /* (detail 1, shared vertices: rounded and smooth shaded; detail 0 read as red cubes on the laptop film) */
-  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.6 + 0.35 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)) + 0.25 * Math.abs(Math.sin(x * 11.3 - z * 7.9 + y * 4.1)); p.setXYZ(i, x * k, y * k * 0.62, z * k); /* (two scales of dents: torn, not beaded) */ }
+  for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = 0.6 + 0.35 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)) + 0.25 * Math.abs(Math.sin(x * 11.3 - z * 7.9 + y * 4.1)); p.setXYZ(i, x * k * (1.25 + 0.3 * Math.sin(y * 4.3 + z * 2.1)), y * k * 0.8, z * k * 0.85); /* (two scales of dents: torn, not beaded) */ /* (critic review 8: a ragged strip thicker than it is flat; squashed to 0.62 of its height it lay on the ground as a dark oval) */ }
+  /* meat, not one flat colour: each vertex is lean, darker in the dents, or a streak of fat (the instance colour multiplies this) */
+  const col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), fat = Math.sin(x * 9.1 + y * 6.3 - z * 4.7) > 0.72, dk = 0.62 + 0.38 * Math.abs(Math.sin(x * 5.1 + y * 3.7 + z * 2.3)); col[i * 3] = fat ? 1.45 : dk; col[i * 3 + 1] = fat ? 1.3 : dk * 0.85; col[i * 3 + 2] = fat ? 1.1 : dk * 0.85; }
+  g.setAttribute('color', new THREE.BufferAttribute(col, 3));
   g.computeVertexNormals(); return g;
 }
 
@@ -135,7 +138,7 @@ export class Gore {
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
-    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.38, metalness: 0, envMapIntensity: 0.5 }); /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
+    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.38, metalness: 0, envMapIntensity: 0.5 }); /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
@@ -317,7 +320,7 @@ export class Gore {
       d.v.y -= GORE_G * dt; d.p.addScaledVector(d.v, dt);
       const gy = this.ground(d.p.x, d.p.z);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
-      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(2.5, sp * 0.4)) * (d.k || 1) * 1.25, d.r * 0.8); /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
+      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(2.5, sp * 0.4)) * (d.k || 1) * 1.25, d.r * 0.8); { const cd = d.p.distanceToSquared(this.g.camera.position); if (cd < 2.25) _s.multiplyScalar(Math.max(0, (Math.sqrt(cd) - 0.7) / 0.8)); } /* (a streak passing within 1.5 m of the eye thins out and is gone at 0.7 m: one crossed the view as a red blade a third of its height, critic review 8) */ /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
     this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
     // splats: fade out after 6 s
     let wet = false;
