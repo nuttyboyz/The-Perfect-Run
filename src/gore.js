@@ -85,6 +85,7 @@ export function goreCut(K, view, id) {
   const h = view.hd, yw = view.yaw || 0, lat = K.melee && h ? h[0] * Math.cos(yw) - h[2] * Math.sin(yw) : 0;
   const R = pickCut(K, lat, K.ax || 0, hash(id), hash(id + 's'));
   if (R[0] === 6 && !view.rig.b.get('Head')) R[0] = 1;
+  if (K.melee && h && h[1] < -0.75 && R[0] >= 2 && R[0] <= 5) R[0] = 0; /* (critic review 10: a blow brought straight down takes no arm or leg off; only the head, where it is aimed at the head) */
   return R;
 }
 
@@ -138,7 +139,7 @@ export class Gore {
     this.S = []; this.sN = 0;
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
-    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.38, metalness: 0, envMapIntensity: 0.5 }); /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
+    this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.12 }); /* (critic review 10: glossy beans at 0.38 and 0.5) */ /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
     this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
@@ -210,7 +211,7 @@ export class Gore {
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.4 : 1.7) * (blast ? 1.7 : 1); /* (a head goes off along the blow, critic round 5) */ /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
-    const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? -0.5 : code >= 4 ? 0.5 : 0.7) * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
+    const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? -0.5 : code >= 4 ? -1 : -2) /* (limbs leave downward: thrown up, an arm took a dozen frames to look as if it were falling) */ * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
     this.scene.add(piece);

@@ -1666,7 +1666,7 @@ export class MobRig {
     return MOCAP[set[((this.atkN | 0) + (this.mvSeed === undefined ? (this.mvSeed = (Math.random() * 7) | 0) : this.mvSeed)) % set.length]] || null; }
   update(st, dt, far = 0) {
     if (!this.ok) return;
-    if (this.strikeN > 0) this.strikeN--;
+    if (this.strikeN > 0) this.strikeN--; if (this.lgN > 0) this.lgN--;
     if (st.hit && !(this.strikeN > 0)) this.flImp += (this.look.slam ? 0.4 : 1) * (st.hpow || 1); /* (not twice for one blow: strike() has already rocked it, on the frame the blade landed) */ /* (hpow: a blow that takes a bigger share of its health rocks it harder) */
     /* Which way the blow travelled, in this body's own frame (x to its left, y up, z forward), and whether it landed on the head (Nutty 2026-11-25: bodies are thrown the way the blade went, as in Dying Light). No direction given: shoved straight back, tipping to a random side. */
     if (st.hit || st.stagger) { if (st.hx !== undefined) { this.flX = st.hx; this.flY = st.hy; this.flZ = st.hz; this.flHead = st.hzone === 'head' ? 1.7 : st.hzone === 'leg' ? 0.5 : 1; } else { this.flX = (Math.random() < 0.5 ? 0.38 : -0.38); this.flY = 0; this.flZ = -1; this.flHead = 1; } }
@@ -1834,13 +1834,13 @@ export class MobRig {
     }
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
-    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = -flinch * 1.05 * this.flX, fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
+    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = clamp(-flinch * 1.05 * this.flX, -0.52, 0.52), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
     let oh = 0; if (this.ohT !== undefined) { this.ohT += dt; if (this.ohT > 0.7) this.ohT = undefined; else oh = 0.6 * ss(this.ohT, 0, 0.06) * (1 - ss(this.ohT, 0.22, 0.7)); } /* (0.6: the flinch itself folds it some 12 degrees more) */ /* (folded 25-35 degrees over 4 frames by a heavy overhead blow, strike(); up again over half a second) */
     if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
     rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
     rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4 + OH_FOLD[2] * oh, fT * 0.5, roll * 0.35 + fR * 0.5);
-    rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4, (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
-    rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
+    rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4 + 0.5 * oh, /* (a heavy blow on the skull: the head is snapped down with the fold, about 35 degrees between neck and head) */ (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
+    rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH + 0.5 * oh, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
     /* Thrown open by a perfect parry (guard impact): torso bent back, head back, with a jolt as it lands; laid over whatever the pose is
        (mocap or hand-built), so it works on every body. Bosses, giants and slam bodies open about 40%; flyers are only knocked back. */
     const opFly = !!(L.fly || L.float || this.hover || this.wings), opS = (String(this.kind || '').startsWith('boss') || L.slam || L.h >= 3.4) ? 0.4 : 1;
@@ -1932,8 +1932,8 @@ export class MobRig {
     const planted = plantK >= 0 && !L.float && !L.fly && !this.hover && !frozen && this.lod < 2 && sp < 0.6 && !PLANT_OFF.v;
     if (stride && !planted && !L.float && !L.fly && !this.hover) { const k = Math.abs(stride), fu = stride > 0 ? N.lul : N.rul, fk = stride > 0 ? N.lll : N.rll, bu = stride > 0 ? N.rul : N.lul, bk = stride > 0 ? N.rll : N.lll;
       rv(fu, -0.55 * k, 0, 0); rv(fk, 0.6 * k, 0, 0); rv(bu, 0.32 * k, 0, 0); rv(bk, 0.16 * k, 0, 0); sink = 0.034 * this.h * k * k; } /* (pitch + tips the top forward, so a leg, hanging below its joint, swings BACK with +: the front thigh takes -, a knee flexes with +) */
-    this.lungeZ = lunge - flinch * 0.1 * this.h * fBack - (this.opZ || 0);
-    let sbx = 0, sbz = 0; if (this.sb > 0) { /* a blunt blow: half a step given the way it went, over 6 frames, held, then taken back (critic round 5) */ this.sb = Math.max(0, this.sb - dt * 2); const u = 1 - this.sb, a = (0.4 + 0.6 * ss(u, 0, 0.2)) * (1 - ss(u, 0.6, 1)) * 0.34 / (this.root.scale.x || 1); /* (0.14 m of it on the frame of the blow) */ sbx = this.sbX * a; sbz = this.sbZ * a; }
+    this.lungeZ = lunge * (this.lgN > 0 ? 1 - Math.min(1, this.lgN / 12) : 1) /* (no lunge at the player for the 12 frames after a blow lands on it, easing back over the next 12) */ - flinch * 0.1 * this.h * fBack - (this.opZ || 0);
+    let sbx = 0, sbz = 0; if (this.sb > 0) { /* a blunt blow: half a step given the way it went, over 6 frames, held, then taken back (critic round 5) */ this.sb = Math.max(0, this.sb - dt * 2); const u = 1 - this.sb, a = (0.4 + 0.6 * ss(u, 0, 0.2)) * (1 - ss(u, 0.6, 1)) * 0.34 * (this.sbA ?? 1) / (this.root.scale.x || 1); /* (0.14 m of it on the frame of the blow) */ sbx = this.sbX * a; sbz = this.sbZ * a; }
     if (!this.hover) this.pivot.position.set(flinch * 0.14 * this.h * this.flX + sbx, -sink - Math.max(0, flinch) * 0.05 * this.h * fDown, this.lungeZ + sbz); /* (the feet give with the blow: a step to the side it was struck toward, a dip under a downward one) */
     if (planted) this.plantFeet(plantSide, plantK, plantL);
     this.fitShield(dt, st);
@@ -2031,8 +2031,8 @@ export class MobRig {
     if (heavy && hy < -0.75 && !this.look.slam && !this.hover) { this.ohT = 0; this.sb = 1; this.sbX = 0; this.sbZ = hz > 0.3 ? 1 : -1; } /* (a heavy weapon brought down on it, critic review 8: the trunk folds forward under it and it is driven a short step back; the fold is in update, by ohT) */
     const big = this.look.slam ? 0.4 : 1, want = (lethal ? (blunt ? 1.3 : 1.1) : blunt ? 0.82 : 0.5) * big; /* (lethal: it is already going over before the fall proper starts) */
     this.flX = hx; this.flY = hy; this.flZ = hz; this.flHead = zone === 'head' ? 1.7 : zone === 'leg' ? 0.5 : 1;
-    if (this.fl < want) this.fl = want; this.flv = Math.max(this.flv, (blunt ? 4.5 : 3) * big); this.flImp = 0; this.strikeN = 14;
-    if (blunt && !this.look.slam && !this.hover) { const n = Math.hypot(hx, hz); if (n > 0.2) { this.sb = 1; this.sbX = hx / n; this.sbZ = hz / n; } }
+    if (this.fl < want) this.fl = want; this.flv = Math.max(this.flv, (blunt ? 4.5 : 3) * big); this.flImp = 0; this.strikeN = 14; this.lgN = 24;
+    if (!this.look.slam && !this.hover) { const n = Math.hypot(hx, hz); this.sbA = blunt ? 1 : 0.75; /* (critic review 10: a blade's blow also takes it a short step away, 0.25 m, as a blunt one takes 0.34; a body that lived through a side cut stood its ground and its own next lunge brought its head to twice the size) */ if (n > 0.2) { this.sb = 1; this.sbX = hx / n; this.sbZ = hz / n; } }
   }
   dieKind(dk) { /* sets up a death kind (gore.js deathKind); 'drop' is the leg fall, faster and over the side the leg went from */
     let T = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : dk === 'slump' ? 0.78 : dk === 'knock' ? 0.62 : this.look.slam ? 0.85 : 0.55;
@@ -2046,6 +2046,30 @@ export class MobRig {
      guard, 55% across and 45% down the view), that last swing pose is put back with the upper arms turned so the middle of its blade lies on that
      line, and held for 2 frames: the blade is seen on the guard where the sparks are. Over the next 6 frames the weapon arm is thrown 30 degrees
      back, up and away from the player, and from there it eases into the open pose over 10 more. */
+  /* Turn the weapon arm (and the other upper arm with it) so the middle of the blade lies on a line of sight (ray.o, ray.d), by the fraction k of the way; then
+     turn the arm about the line from shoulder to blade-middle so the tip points as far from the eye as it can (critic review 10: aimed at the guard the
+     weapon came point-first at the lens, a wedge over 10-30% of the screen). Works on the pose as it stands; world matrices of the arm must be current. */
+  aimArm(ray, k) {
+    const N = this.bn; if (!(k > 0) || !this.wpnAxis() || !this.wpnTip) return;
+    const Sv = _dsv[0], M = _dsv[1], TG = _dsv[2], AX = _dsv[3], hp = _dsv[4];
+    const o = ray.o, d = ray.d, ps = this._aimPush || (this._aimPush = new THREE.Vector3()), dl = Math.hypot(d.x, d.z) || 1, hx = d.x / dl, hz = d.z / dl, rsc = this.root.scale.x || 1, yw = this.root.rotation.y; ps.set(0, 0, 0);
+    const back = (m) => { const sh = m / rsc, wx = hx * sh, wz = hz * sh, lx = wx * Math.cos(yw) - wz * Math.sin(yw), lz = wx * Math.sin(yw) + wz * Math.cos(yw); ps.x += lx; ps.z += lz; this.pivot.position.x += lx; this.pivot.position.z += lz; this.pivot.updateMatrixWorld(true); }; /* (the whole body set m metres back along the ground, away from the eye) */
+    let Lm = 0, t0 = 0, h2 = 0;
+    const geo = () => { Sv.setFromMatrixPosition(N.rua.matrixWorld); hp.setFromMatrixPosition(N.rh.matrixWorld); M.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld).sub(hp).multiplyScalar(0.55).add(hp); Lm = M.distanceTo(Sv); t0 = (Sv.x - o.x) * d.x + (Sv.y - o.y) * d.y + (Sv.z - o.z) * d.z; TG.copy(o).addScaledVector(d, t0); h2 = Lm * Lm - TG.distanceToSquared(Sv); };
+    geo();
+    if (Lm * Lm - h2 >= (Lm + 0.5) * (Lm + 0.5)) return; /* (an attacker whose blade would fall more than half a metre short of that line keeps the pose it struck in) */
+    if (h2 > 0 && t0 - Math.sqrt(h2) < 0.8) { back((0.8 - (t0 - Math.sqrt(h2))) * k); geo(); } /* (a body so close that its blade would meet that line nearer than 0.8 m from the eye steps back first: aimed from where it stood, the weapon ran on past the guard and lay across the lower view as a slab) */
+    TG.copy(o).addScaledVector(d, h2 > 0 ? t0 - Math.sqrt(h2) : t0); /* (where the blade's middle can reach that line, on the player's side of the shoulder) */
+    M.sub(Sv).normalize(); TG.sub(Sv).normalize(); AX.crossVectors(M, TG); const sn = AX.length(), an = Math.atan2(sn, M.dot(TG));
+    if (sn > 1e-5 && an > 1e-3) { AX.multiplyScalar(an * k / sn); rotVec(N.rua, AX.x, AX.y, AX.z); chain(N.rfa, N.rh); if (N.lua) { rotVec(N.lua, AX.x, AX.y, AX.z); chain(N.lfa); } }
+    /* the twist: about the shoulder-to-middle line, the tip is carried round to where it is furthest along the line of sight */
+    Sv.setFromMatrixPosition(N.rua.matrixWorld); hp.setFromMatrixPosition(N.rh.matrixWorld); const tip = TG.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld); M.copy(tip).sub(hp).multiplyScalar(0.55).add(hp);
+    const ax = AX.copy(M).sub(Sv).normalize(), v = tip.sub(M), vp = hp.copy(v).addScaledVector(ax, -v.dot(ax)), dp = M.set(d.x, d.y, d.z).addScaledVector(ax, -(d.x * ax.x + d.y * ax.y + d.z * ax.z));
+    if (vp.lengthSq() > 1e-5 && dp.lengthSq() > 1e-5) { const th = Math.atan2(_dsv[0].crossVectors(vp, dp).dot(ax), vp.dot(dp)) * k; if (Math.abs(th) > 1e-3) { rotVec(N.rua, ax.x * th, ax.y * th, ax.z * th); chain(N.rfa, N.rh); } }
+    /* and no part of the weapon within 0.6 m of the eye: the whole body is set back along the line of sight by what is missing (the lunge itself brought the weapon to 0.2-0.4 m) */
+    { hp.setFromMatrixPosition(N.rh.matrixWorld); const tp = TG.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld); let need = 0; for (let i = 0; i <= 6; i++) { const q = _dsv[0].copy(hp).lerp(tp, i / 6).sub(o), al = q.x * hx + q.z * hz, pr = q.lengthSq() - al * al; if (pr < 0.36) need = Math.max(need, Math.sqrt(0.36 - pr) - al); } /* (how far along the ground, away from the eye, each point must go to stand 0.6 m off) */
+      if (need > 1e-3) back(need * k); }
+  }
   parryLock(st, u) {
     const N = this.bn; if (!N.rua || !N.rh) return;
     if (!this._akA) { const seen = new Set(); this._akA = []; this.b.forEach((bn) => { if (bn && bn.isBone && !seen.has(bn)) { seen.add(bn); this._akA.push(bn); } }); this._akArm = new Set([N.lsh, N.lua, N.lfa, N.rsh, N.rua, N.rfa, N.rh]); this._akHip = this.b.get('Hips') || null; }
@@ -2053,6 +2077,8 @@ export class MobRig {
     if (u >= 0 && this.lod < 2) { /* the whole pose it swings in, kept from frame to frame: every bone, where the hips ride, and the lunge */
       const S = this._akS || (this._akS = { q: A.map(() => new THREE.Quaternion()), pp: new THREE.Vector3(), pq: new THREE.Quaternion(), hp: new THREE.Vector3() });
       for (let i = 0; i < n; i++) S.q[i].copy(A[i].quaternion); S.pp.copy(piv.position); S.pq.copy(piv.quaternion); if (hip) S.hp.copy(hip.position); this._akQ = S; this._akN = this.poseN | 0; }
+    /* The last four frames of a swing at a player who is guarding in first person (views.js leaves guardRay): the weapon is steered toward the guard, a quarter more each frame, so that if the blow is parried the hand is already nearly there (critic review 10: it jumped 25-45% of the view between P-1 and P) */
+    if (u >= 0 && this.lod < 2 && this.guardRay && !this.opLock) { const wd = this.mc ? this.mcWind : (st.wind || 0.5), k = clamp((this.atkT - (wd - 0.085)) / 0.07, 0, 1); if (k > 0) { this.pivot.updateMatrixWorld(true); this.aimArm(this.guardRay, k); } }
     const OL = this.opLock; if (!OL) return; const T = this.opT || 0, S = this._akS; if (this.mixer) rewritePose(this.mixer); /* (the next frame starts every bone from its clip again, not from what is laid over it here) */ if (T > 0.31 || !(st.open > 0) || !S) { this.opLock = null; return; }
     const C = this._akC || (this._akC = { q: A.map(() => new THREE.Quaternion()), pp: new THREE.Vector3(), pq: new THREE.Quaternion(), hp: new THREE.Vector3() });
     for (let i = 0; i < n; i++) C.q[i].copy(A[i].quaternion); C.pp.copy(piv.position); C.pq.copy(piv.quaternion); if (hip) C.hp.copy(hip.position); /* (the open pose as built this frame) */
@@ -2060,15 +2086,11 @@ export class MobRig {
        gone with the swing), then eased into the stagger over the following six */
     const wb = ss(T, 0.036, 0.136), ARM = this._akArm, arm = [N.lsh, N.lua, N.lfa, N.rsh, N.rua, N.rfa, N.rh];
     for (let i = 0; i < n; i++) { const bn = A[i]; if (ARM.has(bn)) continue; bn.quaternion.copy(S.q[i]); if (wb > 0) bn.quaternion.slerp(C.q[i], wb); }
-    piv.position.copy(S.pp).lerp(C.pp, wb); piv.quaternion.copy(S.pq).slerp(C.pq, wb); if (hip) hip.position.copy(S.hp).lerp(C.hp, wb);
+    piv.position.copy(S.pp).lerp(C.pp, wb); if (OL.push) piv.position.addScaledVector(OL.push, 1 - wb); piv.quaternion.copy(S.pq).slerp(C.pq, wb); if (hip) hip.position.copy(S.hp).lerp(C.hp, wb);
     const ix = (bn) => A.indexOf(bn), Sv = _dsv[0], M = _dsv[1], TG = _dsv[2], AX = _dsv[3];
     if (!OL.H || (T < 0.036 && OL.ray.live)) { if (OL.ray.live) OL.ray.live(); /* (both contact frames follow the guard as it is this frame: it may still be rising) */
       for (const bn of arm) if (bn) bn.quaternion.copy(S.q[ix(bn)]); piv.updateMatrixWorld(true);
-      if (this.wpnAxis() && this.wpnTip) { Sv.setFromMatrixPosition(N.rua.matrixWorld); const hp = _dsv[4].setFromMatrixPosition(N.rh.matrixWorld); M.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld).sub(hp).multiplyScalar(0.55).add(hp);
-        const o = OL.ray.o, d = OL.ray.d, Lm = M.distanceTo(Sv), t0 = (Sv.x - o.x) * d.x + (Sv.y - o.y) * d.y + (Sv.z - o.z) * d.z; TG.copy(o).addScaledVector(d, t0); const h2 = Lm * Lm - TG.distanceToSquared(Sv);
-        TG.copy(o).addScaledVector(d, Math.max(0.45, h2 > 0 ? t0 - Math.sqrt(h2) : t0)); /* (where the blade's middle can reach that line, on the player's side of the shoulder) */
-        M.sub(Sv).normalize(); TG.sub(Sv).normalize(); AX.crossVectors(M, TG); const sn = AX.length(), an = Math.atan2(sn, M.dot(TG));
-        if (sn > 1e-5 && an > 1e-3 && Lm * Lm - h2 < (Lm + 0.5) * (Lm + 0.5) /* (an attacker whose blade would fall more than half a metre short of that line keeps the pose it struck in) */) { AX.multiplyScalar(an / sn); rotVec(N.rua, AX.x, AX.y, AX.z); chain(N.rfa, N.rh); if (N.lua) { rotVec(N.lua, AX.x, AX.y, AX.z); chain(N.lfa); } } }
+      if (OL.push) piv.position.sub(OL.push); piv.updateMatrixWorld(true); this.aimArm(OL.ray, 1); OL.push = (OL.push || new THREE.Vector3()).copy(this._aimPush);
       OL.H = OL.H || arm.map(() => new THREE.Quaternion()); for (let i = 0; i < arm.length; i++) if (arm[i]) OL.H[i].copy(arm[i].quaternion);
       OL.M0 = (OL.M0 || new THREE.Vector3()).setFromMatrixPosition(N.rh.matrixWorld).sub(Sv.setFromMatrixPosition(N.rua.matrixWorld)).normalize(); } /* (M0: the way the weapon arm points in the world on the contact frame) */
     for (let i = 0; i < arm.length; i++) if (arm[i]) arm[i].quaternion.copy(OL.H[i]); piv.updateMatrixWorld(true);
@@ -2184,7 +2206,7 @@ export class MobRig {
       /* and the feet go out from under it, back along the fall, so the body folds down near where it stood instead of laying its whole length out beyond that spot */
       const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, la = this.dAf ?? (this.dA || 0), lx = Math.sin(la), lz = Math.cos(la); ox -= lx * pull; oz -= lz * pull; } /* (dAf: the way it actually lies, with its pose's turn) */
     if (this.dQuick) { const pk = DIE_TUNE.push * ss(t, 0.004, 0.04) / (this.root.scale.x || 1); ox += this.dX * pk; oz += this.dZ * pk; } /* (critic review 7: the trunk is driven 5-8 cm back along the blow over the first two frames, not held as it stood) */
-    if (this.kneel) { const sl = 0.4 * ss(t, 0.06, 0.42) / (this.root.scale.x || 1); ox += this.dX * sl; oz += this.dZ * sl; } /* (from the 3rd frame after the blow it slides back, away from the player, critic review 9) */
+    if (this.kneel) { const sl = 0.9 * ss(t, 0.033, 0.27) / (this.root.scale.x || 1); /* (0.9 m from the 2nd frame, was 0.4 m) */ ox += this.dX * sl; oz += this.dZ * sl; } /* (from the 3rd frame after the blow it slides back, away from the player, critic review 9) */
     if (this._drop) this.dropStep(t, sinkT);
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
     if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
@@ -2204,7 +2226,7 @@ export class MobRig {
       if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
         const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.15; /* (once down the body stays as it landed: the head no longer lifts back up, critic rule 18) */
         if (dk === 'head') { pitch(neck, (back ? 0.5 : -0.4) * hit); chain(neck, head); pitch(head, (back ? 0.75 : -0.6) * hit); pitch(sp2, (back ? 0.2 : -0.2) * hit); } /* (+ = thrown back) */
-        else if (dk === 'slump') { const kn = ss(tf, 0, T * 0.35) * (1 - ss(tf, T * 0.9, T * 1.8) * 0.55), k = hit * ease; if (this.kneel) { const kf = 1.25 * ss(t, 0.02, 0.085) * (1 - ss(tf, T * 0.5, T) * 0.6), hd = ss(t, 0, 0.04) * (1 - ss(tf, T * 0.5, T) * 0.5); /* (1.25: folded no more than 25 degrees toward the player, critic review 9: at 1.7 it bowed 27-36 degrees into the camera; hd: the head is driven down over the first 2 frames) */ /* (1.7: the blow's own snap rocks the chest some 15 degrees the other way first) */ const fs = Z <= 0.3 ? 1 : -1; /* (toward the blow: the pivot's own front is the way the body is sent) */ pitch(sp, fs * OH_FOLD[0] * kf); chain(sp, sp1); pitch(sp1, fs * OH_FOLD[1] * kf); chain(sp1, sp2); pitch(sp2, fs * OH_FOLD[2] * kf); chain(sp2, neck); pitch(neck, fs * 0.3 * hd); chain(neck, head); pitch(head, fs * 0.3 * hd); } /* (on its knees it is folded forward under the blow, the same 25-35 degrees over 4 frames as a body that lives through it) */ else { pitch(sp1, (Z < -0.3 ? 0.15 : -0.3) * k); chain(sp1, sp2); pitch(sp2, (Z < -0.3 ? 0.1 : -0.25) * k); }
+        else if (dk === 'slump') { const kn = ss(tf, 0, T * 0.35) * (1 - ss(tf, T * 0.9, T * 1.8) * 0.55), k = hit * ease; if (this.kneel) { const kf = -0.75 * ss(t, 0.03, 0.12) * (1 - ss(tf, T * 0.5, T) * 0.6), hd = -0.6 * ss(t, 0, 0.04) * (1 - ss(tf, T * 0.5, T) * 0.5); /* (critic review 10: the torso tips about 20 degrees AWAY from the player as it kneels, the head still driven down; folded toward the player it went under the camera and the view was an empty field) */ /* (1.25: folded no more than 25 degrees toward the player, critic review 9: at 1.7 it bowed 27-36 degrees into the camera; hd: the head is driven down over the first 2 frames) */ /* (1.7: the blow's own snap rocks the chest some 15 degrees the other way first) */ const fs = Z <= 0.3 ? 1 : -1; /* (toward the blow: the pivot's own front is the way the body is sent) */ pitch(sp, fs * OH_FOLD[0] * kf); chain(sp, sp1); pitch(sp1, fs * OH_FOLD[1] * kf); chain(sp1, sp2); pitch(sp2, fs * OH_FOLD[2] * kf); chain(sp2, neck); pitch(neck, fs * 0.3 * hd); chain(neck, head); pitch(head, fs * 0.3 * hd); } /* (on its knees it is folded forward under the blow, the same 25-35 degrees over 4 frames as a body that lives through it) */ else { pitch(sp1, (Z < -0.3 ? 0.15 : -0.3) * k); chain(sp1, sp2); pitch(sp2, (Z < -0.3 ? 0.1 : -0.25) * k); }
           for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.85 * kn); chain(ul, ll); pitch(ll, 1.6 * kn); } } /* (the knees buckle under it) */
         else if (dk === 'knock') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, Fx * 0.35 * sg * k, Fy * 0.35 * sg * k, Fz * 0.35 * sg * k); chain(sp1, sp2); rotVec(sp2, Fx * 0.25 * sg * k, Fy * 0.25 * sg * k, Fz * 0.25 * sg * k); } /* (bent round the blow) */
         else if (dk === 'crush') { const k = hit * ease; pitch(sp, -0.3 * k); chain(sp, sp1, sp2); pitch(sp1, -0.35 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head); pitch(head, -0.5 * k);

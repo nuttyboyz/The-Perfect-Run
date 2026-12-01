@@ -74,6 +74,7 @@ const LS = {
 // A kill pays whole coins. With 1 PC a kill, +30% PC must still count: 1.3 pays 1, and a second coin 3 times in 10.
 const pcRoll = (v) => Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0);
 
+const _grA = new THREE.Vector3(), _grB = new THREE.Vector3();
 export class Game {
   // opts: { root (this seat's DOM), seat (1 | 2), pad (gamepad index | 'any' | null), spawnSeat (couch co-op) }
   constructor(canvas, UIClass, opts = {}) {
@@ -1409,6 +1410,7 @@ export class Game {
     this.recoilStep(dt);
     this.updateCamera(dt);
     this.updateAim();
+    if (this._smear) { const k = 1 - (this.now - this._smearAt) / 8; if (k <= 0) { this._smear.g.visible = false; this._smear = null; } else this._smear.m.opacity = 0.9 * Math.min(1, k * 1.6); }
     if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); const tw = this._tipL.clone().applyMatrix4(this._tipW.matrixWorld), tn = tw.clone().project(this.camera); this.fx.tipTrail(tw, Math.abs(tn.x) > 1.02 || Math.abs(tn.y) > 1.02 || tn.z > 1); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
     if (!paused) {
       this.fx.update(vdt);
@@ -2747,6 +2749,25 @@ export class Game {
     if (!t || !(dur > 0)) return; const boss = t.kind === 'boss', v = boss ? (t.view || this.views.boss) : t.view || this.views.mobs.get(t.id); if (!v) return;
     this.openView(v, dur); this.emitFx(['pr', boss ? t.id || 'B' : t.id, Math.round(dur * 10)]);
   }
+  /* Blood on your own weapon (critic review 10): a blow into flesh leaves a smear along the outer half of the blade, two thin crossed strips riding the weapon, which fades over 8 seconds. Made once per weapon object. */
+  bladeSmear() {
+    const p = this.player, rg = p && p.model && p.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL; if (!W || !tl || this.settings.gore === false) return;
+    let S = W.userData._smear;
+    if (!S) { const L = tl.length(); if (L < 0.2) return; const m = new THREE.MeshBasicMaterial({ color: 0x5a0508, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), g = new THREE.Group(), geo = this._smG || (this._smG = new THREE.PlaneGeometry(1, 1));
+      const ax = tl.clone().normalize(); g.quaternion.setFromUnitVectors(new THREE.Vector3(1, 0, 0), ax); g.position.copy(tl).multiplyScalar(0.64);
+      for (let i = 0; i < 2; i++) { const q = new THREE.Mesh(geo, m); q.scale.set(L * 0.5, 0.034, 1); q.rotation.x = i * Math.PI / 2; q.renderOrder = 3; g.add(q); }
+      W.add(g); S = W.userData._smear = { g, m }; }
+    S.m.opacity = 0.9; S.g.visible = true; this._smear = S; this._smearAt = this.now;
+  }
+  /* The line of sight through the point on the player's own blade where a parried weapon meets it (a little under half way up it; 52% across and 40% down the
+     view when the blade's tip is not known yet). One object a frame, shared by every body that asks. */
+  guardRayNow() {
+    if (this._grAt === this.now && this._gr) return this._gr; const cam = this.camera, p = this.player, G = this._gr || (this._gr = { o: new THREE.Vector3(), d: new THREE.Vector3() });
+    G.o.copy(cam.position); G.d.set(0.04, 0.2, 0.5).unproject(cam).sub(cam.position).normalize();
+    const rg = p && p.model && p.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL;
+    if (W && tl) { W.updateWorldMatrix(true, false); const h = _grA.setFromMatrixPosition(W.matrixWorld), mid = _grB.copy(tl).applyMatrix4(W.matrixWorld).sub(h).multiplyScalar(0.45).add(h).sub(cam.position), ml = mid.length(); if (ml > 0.2 && ml < 2 && mid.dot(_grA.set(0, 0, -1).applyQuaternion(cam.quaternion)) > 0.1) G.d.copy(mid).divideScalar(ml); }
+    this._grAt = this.now; return G;
+  }
   openView(v, dur) { if (!v || !(dur > 0)) return; v.openUntil = this.now + dur; v.openAt = this.now; v.openDur = dur; v.openNew = true; }
 
   damage(t, dmg, o = {}) {
@@ -2816,7 +2837,7 @@ export class Game {
       if ((o.head || o.crit) && !o.sd) this.shake(0.07); }
     if (o.at && !o.silent) { const at = Array.isArray(o.at) ? o.at : [o.at.x, o.at.y, o.at.z];
       /* a melee blow (o.sd = the blade's own direction): what flies off depends on what was hit, and it flies the way the blade went */
-      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null, !!(t.view && t.view.hdK && t.view.hdK.bl)); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') { this.hitWeight(at, mat); if (mat === 'flesh' && t.view && !(t.view.hdK && t.view.hdK.bl)) this.woundMark(t.view, at, o.sd);
+      if (o.sd) { const mat = t.kind === 'player' ? 'flesh' : hitMat(t.view && (t.kind === 'boss' ? t.view.rigKind || 'boss' + t.view.idx : t.view.type)), gh = mat === 'ghost' && t.view.rig && t.view.rig.look.ghost, hk = Math.max(0.4, Math.min(1.6, dmg / 70)); this.fx.meleeHit(at, o.sd, hk, mat, gh ? [(gh >> 16 & 255) / 255, (gh >> 8 & 255) / 255, (gh & 255) / 255] : null, !!(t.view && t.view.hdK && t.view.hdK.bl)); if (t.kind !== 'player' && p && p.weapon && p.weapon.kind === 'melee') { this.hitWeight(at, mat); if (mat === 'flesh') this.bladeSmear(); if (mat === 'flesh' && t.view && !(t.view.hdK && t.view.hdK.bl)) this.woundMark(t.view, at, o.sd);
           /* the body answers on this very frame (critic round 5: it stood unmoved for 8 frames after a bat landed): the rig is struck here, not when the health drop comes back from the sim */
           this._strike = t.view && t.view.rig && t.view.rig.strike ? t.view : null; /* (struck below, once the health left is known) */
           /* a chainsaw biting (critic round 5): the saw shakes in your hands and throws a spray up off the cut for as long as it is in the body */
