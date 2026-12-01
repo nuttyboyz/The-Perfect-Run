@@ -2544,7 +2544,7 @@ export class LocalPlayer {
             const tv = t.view || (t.kind !== 'boss' && g.views.mobs.get(t.id)); if (tv && tv.rig && t.kind !== 'boss') tv.rig.lockRay = { o: org, d: ray, live: onBlade }; } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
           g.fx.parrySpark(cp, [-dz / dl, 0.25, dx / dl]); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
       /* (no ring: it read as an opaque cream band after every parry, critic round 4; the sparks where the blades meet carry it) */
-      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); this._pShake = g.now + 0.03; g._parryAt = g.now + 0.03; /* (the shake and the view kick wait out the two contact frames: either would slide the attacker's blade off your guard in the picture; critic review 8) */
+      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); this._pShake = g.now + 0.03; g._parryAt = g.now + 1e-4; /* (the shake and the view kick wait out the two contact frames: either would slide the attacker's blade off your guard in the picture; critic review 8) */
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
       if (g.flashScreen) g.flashScreen(0.18);
       g.ui.damageNumber(g.project(c), 'PARRY', 'crit');
