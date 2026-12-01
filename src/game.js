@@ -237,6 +237,8 @@ export class Game {
   lsKey(k) { return this.isBot ? 'bot.' + k : this.seat === 2 ? 'p2.' + k : k; }
   vw() { return this.root.clientWidth || window.innerWidth; }
   vh() { return this.root.clientHeight || window.innerHeight; }
+  /* the view size for per-frame work, read at most once a second (and again after a resize): clientWidth right after the HUD changed forces a page layout, 0.37 ms a frame in a fight (critic review 11) */
+  viewWH() { const t = performance.now(); if (!this._pvs || t - this._pvs[2] > 1000) this._pvs = [this.vw(), this.vh(), t]; return this._pvs; }
   // Gameplay input counts as live with the mouse locked, or a controller in use.
   // The couch's second seat has no pointer to lock: it stays live until its own menu button is pressed,
   // instead of popping a menu over half the screen whenever the controller sits idle for a few seconds.
@@ -3148,11 +3150,16 @@ export class Game {
     const cam = this.camera;
     const o = this.aim.origin.copy(cam.position);
     const d = this.aim.dir.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    /* (frame time, critic review 11: this ray cost 0.42 ms a frame in a Lucille fight, marching 150 m through the props. With a melee weapon or bare
+       fists in hand nothing reads it but abilities, so it reaches 60 m and is cast every other frame: about 0.14 ms a frame) */
+    const pl = this.player, w = pl && pl.weapon, melee = !!(pl && (pl.fists || (w && w.kind === 'melee')));
+    if (melee && (this._aimOdd = !this._aimOdd) && this.aim.point.lengthSq() > 0) return;
+    const R = melee ? 60 : 150;
     // Start the ray at the player so things behind them aren't targeted.
     const start = o.clone().addScaledVector(d, (this.camBack || 3.7) + 0.5);
-    const hits = this.rayHit(start, d, 150, 1);
+    const hits = this.rayHit(start, d, R, 1);
     if (hits.length) this.aim.point.copy(hits[0].point);
-    else this.aim.point.copy(this.groundRay(start, d, 150));
+    else this.aim.point.copy(this.groundRay(start, d, R));
     this.aim.target = hits.length ? hits[0].t : null;
   }
 
