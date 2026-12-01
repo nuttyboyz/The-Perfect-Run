@@ -475,7 +475,7 @@ export class FX {
   updateSwipes() {
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      const fp = !!s.tip, life = fp ? 6 / 60 : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      const fp = !!s.tip, fv = !!this.fpView, life = fp ? 3 / 60 : fv ? Math.min(3 / 60 + 1e-3, s.life || SWIPE_LIFE) : (s.life || SWIPE_LIFE); /* (critic review 11, through the player's eyes: every trail lasts 3 frames, is at most a quarter opaque and 8% of the view wide, and none is drawn within 1.5 m of the camera. Enemies' ribbons hung as flat see-through triangles over half the view) */ /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
       while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
@@ -497,11 +497,12 @@ export class FX {
           const cp = this.camera.getWorldPosition(_sw5), tan = _sw1.subVectors(pts[Math.min(pts.length - 1, i + 1)].t, pts[Math.max(0, i - 1)].t), view = _sw2.subVectors(q.t, cp), n = _sw3.crossVectors(tan, view), nL = n.length();
           if (nL < 1e-9) f = 0; else n.multiplyScalar(0.012 * view.length() / nL); /* (a soft ribbon about 2% of the view's height across, brightest along its middle and clear at both edges) */
           rows = [[q.t.clone().sub(n), 0], [q.t, 0.22], [q.t.clone().add(n), 0]];
-        } else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
+        } else if (fv) { const cd = q.t.distanceTo(this.camera.getWorldPosition(_sw5)), len = q.t.distanceTo(q.b), mx = 0.2 * cd, bb = len > mx ? q.t.clone().lerp(q.b, mx / len) : q.b; if (cd < 1.5 || q.b.distanceTo(_sw5) < 1.5) f = 0; rows = [[bb, 0.05], [q.t.clone().lerp(bb, 0.12), 0.35], [q.t, 0.9]]; }
+        else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
           P.setXYZ(v, rows[r][0].x, rows[r][0].y, rows[r][0].z);
-          C.setXYZW(v, col[0], col[1], col[2], rows[r][1] * f * (fp ? 1 : (s.k ?? 1)));
+          C.setXYZW(v, col[0], col[1], col[2], fv ? Math.min(0.25, rows[r][1] * f * (fp ? 1 : (s.k ?? 1))) : rows[r][1] * f * (fp ? 1 : (s.k ?? 1)));
         }
       }
       P.needsUpdate = C.needsUpdate = true;
