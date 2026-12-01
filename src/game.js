@@ -1698,7 +1698,7 @@ export class Game {
     const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM); m.position.copy(bp).addScaledVector(to, r); m.position.y = Math.max(bp.y - 0.25, Math.min(bp.y + 0.2, at[1]));
     /* faces the eye, turned to the cut's own slant as the eye sees it */
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), to).normalize(), sx = sd[0] * right.x + sd[2] * right.z, ang = Math.atan2(sd[1], sx);
-    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.26, 0.032, 1); m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
+    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.44, 0.06, 1); /* (critic review 9: a slash that reads on the body, 0.44 m long; it was 0.26 by 0.03) */ m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
   }
 
   /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
