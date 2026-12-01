@@ -178,6 +178,7 @@ const DIE_SETTLE = [['Spine', 'Neck', 0.8], ['Neck', 'Head', 0.6], ['LeftArm', '
 /* die(): three ways a man-sized body can end up lying, picked at random for each death so no two bodies in a row lie the same (critic round 5).
    Per pose: left arm [out from the side, swung fore/aft, elbow bend], right arm [the same three], head turn, left knee, right knee, turn of the whole body (all rad or 0..1). */
 const DIE_TUNE = globalThis.__dieTune || (globalThis.__dieTune = { cap: 0.26, capBl: 0.7, pull: 0.9, pullBl: 0.62, slumpK: 1.6, knockT: 0.12, buckle: 0.085, push: 0.065, snap: [0.09, 0.08, 0.04, 0.05] }); /* (push: metres the trunk is driven back along the blow in the first two frames; snap: radians the lower spine, chest, neck and head are each turned along the blow on the hit frame, so the chest goes about 10 degrees and the head about 15) */
+const OH_FOLD = globalThis.__ohFold || (globalThis.__ohFold = [0.3, 0.3, 0.2]); /* (radians at the lower spine, the middle and the chest) */
 const DIE_POSE = [[1.35, -0.3, 1.2, 0.3, -0.5, 0.9, 0.5, 0.25, 0.95, -0.6], [0.45, -0.6, 0.55, 0.75, -0.2, 1.45, -0.45, 0.85, 0.2, 0.38], [0.8, -0.9, 1.5, 1.3, -0.4, 0.7, 0.2, 0.5, 0.55, 0.65]]; /* (the last: each body lies turned 20-40 degrees off the line of the blow, critic review 6) */
 const _dsv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const _deu = new THREE.Euler(), _dq = new THREE.Quaternion(), _dUP = new THREE.Vector3(0, 1, 0);
@@ -1834,8 +1835,10 @@ export class MobRig {
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
     const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = -flinch * 1.05 * this.flX, fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
-    rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
-    rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4, fT * 0.5, roll * 0.35 + fR * 0.5);
+    let oh = 0; if (this.ohT !== undefined) { this.ohT += dt; if (this.ohT > 0.7) this.ohT = undefined; else oh = 0.6 * ss(this.ohT, 0, 0.06) * (1 - ss(this.ohT, 0.22, 0.7)); } /* (0.6: the flinch itself folds it some 12 degrees more) */ /* (folded 25-35 degrees over 4 frames by a heavy overhead blow, strike(); up again over half a second) */
+    if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
+    rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
+    rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4 + OH_FOLD[2] * oh, fT * 0.5, roll * 0.35 + fR * 0.5);
     rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4, (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
     rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
     /* Thrown open by a perfect parry (guard impact): torso bent back, head back, with a jolt as it lands; laid over whatever the pose is
@@ -2023,8 +2026,9 @@ export class MobRig {
     if (this._dieQ) { for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); this._dieQ = null; }
     this.pivot.rotation.order = 'XYZ'; this.pivot.rotation.set(this.rot0 || 0, this.rotY0 || 0, this.rotZ0 || 0); if (this.pos0) this.pivot.position.copy(this.pos0); this.fl = this.flv = 0;
   }
-  strike(hx, hy, hz, zone, blunt, lethal) {
+  strike(hx, hy, hz, zone, blunt, lethal, heavy) {
     if (this.dieT >= 0) return;
+    if (heavy && hy < -0.75 && !this.look.slam && !this.hover) { this.ohT = 0; this.sb = 1; this.sbX = 0; this.sbZ = hz > 0.3 ? 1 : -1; } /* (a heavy weapon brought down on it, critic review 8: the trunk folds forward under it and it is driven a short step back; the fold is in update, by ohT) */
     const big = this.look.slam ? 0.4 : 1, want = (lethal ? (blunt ? 1.3 : 1.1) : blunt ? 0.82 : 0.5) * big; /* (lethal: it is already going over before the fall proper starts) */
     this.flX = hx; this.flY = hy; this.flZ = hz; this.flHead = zone === 'head' ? 1.7 : zone === 'leg' ? 0.5 : 1;
     if (this.fl < want) this.fl = want; this.flv = Math.max(this.flv, (blunt ? 4.5 : 3) * big); this.flImp = 0; this.strikeN = 14;
@@ -2075,7 +2079,7 @@ export class MobRig {
     else if (dk === 'spin') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d; ry = -sg * Math.PI * (this.dQuick ? 1 : 1.15) * (1 - Math.pow(1 - Math.min(1, tf / (T * 1.15)), 2.2)); /* (quick: half a turn about its own length, see ord below) */ rx = (back ? -1.45 : 1.45); rz = 0.14 * d; mx = X * 0.4 * this.look.h * e; mz = Z * 0.25 * this.look.h * e; }
     else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
     else if (dk === 'slump') { /* no head: the knees go and it drops straight down onto them, then tips over, slack */
-      const sink = ss(tf, 0, T * 0.45), tip = this.dQuick ? 1 - Math.pow(1 - Math.min(1, tf / T), 2.2) : ss(tf, T * 0.3, T * 1.05); /* (quick: it tips as the knees go, not after) */
+      const sink = ss(tf, 0, T * (this.kneel ? 0.22 : 0.45)), tip = this.kneel ? ss(tf, T * 0.5, T) : this.dQuick ? 1 - Math.pow(1 - Math.min(1, tf / T), 2.2) : ss(tf, T * 0.3, T * 1.05); /* (quick: it tips as the knees go, not after) */
       rx = (Z < -0.3 ? -1.45 : 1.45) * (f > 1e-3 ? tip / f : 0); rz = 0.12 * d * (f > 1e-3 ? tip / f : 0); my = -0.3 * this.look.h * sink * (1 - tip); mz = (Z < -0.3 ? -0.1 : 0.12) * this.look.h * tip; limp = 0.3; }
     else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
       const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = Math.min((0.9 + 0.5 * this.kw) * this.h, 0.7 / Math.max(0.2, this.root.scale.x || 1)), q = 1 - Math.exp(-tf * 4);
@@ -2129,7 +2133,8 @@ export class MobRig {
       this.dQuick = !air && !big; this.dPose = (Math.random() * 3) | 0; /* (dQuick: the fast, short fall of critic round 5, for anything man-sized on its feet; dPose: which of DIE_POSE it ends in) */
       this.dieKind(dk);
       const ovh = !air && !big && Y < -0.75 && (this.gore | 0) !== 4 && (this.gore | 0) !== 5; /* an overhead: the knees go and it drops where it stood within 0.4 s, nothing thrown sideways (critic round 4) */
-      if (ovh) { this.dieKind('slump'); if (!this.dQuick) this.fallT = 0.4; }
+      this.kneel = ovh && !!K.hv && !!K.melee; /* (killed by a heavy weapon from above, critic review 8: it drops to its knees, is seen on them, and only then goes over) */
+      if (ovh) { this.dieKind('slump'); if (!this.dQuick) this.fallT = 0.4; else if (this.kneel) this.fallT = 0.62; }
       /* a recorded death (knees give, the body folds and drops the way the blow sent it) instead of the stiff topple: for anything on its feet that is not at a run, when the kill does not call for a fall of its own */
       this.dmc = null; this.mc = null; this.rc = null;
       if (!this.dk && !this.dQuick && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2 && !(bz > 0.3 && !L.slam)) { /* (not for man-sized bodies any more: the recorded falls take over a second to fold, and the critic wants the trunk past 45 degrees in 6 frames) */ /* (not the forward recorded falls: one ended frozen on hands and knees, critic round 4; forward deaths take the drawn fall, which ends flat and slack) */ const set = MV_DIE[L.slam ? 'h' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
@@ -2137,7 +2142,7 @@ export class MobRig {
       if (!air) this.dropArm();
     }
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
-      this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); this.aimFall(); } }
+      this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); if (this.kneel && this.dk === 'slump' && this.dQuick) this.fallT = 0.62; else this.kneel = false; this.aimFall(); } }
     this.dieT += dt;
     const dk = this.dk, hold = this.dQuick ? DIE_TUNE.buckle : dk === 'fold' ? 0.3 : 0; /* (quick falls, critic review 6: the knees buckle for 5 frames, the body carried along the blow, before it goes over: hit to flat in 18-24 frames, it read as under 10) */ /* (a thrust: held on the point first) */
     const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
@@ -2186,7 +2191,7 @@ export class MobRig {
       if (!dmc && dk) { /* what the blow does to the body itself, before and as it falls */
         const hit = ss(t, 0, 0.09), ease = 1 - ss(tf, T * 0.8, T * 1.6) * 0.15; /* (once down the body stays as it landed: the head no longer lifts back up, critic rule 18) */
         if (dk === 'head') { pitch(neck, (back ? 0.5 : -0.4) * hit); chain(neck, head); pitch(head, (back ? 0.75 : -0.6) * hit); pitch(sp2, (back ? 0.2 : -0.2) * hit); } /* (+ = thrown back) */
-        else if (dk === 'slump') { const kn = ss(tf, 0, T * 0.35) * (1 - ss(tf, T * 0.9, T * 1.8) * 0.55), k = hit * ease; pitch(sp1, (Z < -0.3 ? 0.15 : -0.3) * k); chain(sp1, sp2); pitch(sp2, (Z < -0.3 ? 0.1 : -0.25) * k);
+        else if (dk === 'slump') { const kn = ss(tf, 0, T * 0.35) * (1 - ss(tf, T * 0.9, T * 1.8) * 0.55), k = hit * ease; if (this.kneel) { const kf = 1.7 * ss(t, 0.02, 0.085) * (1 - ss(tf, T * 0.5, T) * 0.6); /* (1.7: the blow's own snap rocks the chest some 15 degrees the other way first) */ const fs = Z <= 0.3 ? 1 : -1; /* (toward the blow: the pivot's own front is the way the body is sent) */ pitch(sp, fs * OH_FOLD[0] * kf); chain(sp, sp1); pitch(sp1, fs * OH_FOLD[1] * kf); chain(sp1, sp2); pitch(sp2, fs * OH_FOLD[2] * kf); } /* (on its knees it is folded forward under the blow, the same 25-35 degrees over 4 frames as a body that lives through it) */ else { pitch(sp1, (Z < -0.3 ? 0.15 : -0.3) * k); chain(sp1, sp2); pitch(sp2, (Z < -0.3 ? 0.1 : -0.25) * k); }
           for (const sd of ['Left', 'Right']) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'); pitch(ul, -0.85 * kn); chain(ul, ll); pitch(ll, 1.6 * kn); } } /* (the knees buckle under it) */
         else if (dk === 'knock') { const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, k = hit * ease; rotVec(sp1, Fx * 0.35 * sg * k, Fy * 0.35 * sg * k, Fz * 0.35 * sg * k); chain(sp1, sp2); rotVec(sp2, Fx * 0.25 * sg * k, Fy * 0.25 * sg * k, Fz * 0.25 * sg * k); } /* (bent round the blow) */
         else if (dk === 'crush') { const k = hit * ease; pitch(sp, -0.3 * k); chain(sp, sp1, sp2); pitch(sp1, -0.35 * k); chain(sp1, sp2); pitch(sp2, -0.3 * k); chain(sp2, neck, head); pitch(head, -0.5 * k);

@@ -223,7 +223,7 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
    closest to the chest of a target 1.7 m off at the crosshair, measured in the running game with the swing passing through an unstruck target
    (tools: holdkick.js ghost). Only the first-person view uses these (player.js); third person keeps each move's own hit. */
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
-MOVES.slashR.fpHit = { sword: 0.42, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.39, warhammer: 0.35, sledge: 0.31 };
+MOVES.slashR.fpHit = { sword: 0.413, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.39, warhammer: 0.35, sledge: 0.31 };
 MOVES.slashL.fpHit = { sword: 0.45, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.43 };
 MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.6, lucille: 0.49, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,

@@ -12,6 +12,9 @@ const V = () => new THREE.Vector3();
 const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
 /* cut codes: 1 head off, 2/3 right/left arm, 4/5 right/left leg, 6 head burst (gib: the head is gone in chunks, a neck stump; older clients ignore 6) */
 export const GORE_BONES = [null, 'Neck', 'RightArm', 'LeftArm', 'RightUpLeg', 'LeftUpLeg', 'Head'];
+/* Everything cut loose falls at 18 m/s2 (critic review 8: heads and limbs hung at the top of their arcs and drifted down). These bodies stand 2.8 m tall,
+   about one and a half times life size, and at 9.8 a head took 52 frames to reach the ground from its shoulders; at 18, leaving a little downward, it lands inside 30. */
+const GORE_G = 18;
 const MAX_DROPS = 700, MAX_SPLATS = 260, MAX_POOLS = 24, MAX_PIECES = 10, MAX_CHUNKS = 64;
 const hash = (s) => { let h = 2166136261; s = String(s); for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 10000) / 10000; };
 
@@ -204,7 +207,7 @@ export class Gore {
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
     const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.4 : 1.7) * (blast ? 1.7 : 1); /* (a head goes off along the blow, critic round 5) */ /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
-    const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? 1.5 : code >= 4 ? 1.2 : 2.2) * (blast ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
+    const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? -0.5 : code >= 4 ? 1.2 : 2.2) * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
     this.scene.add(piece);
@@ -286,7 +289,7 @@ export class Gore {
       if (!alive && P.t > 0.5) { P.sink = (P.sink || 0) + dt; m.position.y -= dt * 0.6; if (P.sink > 1.1) { this.scene.remove(m); m.traverse((o) => { if (o.geometry && o.geometry !== this.capG && o.geometry !== this.coreG && o.geometry !== this.boneG) o.geometry.dispose(); }); this.pieces.splice(i, 1); } continue; }
       if (P.rest) continue;
       { const cp = this.g.camera.position, d = m.position.distanceTo(cp); if (d < 1.1) { _t1.subVectors(m.position, cp); if (_t1.lengthSq() < 1e-6) _t1.set(0, 0, 1); _t1.normalize(); m.position.copy(cp).addScaledVector(_t1, 1.1); const vn = P.vel.dot(_t1); if (vn < 0) P.vel.addScaledVector(_t1, -1.6 * vn); } } /* (nothing thrown comes within a metre of the eye: a severed head's cap filled a tenth of the view, critic round 3) */
-      P.vel.y -= 9.8 * dt; m.position.addScaledVector(P.vel, dt);
+      P.vel.y -= GORE_G * dt; m.position.addScaledVector(P.vel, dt);
       _q.setFromAxisAngle(_w.copy(P.spin).normalize(), P.spin.length() * dt); m.quaternion.premultiply(_q);
       if (P.t < 0.6 && Math.random() < 0.6) this.drop(m.position, _t1.copy(P.vel).multiplyScalar(0.3).add(_t2.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5))), P.H);
       const gy = this.ground(m.position.x, m.position.z) + P.R * 0.9;
@@ -302,7 +305,7 @@ export class Gore {
     if (this.chunks.visible) { let n = 0;
       for (let i = 0; i < MAX_CHUNKS; i++) { const C = this.C[i]; if (!C.on) continue; C.t += dt;
         if (C.t > 5) { C.on = false; continue; }
-        if (!C.rest) { C.v.y -= 9.8 * dt; C.p.addScaledVector(C.v, dt); { const cp = this.g.camera.position, d = C.p.distanceTo(cp); if (d < 1.0) { _t1.subVectors(C.p, cp).normalize(); C.p.copy(cp).addScaledVector(_t1, 1.0); const vn = C.v.dot(_t1); if (vn < 0) C.v.addScaledVector(_t1, -1.6 * vn); } } _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
+        if (!C.rest) { C.v.y -= GORE_G * dt; C.p.addScaledVector(C.v, dt); { const cp = this.g.camera.position, d = C.p.distanceTo(cp); if (d < 1.0) { _t1.subVectors(C.p, cp).normalize(); C.p.copy(cp).addScaledVector(_t1, 1.0); const vn = C.v.dot(_t1); if (vn < 0) C.v.addScaledVector(_t1, -1.6 * vn); } } _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
@@ -311,7 +314,7 @@ export class Gore {
     // droplets
     let n = 0;
     for (let i = 0; i < MAX_DROPS; i++) { const d = this.D[i]; if (!d.on) continue;
-      d.v.y -= 9.8 * dt; d.p.addScaledVector(d.v, dt);
+      d.v.y -= GORE_G * dt; d.p.addScaledVector(d.v, dt);
       const gy = this.ground(d.p.x, d.p.z);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
       const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(2.5, sp * 0.4)) * (d.k || 1) * 1.25, d.r * 0.8); /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
