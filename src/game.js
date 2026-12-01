@@ -63,6 +63,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
+const LIE_MAX = 3; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
 // Settings are shared by the device; everything else (records, skins, last loadout) belongs to the signed-in profile.
 const devKey = (k) => /settings$/.test(k);
@@ -1421,6 +1422,8 @@ export class Game {
     this.pickShadows();
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
+    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 1.3 && r._sinkT == null && Math.abs(v.x - pp.x) < 9 && Math.abs(v.z - pp.z) < 9) (L || (L = [])).push(v); }
+      if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
     if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
     if (this.views.boss) { this.views.boss.update(vdt, this.world, this.camera, this.fx); this.bossLaserFx(); }
@@ -3092,6 +3095,11 @@ export class Game {
       if (this._kickP && this.now > this._kickP[3] + 1e-4) { const K = this._kickP; this._kickP = null; this.kickX = K[0]; this.kickY = K[1]; this.kickA = K[2]; }
       if (this.kickA > 0.0005) this.kickA *= Math.exp(-dt * 16); /* (first person: the old jolt is replaced by the one punch, so the dip is 1.26 degrees in all, not that plus up to 1.4 more) */ if (this._punch > 0) cam.translateZ(-0.025 * this._punch); /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
+      /* Your arms and weapon are drawn in front of the world through your eyes (critic review 11: an enemy who came in close covered the bat with
+         his head, and a parried staff lay over your blade). While they draw, their depth is squeezed into the front half of the depth range, so they
+         still hide each other properly but nothing of the world more than 8 cm from the eye can cover them. The shadow pass does not call these. */
+      if (!this._vmBefore) { const gl = this.renderer.getContext(), G = this; this._vmBefore = function () { if (G.fpNow) gl.depthRange(0, 0.5); }; this._vmAfter = function () { if (G.fpNow) gl.depthRange(0, 1); }; }
+      if (p.model._vmW !== p.model.userData.weapon || (this._vmN = (this._vmN || 0) + 1) % 30 === 0) { p.model._vmW = p.model.userData.weapon; const d0 = THREE.Object3D.prototype.onBeforeRender; p.model.traverse((o) => { if (o.isMesh && o.onBeforeRender === d0) { o.onBeforeRender = this._vmBefore; o.onAfterRender = this._vmAfter; } }); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);
       this.sun.target.position.set(px, py, pz);
       this.camBack = 0.2;
