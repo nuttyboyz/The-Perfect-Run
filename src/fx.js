@@ -864,7 +864,15 @@ export class FX {
      0.3-0.4 m across at its far end, starting at the body's feet. */
   bloodFan(p, dir, k = 1) {
     const dl = Math.hypot(dir[0], dir[2]); if (dl < 0.2) return; const dx = dir[0] / dl, dz = dir[2] / dl, L = 0.55 + 0.12 * Math.min(1.6, k), o = 0.12;
-    this.decal([p[0] + dx * (o + L * 0.5), 0, p[2] + dz * (o + L * 0.5)], TX.bloodFanDecal(), L, 18, { opacity: 0.95, color: 0xa89898, lit: true, rot: Math.atan2(-dz, dx) });
+    /* (pooled, round 8 fps: a decal of its own per kill made a new lit material and one more transparent draw call for 18 s, about 2.6 fps in a
+       Lucille fight. FAN_N meshes and materials are made once and reused oldest first, so a kill allocates nothing and at most FAN_N are drawn) */
+    const P = this._fan || (this._fan = { i: 0, s: [] }), FAN_N = 6, DUR = 14; let S = P.s[P.i];
+    if (!S) { const m = new THREE.MeshLambertMaterial({ map: TX.bloodFanDecal(), color: 0xa89898, transparent: true, depthWrite: false, opacity: 0.95, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      const mesh = new THREE.Mesh(this.decalGeo, m); mesh.renderOrder = 1; mesh.visible = false; this.scene.add(mesh);
+      S = P.s[P.i] = { mesh, m, gen: 0, e: { dur: DUR, t: 0, update: (dt, t) => S.gen === S.e.gen && (S.m.opacity = 0.95 * (t / DUR > 0.7 ? (1 - t / DUR) / 0.3 : 1), true), dispose: () => { if (S.gen === S.e.gen) S.mesh.visible = false; } } }; }
+    P.i = (P.i + 1) % FAN_N; const cx = p[0] + dx * (o + L * 0.5), cz = p[2] + dz * (o + L * 0.5);
+    S.mesh.position.set(cx, this.heightAt(cx, cz) + 0.12, cz); S.mesh.rotation.y = Math.atan2(-dz, dx); S.mesh.scale.set(L, 1, L); S.m.opacity = 0.95; S.mesh.visible = true;
+    S.e.gen = ++S.gen; if (!this.effects.includes(S.e)) this.add(S.e); else S.e.t = 0; /* (one effect object per pool slot, restarted) */
   }
   /* A chainsaw in a body (critic round 5: it bit with nothing to show for it). Called on every tick the chain is cutting: flesh throws a rooster
      tail of blood up and back off the top of the bar; plate and bone throw a shower of sparks. dir = the way the bar is travelling. */
