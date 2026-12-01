@@ -1769,6 +1769,9 @@ body.split .ds-card b { font-size: .95rem; } body.split .ds-box { padding: 1rem;
 /* Horde Mode: enemies-left mini HUD, weapon durability, wave summary (Nutty 2026-11-13). */
 #horde-left { display: none; margin: 6px auto 0; width: max-content; padding: 4px 16px; border-radius: 999px; background: rgba(0,0,0,.55); border: 1px solid rgba(255,255,255,.18); color: #fff; align-items: baseline; gap: 8px; font-family: inherit; }
 #horde-left.on { display: flex; }
+#horde-ready { display: none; margin: 6px auto 0; width: max-content; padding: 5px 16px; border-radius: 999px; background: rgba(0,0,0,.6); border: 1px solid #ffd27a; color: #ffd27a; font-size: 14px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+#horde-ready.on { display: block; }
+#horde-ready.rdy { border-color: #5fe07a; color: #5fe07a; }
 #horde-left b { font-size: 26px; font-weight: 900; font-variant-numeric: tabular-nums; color: #ffd27a; }
 #horde-left span { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
 #horde-left.low { border-color: #ff5a5a; background: rgba(90,10,10,.7); box-shadow: 0 0 18px rgba(255,60,60,.45); }

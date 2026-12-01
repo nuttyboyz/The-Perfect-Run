@@ -57,6 +57,7 @@ export function helpRows(L) {
 // What each keyboard key is called on the other devices (HUD badges and the class card).
 const KEY_HINTS = { pad: { X: 'B', Q: 'LB', G: 'Y', F: 'RB', R: 'X', E: 'X', 1: '◀', 2: '▶', 3: '▶' }, ds: { X: '○', Q: 'L1', G: '△', F: 'R1', R: '□', E: '□', 1: '◀', 2: '▶', 3: '▶' }, kb: { X: "'", Q: '[', G: 'P', F: ']', R: ';', E: ';', 1: '9', 2: '0', 3: '0' } };
 // HUD badge letter -> [default key code, default controller button] of that control, so a remap can be shown.
+const MM_COL = ['#ffffff', '#ff9a3c', '#4aa8ff', '#5fe07a', '#ff5ad1', '#ffe14a', '#b57bff', '#3fe0d0'];
 const HINT_BIND = { X: ['KeyX', 1], Q: ['KeyQ', 4], G: ['KeyG', 3], F: ['KeyF', 5], R: ['KeyR', 2], E: ['KeyE', 2], 1: ['Digit1', 14], 2: ['Digit2', 15], 3: ['Digit3', undefined] };
 // Xbox button names as PlayStation ones, for the DualShock layout.
 const DS_NAMES = { A: '✕', B: '○', X: '□', Y: '△', LB: 'L1', RB: 'R1', LT: 'L2', RT: 'R2', View: 'Share', Menu: 'Options', L3: 'L3', R3: 'R3' };
@@ -1616,6 +1617,15 @@ export class UI {
     this.setT('#timer', timerText);
     this.setC('#timer', 'urgent', (g.duel && ph === 'duel' && g.tl < 30) || (ph === 'play' && !g.endless && g.tl < 30) || (ph === 'play' && !!g.views.demon) || ph === 'vote' || ph === 'demon');
     this.setT('#phase-hint', hw ? (ph === 'boss' ? 'Wave ' + hw[0] + ' · defeat the boss' : hRest > 0 ? (hw[0] > 0 ? 'Wave ' + hw[0] + ' cleared · open a chest or run to a stall' : 'The first wave is coming') + ' · next wave in ' + Math.ceil(hRest) + 's' : 'Hunt, Loot, Survive') : g.duel ? (ph === 'duel' ? 'Next power-up in ' + Math.max(0, Math.ceil(g.dpt || 0)) + 's · first one down loses' : ph === 'dpick' ? 'Choose your power-up' : ph === 'dcount' ? 'Get ready' : '') : ph === 'play' ? (g.world && g.world.biome.id === 'space' ? 'Hunt, Loot, Survive' : g.endless && !g.views.demon ? 'Endless: hunt as long as you like, then hold ' + this.ctl('use') + ' at the altar to call the boss' : g.views.demon ? 'Death is hunting you. Hold ' + this.ctl('use') + ' at the altar to summon the boss, or kill her' : 'Hunt, Loot, Survive') : ph === 'boss' ? 'Defeat the boss' : ph === 'demon' ? 'Death is hunting you' : ph === 'bless' ? 'Choose a Deity Blessing' : ph === 'sproam' ? 'Free roam: open crates and hire NPCs before the ship leaves for space' : '');
+    { // Horde break: ready up on the Dash button (Nutty 2026-12-01). Solo it starts the wave; online it waits for everyone.
+      const el = this.$k('#horde-ready'), tag = hw ? hw[0] + 1 : 0, on = !!hw && hRest > 0 && ph === 'play' && g.player && !g.player.out;
+      this.setC(el, 'on', on);
+      if (on) {
+        const ps = g.party.peers().filter((q) => q.p && q.p.ig && !q.p.out), rd = ps.filter((q) => (q.me ? g.myReady : q.p.hr) === tag).length, mine = g.myReady === tag;
+        this.setC(el, 'rdy', mine);
+        this.setT(el, (mine ? 'Ready' : 'Press ' + this.ctl('dash') + ' to ready up') + (ps.length > 1 ? ' · ' + rd + '/' + ps.length + ' ready' : mine ? ' · starting' : ' and start the wave'));
+      }
+    }
     { // Horde Mode mini HUD: enemies left, live. From ten down it spells it out: "10 enemies left" ... "0 enemies left".
       const el = this.$k('#horde-left'), on = !!hw && hw[0] > 0 && (hRest <= 0 || hRest > HORDE.rest - 3); // stays up a moment on "0 enemies left"
       this.setC(el, 'on', on);
@@ -1816,28 +1826,44 @@ export class UI {
     }
     for (const m of g.views.mobs.values()) dot(m.x, m.z, 1.6, '#ff4040');
     for (const n of g.views.npcs.values()) dot(n.x, n.z, 2, '#7dff8a');
-    if (g.views.boss) { /* the boss is a red skull (Nutty 2026-11-18) */
-      const [bx, bz] = M(g.views.boss.x, g.views.boss.z), u = 1.25 * K;
+    const skull = (x, z, u, col) => { /* a skull badge: the boss in red (Nutty 2026-11-18), a dead player in white (Nutty 2026-12-01) */
+      const [bx, bz] = M(x, z);
       ctx.save(); ctx.translate(bx, bz); ctx.scale(u, u); ctx.lineJoin = 'round';
       ctx.beginPath(); ctx.arc(0, -1.2, 5.6, 0, 7); ctx.rect(-3.2, 2.2, 6.4, 4.2);
-      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = '#ff1a2e'; ctx.fill();
+      ctx.strokeStyle = '#000'; ctx.lineWidth = 2.2; ctx.stroke(); ctx.fillStyle = col; ctx.fill();
       ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-2.3, -1.2, 1.6, 0, 7); ctx.arc(2.3, -1.2, 1.6, 0, 7); ctx.fill();
       ctx.beginPath(); ctx.moveTo(0, 0.6); ctx.lineTo(-0.9, 2.4); ctx.lineTo(0.9, 2.4); ctx.closePath(); ctx.fill();
       ctx.fillRect(-1.9, 3.6, 0.7, 2.8); ctx.fillRect(-0.35, 3.6, 0.7, 2.8); ctx.fillRect(1.2, 3.6, 0.7, 2.8);
       ctx.restore();
-    }
+    };
+    if (g.views.boss) skull(g.views.boss.x, g.views.boss.z, 1.25 * K, '#ff1a2e');
     if (g.views.demon) dot(g.views.demon.x, g.views.demon.z, 4 + Math.sin(g.now * 10) * 1.5, '#ff0030');
-    for (const v of g.views.players.values()) { /* teammates are arrows in their own colour, pointing where they face (Nutty 2026-11-18) */
+    const mmc = this.mmColors(); /* every player has one colour, the same on every screen (Nutty 2026-12-01) */
+    for (const v of g.views.players.values()) { /* teammates are arrows pointing where they face (Nutty 2026-11-18); a dead one is a white skull */
+      if (!v.alive) { skull(v.pos.x, v.pos.z, 0.8 * K, '#fff'); continue; }
       const [tx, tz] = M(v.pos.x, v.pos.z); ctx.save(); ctx.translate(tx, tz); ctx.rotate(-(v.yaw || 0) + Math.PI); ctx.scale(K * 0.85, K * 0.85);
-      ctx.fillStyle = v.cls.css; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2;
+      ctx.fillStyle = mmc.get(v.id) || '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1.2;
       ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 5); ctx.lineTo(0, 3); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
     }
     const p = g.player;
+    if (!p.alive || p.out) { skull(p.pos.x, p.pos.z, 0.95 * K, '#fff'); ctx.restore(); return; }
     const [px, pz] = M(p.pos.x, p.pos.z);
     ctx.translate(px, pz); ctx.rotate(-p.yaw + Math.PI); ctx.scale(K, K);
-    ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
+    ctx.fillStyle = mmc.get('me') || '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, -6); ctx.lineTo(4, 5); ctx.lineTo(0, 3); ctx.lineTo(-4, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
     ctx.restore();
+  }
+
+  // Minimap colours by join order: first in is white, then orange, blue, green... Every screen sorts the same list the same way,
+  // so a player is the same colour for everyone (it used to be "me white, others their element colour").
+  mmColors() {
+    const t = performance.now();
+    if (!this._mmc || t - this._mmcT > 500) {
+      this._mmcT = t;
+      const g = this.game, order = (g.party ? g.party.peers() : []).filter((q) => q.p && q.p.n).sort((a, b) => ((a.p.jt || 9e15) - (b.p.jt || 9e15)) || (a.id < b.id ? -1 : 1));
+      this._mmc = new Map(order.map((q, i) => [q.me ? 'me' : q.id, MM_COL[i % MM_COL.length]]));
+    }
+    return this._mmc;
   }
 
   phase(ph) {
