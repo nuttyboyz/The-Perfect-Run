@@ -177,7 +177,7 @@ const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3();
 const DIE_SETTLE = [['Spine', 'Neck', 0.8], ['Neck', 'Head', 0.6], ['LeftArm', 'LeftForeArm', 1.6], ['RightArm', 'RightForeArm', 1.6], ['LeftForeArm', 'LeftHand', 1.8], ['RightForeArm', 'RightHand', 1.8], ['LeftUpLeg', 'LeftLeg', 1.4], ['RightUpLeg', 'RightLeg', 1.4], ['LeftLeg', 'LeftFoot', 1.6], ['RightLeg', 'RightFoot', 1.6]]; /* (die(): which bones sink onto the ground, trunk first, and how far each may turn) */
 /* die(): three ways a man-sized body can end up lying, picked at random for each death so no two bodies in a row lie the same (critic round 5).
    Per pose: left arm [out from the side, swung fore/aft, elbow bend], right arm [the same three], head turn, left knee, right knee, turn of the whole body (all rad or 0..1). */
-const DIE_TUNE = globalThis.__dieTune || (globalThis.__dieTune = { cap: 0.26, capBl: 0.7, pull: 0.9, pullBl: 0.62, slumpK: 1.6, knockT: 0.12, buckle: 0.085 });
+const DIE_TUNE = globalThis.__dieTune || (globalThis.__dieTune = { cap: 0.26, capBl: 0.7, pull: 0.9, pullBl: 0.62, slumpK: 1.6, knockT: 0.12, buckle: 0.085, push: 0.065, snap: [0.09, 0.08, 0.04, 0.05] }); /* (push: metres the trunk is driven back along the blow in the first two frames; snap: radians the lower spine, chest, neck and head are each turned along the blow on the hit frame, so the chest goes about 10 degrees and the head about 15) */
 const DIE_POSE = [[1.35, -0.3, 1.2, 0.3, -0.5, 0.9, 0.5, 0.25, 0.95, -0.6], [0.45, -0.6, 0.55, 0.75, -0.2, 1.45, -0.45, 0.85, 0.2, 0.38], [0.8, -0.9, 1.5, 1.3, -0.4, 0.7, 0.2, 0.5, 0.55, 0.65]]; /* (the last: each body lies turned 20-40 degrees off the line of the blow, critic review 6) */
 const _dsv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const _deu = new THREE.Euler(), _dq = new THREE.Quaternion(), _dUP = new THREE.Vector3(0, 1, 0);
@@ -2091,6 +2091,7 @@ export class MobRig {
       const rsq = this.root.scale.x || 1, cap = (this.kill.bl ? DIE_TUNE.capBl : DIE_TUNE.cap) / rsq, ol = Math.hypot(ox, oz); if (ol > cap) { ox *= cap / ol; oz *= cap / ol; }
       /* and the feet go out from under it, back along the fall, so the body folds down near where it stood instead of laying its whole length out beyond that spot */
       const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, lx = Math.sin(this.dA || 0), lz = Math.cos(this.dA || 0); ox -= lx * pull; oz -= lz * pull; }
+    if (this.dQuick) { const pk = DIE_TUNE.push * ss(t, 0.004, 0.04) / (this.root.scale.x || 1); ox += this.dX * pk; oz += this.dZ * pk; } /* (critic review 7: the trunk is driven 5-8 cm back along the blow over the first two frames, not held as it stood) */
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
     if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
@@ -2160,6 +2161,11 @@ export class MobRig {
       }
       /* the first 7 frames ease out of the pose it was struck in (critic review 6: the body is held as it stood for the hold frames, then snapped upright before falling; the fall's own pose has no lean, lunge or flinch in it) */
       if (this.dQuick && t < 0.12 && this._dieQ) { const wl = ss(t, 0, 0.12); for (const [bn, q] of this._dieQ) { _dq.copy(bn.quaternion); bn.quaternion.copy(q).slerp(_dq, wl); } this.root.updateMatrixWorld(true); }
+      /* the blow lands on this very frame (critic review 7: the struck body stood still for 7-9 frames while the weapon rested on it): the chest and head are
+         snapped 10-15 degrees the way the blow sends them on the hit frame itself, then handed over to the fall */
+      if (this.dQuick && t < 0.4) { const sk = ss(t, 0, 0.012) * (1 - ss(t, 0.1, 0.4)); if (sk > 0.001) {
+        const rw = this.root.matrixWorld.elements, rs = this.root.scale.x || 1, wx = (rw[0] * this.dX + rw[8] * this.dZ) / rs, wz = (rw[2] * this.dX + rw[10] * this.dZ) / rs, wn = Math.hypot(wx, wz) || 1, Ax = wz / wn, Az = -wx / wn, S = DIE_TUNE.snap;
+        for (let i = 0; i < 4; i++) { const bn = [sp1, sp2, neck, head][i]; if (!bn) continue; const a = S[i] * sk; rotVec(bn, Ax * a, 0, Az * a); bn.updateMatrixWorld(true); } } }
     }
     return t < sinkT + 1.1;
   }

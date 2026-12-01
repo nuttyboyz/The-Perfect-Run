@@ -256,7 +256,7 @@ export class MobView {
   update(dt, world, camera, fx) {
     /* A blow that should have killed it (game.js damage sets preDie): the fall starts at once, here, and carries on from the dying list
        when the death comes back from the sim a few frames later. If no death comes within 0.45 s it was not a kill: back on its feet. */
-    if (this.preDie != null && this.rig) { if (this.preDieN > 0) { this.preDieN--; return; } /* (held as it stood while the weapon is held on it) */ if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; }
+    if (this.preDie != null && this.rig) { if (this.preDieN > 0) this.preDieN--; /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
     /* Hit stop: the instant a blow lands, the struck body stops dead for a heartbeat (the same beat the player's own
        swing hangs for, player.js hitStop), so blade and body read as one collision instead of passing through
        each other. Everything freezes together: stride, swing, the capture, the drift toward the host's position. */
@@ -284,7 +284,7 @@ export class MobView {
     const hpDrop = this.lastHp - this.hp, hit = hpDrop > 1e-4; this.lastHp = this.hp;
     /* only a real bite stops a body: sustained gunfire would otherwise hold a crowd paralysed, so small, fast
        hits pass straight through and no one body can be stopped more than about five times a second */
-    if (hit && hpDrop > 0.035 && this.t - (this.hsAt ?? -9) > 0.18) { this.hsAt = this.t; this.hsT = Math.min(0.085, 0.025 + hpDrop * 0.5); }
+    if (hit && hpDrop > 0.035 && this.t - (this.hsAt ?? -9) > 0.18 && !(this.rig && this.rig.strikeN > 0)) /* (not a body a melee blow has just rocked, critic review 7: the stop froze it mid-flinch a few frames after the blade landed) */ { this.hsAt = this.t; this.hsT = Math.min(0.085, 0.025 + hpDrop * 0.5); }
     // Staggered (flag 32): the body stops dead and jolts; the rig gets a heavier flinch the moment it starts.
     const stag = (this.flags & 32) !== 0, stagStart = stag && !this.stagWas; this.stagWas = stag;
     if (this.rig) {
