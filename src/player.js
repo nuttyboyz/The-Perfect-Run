@@ -24,6 +24,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
+const PISTOL_AIM = { pistol: 1, revolver: 1, hpistol: 1, magnum: 1, alienblaster: 1 };
 const PARRY = { window: 0.22, mul: 1, stun: 1.0, stunBig: 0.5, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -233,7 +234,7 @@ export class LocalPlayer {
     this.btHold = muOn(BULLET_TIME) && adsBtn && this.alive && !this.out;
     this.blockStep(dt, adsBtn && this.weapon.kind === 'melee' && !this.weapon.summon && !this.weapon.heal); /* every melee weapon guards on the aim button (Nutty 2026-11-30); the staffs keep their own use */
     const wantAds = adsBtn && this.weapon.kind === 'gun' && !this.weapon.eyes && !this.board && !this.climb && !this.sprinting && !this.dash;
-    this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * (wantAds ? this.weapon.hand || 11 : 12)); // heavier guns come up to the eye slower
+    this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * (wantAds ? (PISTOL_AIM[this.weapon.id] ? 9.5 : this.weapon.hand || 11) : 12)); /* (Nutty 2026-12-01: the pistols come up to the eye at the rifles' speed, the AK's 9.5: 18 frames to 95%; their own handling made it 12-15) */ // heavier guns come up to the eye slower
     this.aimIn += ((aimBtn ? 1 : 0) - this.aimIn) * Math.min(1, dt * 11);
     // Look.
     const lookK = g.settings.sens * 0.0022 * (1 - 0.45 * this.ads) * (1 + ((g.settings.sensAds ?? 1) - 1) * this.ads) * (g.scope && g.scope.zoomed ? Math.min(1, g.camera.fov / 36) : 1); // behind a scope the view turns slower, in step with the zoom
