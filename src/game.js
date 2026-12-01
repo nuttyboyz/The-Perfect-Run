@@ -2821,7 +2821,7 @@ export class Game {
           this._strike = t.view && t.view.rig && t.view.rig.strike ? t.view : null; /* (struck below, once the health left is known) */
           /* a chainsaw biting (critic round 5): the saw shakes in your hands and throws a spray up off the cut for as long as it is in the body */
           if (p.weapon.id === 'chainsaw') { this.shake(0.22); this.rumble(0.7, 90); this.fx.sawBite(at, o.sd, mat); } } if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
-      else this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
+      else if (!o.noBlood) this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
     if (this._strike) { const v = this._strike; this._strike = null; if (v === t.view && o.sd) { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0), K = v.hdK || {}; const dead = t.kind === 'mob' && v.hp <= 0.0101 && !v.mini && !(v.flags & 128) && !v.base.bomb && !v.fly;
@@ -3052,7 +3052,7 @@ export class Game {
       const eye = rig.eyeWorld();
       const cam = this.camera;
       const pyT = this.now - (p.parryT ?? -9), pyK = pyT >= 0 && pyT < 0.36 ? Math.sin(Math.PI * Math.pow(pyT / 0.36, 0.6)) : 0; /* a parry: you lean in and bounce forward (Nutty 2026-11-19) */
-      cam.position.copy(eye).add(new THREE.Vector3(dx * (CAM_LEAD + pyK * 0.2), -pyK * 0.05, dz * (CAM_LEAD + pyK * 0.2)));
+      { const pyL = pyK * (this.fpNow ? 0.12 : 1); /* (first person, critic review 9: the eye leaned 0.2 m in past the weapon it holds, which slid 27% of the view to the right and swelled to fill it; through the eyes the lean is a nod of 2 cm) */ cam.position.copy(eye).add(new THREE.Vector3(dx * (CAM_LEAD + pyL * 0.2), -pyL * 0.05, dz * (CAM_LEAD + pyL * 0.2))); }
       // Looking through a scope: the weapon model would only block the view.
       const wm = p.model.userData.weapon;
       if (wm) { wm.visible = true; this.ghostSights(wm, wpn.adsHide ? ads : 0); } // sights, red dots and scopes stay solid: you look through them

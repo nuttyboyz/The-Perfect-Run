@@ -808,6 +808,16 @@ export class FX {
     for (const t of [TX.bloodDecal(), TX.bloodFanDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
   }
 
+  /* Steel on steel at a perfect parry (critic review 9): white-yellow streaks thrown both ways along the edges and a few straight up, from the point
+     where the weapons cross, and a small short light. The plain metal hit's light, half a metre from the eye, lit the hilt until it bloomed. */
+  parrySpark(p, dir) {
+    const dx = dir[0], dy = dir[1], dz = dir[2];
+    /* (gspark: the plain spark system fades out within 4 m of the eye, so half a metre off it drew nothing. Each spark is 6 points laid back along its own flight: a streak) */
+    for (let i = 0; i < this.n(16); i++) { const sgn = i % 3 === 0 ? -1 : 1, sp = rnd(4, 10), v = rv(1.6); v[0] += dx * sp * sgn; v[1] += dy * sp * 0.5 + rnd(0.3, 3.5); v[2] += dz * sp * sgn; const life = rnd(0.12, 0.26), s0 = rnd(0.035, 0.06);
+      for (let j = 0; j < 6; j++) { const u = j * 0.003; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.08), s0: s0 * (1 - j * 0.13), s1: 0.008, c0: [1, 0.98, 0.82, 1 - j * 0.14], c1: [1, 0.82, 0.25, 0], g: 12, drag: 1.2 }); } }
+    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.07, s0: 0.22, s1: 0.05, c0: [1, 0.97, 0.85, 0.9], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross) */
+    this.flash(p, 0xfff2c8, 1.6, 0.06, 1.5);
+  }
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
     const dx = dir[0], dy = dir[1], dz = dir[2];
     if (mat === 'ghost') {
