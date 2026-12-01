@@ -1443,7 +1443,8 @@ export class MobRig {
     this.ok = !!tpl;
     if (!tpl) return;
     this.model = SkeletonUtils.clone(tpl.scene);
-    if (A) buildGear({ scene: this.model, scale: tpl.scale, yaw: tpl.yaw }, this.look, [A.gear], SHARED_MATS);
+    if (A) { const had = new Set(); this.model.traverse((o) => had.add(o)); buildGear({ scene: this.model, scale: tpl.scale, yaw: tpl.yaw }, this.look, [A.gear], SHARED_MATS);
+      if (A.gear !== 'plasmaorb') { this.armObjs = []; this.model.traverse((o) => { if (!had.has(o) && o.isMesh && !o.isSkinnedMesh) this.armObjs.push(o); }); } } /* (the pieces of this mob's own weapon: on death they leave the hand and fall, dropArm) */
     if (this.look.bow) buildGear({ scene: this.model, scale: tpl.scale, yaw: tpl.yaw }, this.look, ['bow'], SHARED_MATS);
     this.grasp = {}; this.model.traverse((o) => { const n = o.name || ''; if (n.startsWith('grasp:')) { const G = GRASP.get(n.slice(6)); if (G) this.grasp[n.split('|')[1]] = G; } }); // how each fist closes on what it holds
     this.sup = this.model.getObjectByName('stafftop') || null; this.sat = this.model.getObjectByName('staffat') || null;
@@ -1975,7 +1976,37 @@ export class MobRig {
      rocked pose, at least 10 degrees of trunk for a blade and 15 for a blunt weapon, and a blunt blow also takes half a step out of it.
      hx, hy, hz = the way the blow travels in the body's own frame. */
   /* The fall was started early on a blow that should have killed (views.js preDie) and the death never came: back on its feet. */
+  /* The weapon leaves the dead hand (critic review 7: it stood rigid and upright out of the corpse): its pieces are taken off the hand into one
+     group under the root, which drops under gravity from where the hand let go, turns over as it falls until its length lies flat on the ground
+     beside the body, and later sinks with the body and goes with it. */
+  dropArm() {
+    const A = this.armObjs, H = this.bn && this.bn.rh; if (!A || !A.length || !H || this._drop) return;
+    const ax = this.wpnAxis(), R = this.root, F = new THREE.Group(); H.updateWorldMatrix(true, false);
+    F.scale.set(1 / (R.scale.x || 1), 1 / (R.scale.y || 1), 1 / (R.scale.z || 1)); R.add(F); F.updateMatrixWorld(true); /* (a frame under the root with its girth taken out, in metres: a weapon turned over inside a squashed frame would be stretched) */
+    const g = new THREE.Group(); g.applyMatrix4(H.matrixWorld); F.attach(g);
+    const keep = []; for (const m of A) { if (!m.parent) continue; keep.push([m, m.parent, m.position.clone(), m.quaternion.clone(), m.scale.clone()]); g.attach(m); }
+    const q0 = g.quaternion.clone(), p0 = g.position.clone(), a = (ax ? ax.clone() : new THREE.Vector3(0, 1, 0)).applyQuaternion(q0).normalize(), f = new THREE.Vector3(a.x, 0, a.z);
+    if (f.lengthSq() < 1e-4) f.set(-(this.dZ || 0), 0, this.dX || 1); f.normalize();
+    const qF = new THREE.Quaternion().setFromUnitVectors(a, f).multiply(q0), qT = new THREE.Quaternion(), qr = new THREE.Quaternion();
+    const pts = [], pv = new THREE.Vector3(); for (const m of g.children) { const pa = m.geometry && m.geometry.attributes.position; if (!pa) continue; m.updateMatrix(); const st = Math.max(1, (pa.count / 40) | 0); for (let i = 0; i < pa.count; i += st) pts.push(pv.fromBufferAttribute(pa, i).applyMatrix4(m.matrix).multiply(g.scale).clone()); } /* (a sample of the weapon's own points, in metres about the grip) */
+    const sd = new THREE.Vector3(-f.z, 0, f.x), qt = new THREE.Quaternion(); let best = 1e9, low = 0;
+    for (let j = -3; j <= 3; j++) for (let i = 0; i < 12; i++) { /* tipped and rolled about its length until it lies on its flat, the least height off the ground */
+      qt.setFromAxisAngle(sd, j * 0.13).multiply(qr.setFromAxisAngle(f, i * Math.PI / 6)).multiply(qF); let lo = 1e9, hi = -1e9;
+      for (const q of pts) { const y = pv.copy(q).applyQuaternion(qt).y; if (y < lo) lo = y; if (y > hi) hi = y; }
+      const hgt = hi - lo + 0.004 * (Math.abs(j) + Math.min(i, 12 - i)); if (hgt < best) { best = hgt; qT.copy(qt); low = lo; } }
+    const dx = this.dX || 0, dz = this.dZ || 0, wy = Math.max(0.05, p0.y - low);
+    const hb = this.b.get('Hips'), hq = hb ? F.worldToLocal(hb.getWorldPosition(new THREE.Vector3())) : p0.clone(), sx = p0.x - hq.x, sz = p0.z - hq.z, sl = Math.hypot(sx, sz) || 1;
+    this._drop = { F, g, keep, p0, q0, qT, hb, side: [sx / sl * 0.32, sz / sl * 0.32], end: null, yR: 0.012 - low, fT: Math.sqrt(2 * wy / 9.8), sy: R.scale.y || 1 }; /* (side: it comes down a hand's length off the body's side it was held on) */
+  }
+  dropStep(t, sinkT) {
+    const D = this._drop; if (!D) return; const g = D.g, ft = Math.min(t, D.fT), u = ft / D.fT;
+    const y = D.p0.y + (D.yR - D.p0.y) * u * u /* (falls from the hand to lying on the ground, accelerating) */ + 0.035 * Math.sin(Math.min(1, Math.max(0, t - D.fT) / 0.14) * Math.PI) /* (one small bounce) */ - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4 * D.sy; /* (sinks with the body) */
+    if (!D.end) { const e = D.hb ? D.F.worldToLocal(D.hb.getWorldPosition(_dsv[4])) : D.p0, ex = e.x + D.side[0], ez = e.z + D.side[1], w = u * u * (3 - 2 * u); /* (carried along with the body as it is thrown, so it lands beside it) */
+      g.position.set(D.p0.x + (ex - D.p0.x) * w, y, D.p0.z + (ez - D.p0.z) * w); if (u >= 1 && t > 0.5) D.end = true; } else g.position.y = y;
+    const k = Math.min(1, t / (D.fT * 0.95)); g.quaternion.slerpQuaternions(D.q0, D.qT, k * k * (3 - 2 * k));
+  }
   undie() {
+    if (this._drop) { for (const [m, par, p, q, sc] of this._drop.keep) { par.add(m); m.position.copy(p); m.quaternion.copy(q); m.scale.copy(sc); } this.root.remove(this._drop.F); this._drop = null; } /* (the weapon back in the hand) */
     if (this.dieT < 0) return; this.dieT = -1; this.dmc = null; this.dk = '';
     if (this._dieQ) { for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); this._dieQ = null; }
     this.pivot.rotation.order = 'XYZ'; this.pivot.rotation.set(this.rot0 || 0, this.rotY0 || 0, this.rotZ0 || 0); if (this.pos0) this.pivot.position.copy(this.pos0); this.fl = this.flv = 0;
@@ -2060,6 +2091,7 @@ export class MobRig {
       if (!this.dk && !this.dQuick && this.mo && mocapReady.v && !NO_MOCAP.v && !fast && !air && this.lod < 2 && !(bz > 0.3 && !L.slam)) { /* (not for man-sized bodies any more: the recorded falls take over a second to fold, and the critic wants the trunk past 45 degrees in 6 frames) */ /* (not the forward recorded falls: one ended frozen on hands and knees, critic round 4; forward deaths take the drawn fall, which ends flat and slack) */ const set = MV_DIE[L.slam ? 'h' : 'b']; this.dmc = MOCAP[set[(Math.random() * set.length) | 0]] || null; if (this.dmc) this.mo.cut(0.18); }
       this.aimFall(); if (ovh) this.trv = Math.min(this.trv, 0.12 / (this.root.scale.x || 1));
       if (this.dQuick) this.dYaw += DIE_POSE[this.dPose][9];
+      if (!air) this.dropArm();
     }
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
       this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); this.aimFall(); } }
@@ -2092,6 +2124,7 @@ export class MobRig {
       /* and the feet go out from under it, back along the fall, so the body folds down near where it stood instead of laying its whole length out beyond that spot */
       const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, lx = Math.sin(this.dA || 0), lz = Math.cos(this.dA || 0); ox -= lx * pull; oz -= lz * pull; }
     if (this.dQuick) { const pk = DIE_TUNE.push * ss(t, 0.004, 0.04) / (this.root.scale.x || 1); ox += this.dX * pk; oz += this.dZ * pk; } /* (critic review 7: the trunk is driven 5-8 cm back along the blow over the first two frames, not held as it stood) */
+    if (this._drop) this.dropStep(t, sinkT);
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
     if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
@@ -2159,6 +2192,15 @@ export class MobRig {
           const ax = _dsv[4].crossVectors(v, DN); if (ax.lengthSq() < 1e-6) ax.set(Sx, Sy, Sz); ax.normalize();
           const ang = Math.min(mx, th - tt) * wS * (this.dQuick && (pn === 'LeftArm' || pn === 'RightArm') ? 0.45 : 1); /* (quick falls: the upper arms keep most of the pose they fell in; laid fully down, both arms ended straight out to the sides) */ rotVec(bn, ax.x * ang, ax.y * ang, ax.z * ang); bn.updateMatrixWorld(true); }
       }
+      /* no body lands as a plank (critic review 7): as it comes to rest each leg bends at the hip and the knee, 25-40 degrees, turned about the
+         upright so the bend lies along the ground (the settle above has laid it down; a bend lifting the knee would only be pressed flat again) */
+      if (this.dQuick && !dmc) { const wb = ss(tf, T * 0.5, T + 0.35); if (wb > 0.01) { const V = DIE_POSE[this.dPose], hp = b.get('Hips'), s2 = b.get('Spine2'); this.root.updateMatrixWorld(true);
+        const tr = s2 && hp ? s2.getWorldPosition(_dsv[0]).sub(hp.getWorldPosition(_dsv[1])).normalize() : null;
+        /* the turn about the upright (within 70 degrees) that leaves the angle between a and b nearest want */
+        const best = (a, bv, want) => { let bp = 0, be = 1e9; for (let i = -28; i <= 28; i++) { const p = i * 0.044, c = Math.cos(p), sn = Math.sin(p), x = bv.x * c + bv.z * sn, z = -bv.x * sn + bv.z * c, l = Math.hypot(x, bv.y, z) || 1, an = Math.acos(clamp((a.x * x + a.y * bv.y + a.z * z) / l, -1, 1)), e = Math.abs(an - want) + Math.abs(p) * 0.02; if (e < be) { be = e; bp = p; } } return bp; };
+        for (const [sd, vi] of [['Left', 7], ['Right', 8]]) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), ft = b.get(sd + 'Foot'); if (!tr || !ul || !ll || !ft) continue;
+          const th = ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])); let ph = best(tr, th, Math.PI - (0.5 + 0.2 * V[vi])); rotVec(ul, 0, ph * wb, 0); chain(ul, ll, ft); /* (trunk to thigh: 29-40 degrees short of straight) */
+          const t2 = ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])).normalize(), sh = ft.getWorldPosition(_dsv[4]).sub(ll.getWorldPosition(_dsv[3])); ph = best(t2, sh, 0.44 + 0.26 * V[vi]); rotVec(ll, 0, ph * wb, 0); chain(ll, ft); } } } /* (thigh to shin: 25-40 degrees) */
       /* the first 7 frames ease out of the pose it was struck in (critic review 6: the body is held as it stood for the hold frames, then snapped upright before falling; the fall's own pose has no lean, lunge or flinch in it) */
       if (this.dQuick && t < 0.12 && this._dieQ) { const wl = ss(t, 0, 0.12); for (const [bn, q] of this._dieQ) { _dq.copy(bn.quaternion); bn.quaternion.copy(q).slerp(_dq, wl); } this.root.updateMatrixWorld(true); }
       /* the blow lands on this very frame (critic review 7: the struck body stood still for 7-9 frames while the weapon rested on it): the chest and head are
