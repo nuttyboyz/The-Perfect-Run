@@ -473,6 +473,7 @@ export class FX {
   }
 
   updateSwipes() {
+    if (this.noSwipe) { for (const s of this.swipes.values()) { s.pts.length = 0; s.mesh.visible = false; } return; } /* (critic review 11: through the eyes no trail is drawn from the frame of a perfect parry to 4 frames after it; a grey wedge of the attacker's swing still lay over the parry frame) */
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
       const fp = !!s.tip, fv = !!this.fpView, life = fp ? 3 / 60 : fv ? Math.min(3 / 60 + 1e-3, s.life || SWIPE_LIFE) : (s.life || SWIPE_LIFE); /* (critic review 11, through the player's eyes: every trail lasts 3 frames, is at most a quarter opaque and 8% of the view wide, and none is drawn within 1.5 m of the camera. Enemies' ribbons hung as flat see-through triangles over half the view) */ /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
