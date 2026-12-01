@@ -837,6 +837,13 @@ export class FX {
       }
       this.smoke.emit({ p: [...p], v: [dx * 0.8, 0.5, dz * 0.8], life: 0.4, s0: 0.25, s1: 0.9, c0: [0.6, 0.58, 0.55, 0.22], c1: [0.6, 0.58, 0.55, 0] });
       this.flash(p, 0xffc070, 5 + 3 * k, 0.07, 5);
+      /* (critic review 11: on armour, through the eyes, a clear orange burst and no blood. The plain sparks fade out within 4 m of the eye, so at arm's length
+         they drew nothing and the fan of blood below was all there was. A 6-frame burst about 8% of the view wide at 1.7 m, and 10 short orange streaks) */
+      if (this.fpView) { for (let i = 0; i < this.n(10); i++) { const sp = rnd(3, 8), v = rv(2); v[0] += dx * sp; v[1] += dy * sp * 0.5 + rnd(0.5, 3); v[2] += dz * sp; const life = rnd(0.08, 0.1);
+          for (let j = 0; j < 4; j++) { const u = j * 0.004; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.1), s0: 0.045 * (1 - j * 0.15), s1: 0.01, c0: [1, 0.72, 0.3, 1 - j * 0.18], c1: [1, 0.45, 0.08, 0], g: 12, drag: 1.2 }); } }
+        const cw = this.camera.getWorldPosition(_sw5), tx = cw.x - p[0], ty = cw.y - p[1], tz = cw.z - p[2], tl = Math.hypot(tx, ty, tz) || 1, q = [p[0] + tx / tl * 0.25, p[1] + ty / tl * 0.25, p[2] + tz / tl * 0.25]; /* (a quarter metre toward the eye, out of the plate it would sink into) */
+        this.gspark.emit({ p: q, v: [0, 0, 0], life: 0.1, s0: 1.3, s1: 0.4, c0: [1, 0.66, 0.22, 1], c1: [1, 0.42, 0.08, 0] }); }
+      return;
     }
     if (mat === 'bone') {
       for (let i = 0; i < this.n(8 + 6 * k); i++) {
