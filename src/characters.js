@@ -507,7 +507,7 @@ export class CharacterRig {
     rotateWorld(B.get('Hips'), up, this.legYaw);
 
     // Swing / aim posture.
-    const melee = this._mOut = this.firstPerson && !globalThis.__noFpHold ? this.fpHoldPhase(st.melee || 0, dt) : st.melee || 0; /* (first person: the weapon in your hands stops dead for two frames where the blade bites, outside critic review 4) */
+    const melee = this._mOut = this.firstPerson && !globalThis.__noFpHold ? this.fpHoldPhase(st.melee || 0, dt, st.fpBit || 0) : st.melee || 0; /* (first person: the weapon in your hands stops dead for two frames where the blade bites, outside critic review 4) */
     const wpn = this.weapon, wd = wpn ? wpn.userData : null;
     if (wd && wd.kind === 'melee' && wd.style === 'whip') wd.lash = melee; // drives the bullwhip cord (weapons.js ropeMesh)
     const isGun = !!(wd && wd.kind === 'gun') && st.gun !== false;
@@ -1147,11 +1147,12 @@ export class CharacterRig {
      on the viewmodel only; the world keeps running, not slow motion"). The swing's phase comes from player.js, which drags it at half speed for a
      few frames when the blade lands (hitStop); that slow-down is the cue. The pose shown freezes on the frame the blade bit for the next two frames
      (~33 ms at 60 fps, held by time so it is the same at any frame rate), then catches up with the real phase over a few frames. Once a swing. */
-  fpHoldPhase(m, dt) {
+  fpHoldPhase(m, dt, bit = 0) {
     const H = this._fh || (this._fh = { p: 0, r: 0, t: 0, sh: 0, lag: 0, done: false });
     if (!(m > 0)) { H.p = 0; H.r = 0; H.t = 0; H.lag = 0; H.done = false; H.sh = 0; H.on = false; return m; }
     if (m < H.p - 0.02 || !(dt > 0)) { H.on = false; if (m < H.p - 0.02) { H.r = 0; H.t = 0; H.lag = 0; H.done = false; } H.p = m; H.sh = m; return m; } /* (a new swing) */
     const r = (m - H.p) / dt; H.p = m; let out = m; H.on = false;
+    if (bit > 0 && !H.done && m > 0.1 && m < 0.85) { H.done = true; H.r = 0; H.lag = 0; out = Math.max(m - 0.025, Math.min(bit, m + 0.08)); H.t = (globalThis.__fpHoldT ?? 0.033) + dt * 0.5; H.on = true; H.sh = out; return out; } /* (the blow landed this frame: show the pose authored on the body (fpHit), at most 0.08 of the swing ahead of the clock or 0.025 behind it (a sliced sweep can land a frame after the blade met the body), and hold it for the next two frames) */
     if (H.t > 0) { H.t -= dt; if (H.t > 1e-4) { out = H.sh; H.on = true; } else { H.t = 0; H.lag = (m - H.sh) * FP_LAG[0]; out = m - H.lag; } }
     else if (!H.done && H.r > 0 && m > 0.15 && m < 0.8 && r < H.r * 0.72) { H.done = true; H.t = (globalThis.__fpHoldT ?? 0.033) - dt * 0.5; out = H.sh; H.on = true; } /* (the blade just bit: hold the pose it bit with) */
     else { H.r = r; if (H.lag > 1e-4) { H.lag *= Math.pow(FP_LAG[1], dt * 60); out = m - H.lag; } else H.lag = 0; }
