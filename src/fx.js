@@ -434,8 +434,9 @@ export class FX {
   /* The first-person tip trail (critic round 5): a thin line along the path the blade's TIP has taken over the last 4 frames, turned to face
      the eye, so a blade that is edge-on and a few pixels wide still reads as it cuts. p = the tip in the world, once a frame while the cut is
      under way, taken after the camera is placed. Additive, at most 30% white at its head and nothing at its tail: never a band. */
-  tipTrail(p) {
+  tipTrail(p, gone) {
     let s = this.swipes.get('__tip');
+    if (gone) { if (s) s.pts.length = 0; return; } /* (the tip has left the view: what is left of its line goes with it; lingering for 6 frames with no weapon in sight, it read as the weapon itself gone thin and pale: critic review 8, Lucille overhead f26-30) */
     if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set('__tip', s); }
     s.tip = true; s.k = 1; s.life = 6 / 60; s.color = _WHITE;
     const n = s.pts.length, last = s.pts[n - 1]; if (last && this.time - last.at > 0.05) s.pts.length = 0;
