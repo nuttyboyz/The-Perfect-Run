@@ -746,7 +746,7 @@ export class CharacterRig {
             // lands where the sights line up. A gun with no sights: a little above the barrel.
             const sl = wd.sight;
             const sight = ep ? V(-ep.p.x, -ep.p.y, eyeRelief(ep) + CAM_LEAD - ep.p.z) : sl ? V(-sl.x, -sl.y, (st.adsBack ?? 0.78) + 0.16 - mz.z) : V(-mz.x, -(mz.y + (st.adsUp ?? 0.075)), (st.adsBack ?? 0.78) + 0.16 - mz.z);
-            if (wd.pistol && !ep) sight.add(V(globalThis.__pADS ? __pADS[0] : -0.02, globalThis.__pADS ? __pADS[1] : 0, globalThis.__pADS ? __pADS[2] : -0.1)); /* (critic pass 2: the rear sight on the crosshair within 3% of the screen) */ /* a pistol is held a hair low and out, the eye just over the slide: its top and rear sight show, not a thin black bar on the crosshair (critic rule 10) */
+            if (wd.pistol && !ep && globalThis.__pADS) sight.add(V(__pADS[0], __pADS[1], __pADS[2])); /* (Nutty 2026-12-01: a pistol aims like every other gun. The eye sits on its own sight line and the front sight is on the crosshair; it used to be held 2 cm out and 10 cm nearer, pitched 12.6 degrees down and turned 8.6 degrees in, its sights 5-12% of the view above the crosshair) */ /* (critic pass 2: the rear sight on the crosshair within 3% of the screen) */ /* a pistol is held a hair low and out, the eye just over the slide: its top and rear sight show, not a thin black bar on the crosshair (critic rule 10) */
             off.lerp(sight, e);
           }
           const rk = (st.recoil || 0) * (1 - 0.8 * (st.ads || 0));
@@ -754,7 +754,7 @@ export class CharacterRig {
           if (wd.pistol && !wd.fist && !wd.shoulder) { const hk = 1 - (st.ads || 0); off.x -= 0.035 * hk; off.y -= 0.012 * hk; }
           gp = eye.clone().add(off.multiplyScalar(K).applyQuaternion(aimQ));
           gq = aimQ.clone();
-          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0), ak = 1 - hk; gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((globalThis.__pADS ? __pADS[3] : -0.22) * ak, 0.09 * hk + (globalThis.__pADS ? __pADS[4] : 0.15) * ak, -0.12 * hk - (globalThis.__pADS ? __pADS[5] : 0.05) * ak, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
+          if (wd.pistol && !wd.fist && !wd.shoulder && !st.reload) { const hk = 1 - (st.ads || 0), ak = 1 - hk; gq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler((globalThis.__pADS ? __pADS[3] : 0) * ak, 0.09 * hk + (globalThis.__pADS ? __pADS[4] : 0) * ak, -0.12 * hk - (globalThis.__pADS ? __pADS[5] : 0) * ak, 'YXZ'))); } /* (at the hip: muzzle a little in toward the middle, the slide canted to show its side) */
           if (st.recoil) gq.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), (wd.shoulder ? -0.03 : -0.1) * rk));
           const special = wd.fist || wd.shoulder;
           if (st.reload) {
