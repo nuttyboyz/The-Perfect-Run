@@ -547,8 +547,9 @@ export class CharacterRig {
     this.pitch = pitch;
     /* Shield (Nutty 2026-11-19): the block eases up and down instead of snapping, and a parry is a short punch of the shield with the body
        leaning in behind it. st.parry = seconds since the parry landed. */
-    this._bk = (this._bk || 0) + ((st.block ? 1 : 0) - (this._bk || 0)) * Math.min(1, (dt || 0.016) * 16);
-    const parryK = st.parry != null && st.parry >= 0 && st.parry < 0.36 ? Math.sin(Math.PI * Math.pow(st.parry / 0.36, 0.6)) : 0;
+    if (!(this.firstPerson && st.parry != null && st.parry >= 0 && st.parry < 0.03)) /* (held through the two contact frames of a parry, below) */ this._bk = (this._bk || 0) + ((st.block ? 1 : 0) - (this._bk || 0)) * Math.min(1, (dt || 0.016) * 16);
+    const parryT = st.parry != null && st.parry >= 0 ? Math.max(0, st.parry - (this.firstPerson ? 0.03 : 0)) : -1; /* (first person: your guard stays where the blow met it for two frames, the attacker's blade held on it, before it is knocked back; critic review 8) */
+    const parryK = parryT >= 0 && parryT < 0.36 ? Math.sin(Math.PI * Math.pow(parryT / 0.36, 0.6)) : 0;
     this._parryK = parryK;
     const spine = ['Spine', 'Spine1', 'Spine2'].map((k) => B.get(k)).filter(Boolean);
     /* Idle breathing (Nutty 2026-11-24): standing still, the chest slowly rises and falls (a slow in-breath, a longer out-breath) and the

@@ -372,7 +372,7 @@ export class MobView {
       if (fx.smoke && Math.random() < 0.3) fx.smoke.emit({ p: [this.x, this.y + H * 1.02, this.z], v: [(Math.random() - 0.5) * 0.4, 1.4, (Math.random() - 0.5) * 0.4], life: 1.1, s0: 0.5, s1: 1.5, c0: [0.08, 0.07, 0.07, 0.5], c1: [0.1, 0.1, 0.1, 0], turb: 1.5 });
     }
     if (amb && this.flags & 1 && Math.random() < 0.4) fx.shard.emit({ p: [this.x + (Math.random() - 0.5) * 0.8, this.y + Math.random() * H, this.z + (Math.random() - 0.5) * 0.8], v: [0, 0.3, 0], life: 0.6, s0: 0.35, s1: 0.1, c0: [0.8, 0.95, 1, 1], c1: [0.6, 0.85, 1, 0] });
-    else if (amb && this.flags & 4 && Math.random() < 0.2) fx.glow.emit({ p: [this.x, this.y + 0.3, this.z], v: [0, 0.4, 0], life: 0.6, s0: 1.2, s1: 1.6, c0: [0.6, 0.85, 1, 0.3], c1: [0.6, 0.85, 1, 0] });
+    else if (amb && this.flags & 4 && !(this.game && this.openUntil > this.game.now) /* (not on a body thrown open by a parry: its hold reads as 'slowed', and the blue puffs at its feet had nothing to do with a parry; critic review 8) */ && Math.random() < 0.2) fx.glow.emit({ p: [this.x, this.y + 0.3, this.z], v: [0, 0.4, 0], life: 0.6, s0: 1.2, s1: 1.6, c0: [0.6, 0.85, 1, 0.3], c1: [0.6, 0.85, 1, 0] });
   }
   target() {
     if (muOn(BIG_HEAD)) return { id: this.id, kind: 'mob', x: this.x, y: this.y, z: this.z, r: this.base.radius, h: this.vh * 1.17, big: 1, view: this }; // the swollen head sticks up above the body

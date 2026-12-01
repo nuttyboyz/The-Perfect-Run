@@ -2509,6 +2509,7 @@ export class LocalPlayer {
   // Holding the aim button with a sword-and-shield raises the shield: physical hits (enemy melee, arrows and shots) are stopped,
   // and one raised in the PARRY window just before a hit lands throws that hit's damage straight back at the attacker.
   blockStep(dt, want) {
+    if (this._pShake && this.game.now >= this._pShake) { this._pShake = 0; this.game.shake(0.18); }
     const B = this.block || (this.block = { on: false, t: 0 });
     if (want && !B.on) { B.on = true; B.t = 0; this.game.audio.play('ui', 0.3); }
     if (!want) B.on = false;
@@ -2536,10 +2537,13 @@ export class LocalPlayer {
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur);
         { const dx = t.x - this.pos.x, dz = t.z - this.pos.z, dl = Math.hypot(dx, dz) || 1, k = Math.min(0.85, dl * 0.5); let cp = [this.pos.x + dx / dl * k, this.pos.y + 1.35, this.pos.z + dz / dl * k];
-          if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); cp = cam.position.clone().addScaledVector(fw, 0.85).addScaledVector(up, 0.07).toArray(); } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
+          if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); const ray = new THREE.Vector3(0.1, 0.1, 0.5).unproject(cam).sub(cam.position).normalize(); let rl = 0.85; const org = cam.position.clone();
+            const onBlade = () => { const rg = this.model && this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL; if (!W || !tl || wpB.shield) return; W.updateWorldMatrix(true, false); const h = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), mid = tl.clone().applyMatrix4(W.matrixWorld).sub(h).multiplyScalar(0.45).add(h).sub(cam.position), ml = mid.length(); if (ml > 0.2 && ml < 2 && mid.dot(fw.set(0, 0, -1).applyQuaternion(cam.quaternion)) > 0.1) { ray.copy(mid).divideScalar(ml); rl = ml; org.copy(cam.position); } }; onBlade(); /* (the touch point is on your own blade, a little under half way up it, wherever the guard has got to: about 55% across and 45% down the view once it is up) */
+            cp = cam.position.clone().addScaledVector(ray, rl).toArray(); /* (critic review 8: the touch point on your guard; the attacker's blade is held on the same line for two frames, mobrig.js parryLock) */
+            const tv = t.view || (t.kind !== 'boss' && g.views.mobs.get(t.id)); if (tv && tv.rig && t.kind !== 'boss') tv.rig.lockRay = { o: org, d: ray, live: onBlade }; } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
           g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
       /* (no ring: it read as an opaque cream band after every parry, critic round 4; the sparks where the blades meet carry it) */
-      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18); g._parryAt = g.now + 1e-4; /* (the view kick, game.js camera: from the next frame) */
+      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); this._pShake = g.now + 0.03; g._parryAt = g.now + 0.03; /* (the shake and the view kick wait out the two contact frames: either would slide the attacker's blade off your guard in the picture; critic review 8) */
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
       if (g.flashScreen) g.flashScreen(0.18);
       g.ui.damageNumber(g.project(c), 'PARRY', 'crit');
