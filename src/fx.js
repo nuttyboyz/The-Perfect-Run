@@ -51,6 +51,7 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+export const STREAK_LIFE = 10 / 60 + 1e-4; /* (the hit streak's drops: 10 frames; the odd fraction lets a test find them) */
 export class ParticleSystem {
   constructor(scene, { texture, max = 2000, additive = true, name = '', near = [0.6, 4.0] }) { /* (near: a particle fades out between these two distances from the eye, so a cloud never fills the screen) */
     this.max = max;
@@ -856,6 +857,8 @@ export class FX {
       this.gout.emit({ p: [p[0] + dx * 0.05, p[1] + dy * 0.05, p[2] + dz * 0.05], v: [dx * 3.2, dy * 2.4 + 0.3, dz * 3.2], life: bl * 1.15, t0: 0.12, s0: 0.12 * w * gk, s1: 0.26 * w * gk, c0: [c[0] * 1.1, c[1], c[2], 0.7], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-3, 3) });
       /* the spray (critic review 9): a line of blood thrown along the blade's way, half a metre long as it leaves the wound and a little longer as it goes (12-15% of the view's width at sword's length), there for 8 frames */
       for (let i = 0; i < 9; i++) { const u = 0.03 + 0.058 * i, sv = 1.2 + 0.2 * i, sz = (0.17 - 0.009 * i) * w; this.gout.emit({ p: [p[0] + dx * u + rnd(-0.015, 0.015), p[1] + dy * u + rnd(-0.015, 0.015), p[2] + dz * u + rnd(-0.015, 0.015)], v: [dx * sv, dy * sv - 0.3, dz * sv], life: 0.14, t0: 0.08, s0: sz, s1: sz * 1.5, c0: [c[0] * 1.25, c[1], c[2], 0.95], c1: [c[0] * 0.7, c[1], c[2], 0], rotV: rnd(-4, 4) }); }
+      /* the streak (critic review 10: the spray above read as a clump 5% of the view wide): 12 drops along the blade's way at 4-6 m/s, there for 10 frames; strung over 0.3 m as they leave, they span 0.6 m, 14% of the view at sword's length, three frames after the blow */
+      for (let i = 0; i < 14; i++) { const u = rnd(0, 0.32), sp = i < 2 ? 6 * i : rnd(0.5, 6); /* (from still to 6 m/s, so they string out: the first two mark the ends) */ this.gdrop.emit({ p: [p[0] + dx * u + rnd(-0.02, 0.02), p[1] + dy * u + rnd(-0.02, 0.02), p[2] + dz * u + rnd(-0.02, 0.02)], v: [dx * sp + rnd(-0.3, 0.3), dy * sp + rnd(-0.2, 0.4), dz * sp + rnd(-0.3, 0.3)], life: STREAK_LIFE, t0: 0.1, s0: rnd(0.05, 0.085) * w, s1: 0.03, c0: [Math.min(1, c[0] * 1.5), c[1] * 1.2, c[2] * 1.2, 1], c1: [c[0], c[1], c[2], 0.6], g: 4, drag: 0.4, rotV: rnd(-6, 6) }); }
       for (let i = 0; i < 16; i++) { const sp = rnd(1.5, 7.5), v = rv(0.6); v[0] += dx * sp; v[1] += dy * sp * 0.9 + rnd(0, 0.8); v[2] += dz * sp; /* (16 bright drops strung out along the cut) */
         this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.1, 0.2), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [Math.min(1, c[0] * 1.8), c[1] * 1.6, c[2] * 1.4, 1], c1: [c[0] * 1.1, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
     }
