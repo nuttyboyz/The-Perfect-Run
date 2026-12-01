@@ -348,7 +348,7 @@ export class MobView {
         this.model.worldToLocal(lp); B.position.x = lp.x * k; B.position.z = lp.z * k; B.position.y += (lp.y - B.position.y) * k; }
       else if (B.position.x || B.position.z) { B.position.x = 0; B.position.z = 0; } }
     setBar(this.bar, this.hp, camera, this.mini || this.echo || bd < 30 || (this.hp < 0.999 && bd < 55));
-    { const B = this.bar; if (this._barSX === undefined) { this._barSX = B.scale.x; this._barSY = B.scale.y; } const W = B.userData.width || 1, f = Math.min(1, Math.max(this._barD < bd ? 0.05 : 0.25, 0.1 * (this._barD ?? bd ?? 0) / W)); /* (_barD: the bar's own distance when it rides a head that leans in closer than the feet) */ B.scale.x = this._barSX * f; B.scale.y = this._barSY * Math.max(0.6, f); } /* (never wider than about 80 px on a 1600 px screen: close up in first person the bar covered faces, outside critic 2026-11-30) */
+    { const B = this.bar; if (this._barSX === undefined) { this._barSX = B.scale.x; this._barSY = B.scale.y; } const W = B.userData.width || 1, f = Math.min(1, Math.max(this._barD < bd ? 0.02 : 0.25, 0.1 * (this._barD ?? bd ?? 0) / W)); /* (_barD: the bar's own distance when it rides a head that leans in closer than the feet) */ B.scale.x = this._barSX * f; B.scale.y = this._barSY * Math.max(0.6, f); } /* (never wider than about 80 px on a 1600 px screen: close up in first person the bar covered faces, outside critic 2026-11-30) */
     if (this.mini) {
       if (Math.random() < 0.18) fx.glow.emit({ p: [this.x + (Math.random() - 0.5) * 2, this.y + 0.1, this.z + (Math.random() - 0.5) * 2], v: [0, 1.4, 0], life: 0.8, s0: 0.9, s1: 0.2, c0: [1, 0.8, 0.3, 0.5], c1: [1, 0.55, 0.1, 0] });
     }
@@ -426,6 +426,9 @@ export class MobView {
     const P = _dgP; let n = 0; for (const nm of DG_BONES) { const bn = b.get(nm); if (bn) P[n++].setFromMatrixPosition(bn.matrixWorld); } if (n < 2) return;
     let L = 0; for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const d = P[i].distanceToSquared(P[j]); if (d > L) L = d; } L = Math.sqrt(L);
     if (this._dgL == null || this._dgR !== r) { this._dgL = Math.max(L, (this.vh || 1) * 0.6); this._dgR = r; } else if (L > this._dgL * 1.5) { this.model.visible = false; this._dgHid = 1; }
+    if (!this._dark && r.dieT > 0.75) { this._dark = 1; /* (critic review 9: once it has landed a body is 30% darker, so the pile at your feet does not compete with what is still standing. One dark twin per shared material, made once and kept on it, with the same shader hooks: no body gets a material of its own and no new program is built) */
+      const dk = (m) => { if (!m || !m.color || m.userData._isDk) return m; let d = m.userData._dk; if (!d) { d = m.clone(); d.onBeforeCompile = m.onBeforeCompile; d.customProgramCacheKey = m.customProgramCacheKey; d.color.multiplyScalar(0.7); d.userData = { _isDk: 1 }; m.userData._dk = d; } return d; };
+      this.model.traverse((o) => { if (o.isMesh && o.material) o.material = Array.isArray(o.material) ? o.material.map(dk) : dk(o.material); }); }
     const cp = g.camera.position, pp = g.player && g.player.pos;
     if (r.dieT < 1.0) { let md = 1e9, mx = 0, mz = 0; for (let i = 0; i < n; i++) { const dx = P[i].x - cp.x, dz = P[i].z - cp.z, d = Math.hypot(dx, dz); if (d < md) { md = d; mx = dx; mz = dz; } }
       if (md < 1.5) { if (md < 1e-3) { mx = this.x - cp.x; mz = this.z - cp.z; md = Math.hypot(mx, mz) || 1; mx /= md; mz /= md; md = 0; } else { mx /= md; mz /= md; } const s = Math.min(1.5 - md, 5 * dt); this.x += mx * s; this.z += mz * s; this.tx = this.x; this.tz = this.z; this.model.position.x += mx * s; this.model.position.z += mz * s; } }

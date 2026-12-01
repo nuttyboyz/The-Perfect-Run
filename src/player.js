@@ -24,6 +24,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
+const PISTOL_AIM = { pistol: 1, revolver: 1, hpistol: 1, magnum: 1, alienblaster: 1 };
 const PARRY = { window: 0.22, mul: 1, stun: 1.0, stunBig: 0.5, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -233,7 +234,7 @@ export class LocalPlayer {
     this.btHold = muOn(BULLET_TIME) && adsBtn && this.alive && !this.out;
     this.blockStep(dt, adsBtn && this.weapon.kind === 'melee' && !this.weapon.summon && !this.weapon.heal); /* every melee weapon guards on the aim button (Nutty 2026-11-30); the staffs keep their own use */
     const wantAds = adsBtn && this.weapon.kind === 'gun' && !this.weapon.eyes && !this.board && !this.climb && !this.sprinting && !this.dash;
-    this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * (wantAds ? this.weapon.hand || 11 : 12)); // heavier guns come up to the eye slower
+    this.ads += ((wantAds ? 1 : 0) - this.ads) * Math.min(1, dt * (wantAds ? (PISTOL_AIM[this.weapon.id] ? 9.5 : this.weapon.hand || 11) : 12)); /* (Nutty 2026-12-01: the pistols come up to the eye at the rifles' speed, the AK's 9.5: 18 frames to 95%; their own handling made it 12-15) */ // heavier guns come up to the eye slower
     this.aimIn += ((aimBtn ? 1 : 0) - this.aimIn) * Math.min(1, dt * 11);
     // Look.
     const lookK = g.settings.sens * 0.0022 * (1 - 0.45 * this.ads) * (1 + ((g.settings.sensAds ?? 1) - 1) * this.ads) * (g.scope && g.scope.zoomed ? Math.min(1, g.camera.fov / 36) : 1); // behind a scope the view turns slower, in step with the zoom
@@ -2532,16 +2533,16 @@ export class LocalPlayer {
       if (g.dailyOn && g.dailyOn()) Dailies.add('parries');
       const t = g.attackerTarget(src);
       if (t) { const big = t.kind === 'boss' || (t.r || 0) >= 1, dur = big ? PARRY.stunBig : PARRY.stun;
-        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 2, kz: pdz / pdl * 2, head: true, snare: dur }); } /* (shoved back about 0.4 m, not thrown: critic round 4) */
+        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 2, kz: pdz / pdl * 2, head: true, snare: dur, noBlood: true }); } /* (noBlood: steel met steel; the dark red flecks off a parry were the plain hit's blood, critic review 9) */ /* (shoved back about 0.4 m, not thrown: critic round 4) */
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur);
         { const dx = t.x - this.pos.x, dz = t.z - this.pos.z, dl = Math.hypot(dx, dz) || 1, k = Math.min(0.85, dl * 0.5); let cp = [this.pos.x + dx / dl * k, this.pos.y + 1.35, this.pos.z + dz / dl * k];
-          if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); const ray = new THREE.Vector3(0.1, 0.1, 0.5).unproject(cam).sub(cam.position).normalize(); let rl = 0.85; const org = cam.position.clone();
+          if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); const ray = new THREE.Vector3(0.04, 0.2, 0.5).unproject(cam).sub(cam.position).normalize(); let rl = 0.85; const org = cam.position.clone();
             const onBlade = () => { const rg = this.model && this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL; if (!W || !tl || wpB.shield) return; W.updateWorldMatrix(true, false); const h = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), mid = tl.clone().applyMatrix4(W.matrixWorld).sub(h).multiplyScalar(0.45).add(h).sub(cam.position), ml = mid.length(); if (ml > 0.2 && ml < 2 && mid.dot(fw.set(0, 0, -1).applyQuaternion(cam.quaternion)) > 0.1) { ray.copy(mid).divideScalar(ml); rl = ml; org.copy(cam.position); } }; onBlade(); /* (the touch point is on your own blade, a little under half way up it, wherever the guard has got to: about 55% across and 45% down the view once it is up) */
             cp = cam.position.clone().addScaledVector(ray, rl).toArray(); /* (critic review 8: the touch point on your guard; the attacker's blade is held on the same line for two frames, mobrig.js parryLock) */
             const tv = t.view || (t.kind !== 'boss' && g.views.mobs.get(t.id)); if (tv && tv.rig && t.kind !== 'boss') tv.rig.lockRay = { o: org, d: ray, live: onBlade }; } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
-          g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
+          g.fx.parrySpark(cp, [-dz / dl, 0.25, dx / dl]); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
       /* (no ring: it read as an opaque cream band after every parry, critic round 4; the sparks where the blades meet carry it) */
       g.audio.play('clang', 1.2); g.audio.play('deflect', 1); this._pShake = g.now + 0.03; g._parryAt = g.now + 0.03; /* (the shake and the view kick wait out the two contact frames: either would slide the attacker's blade off your guard in the picture; critic review 8) */
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */

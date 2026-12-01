@@ -1409,7 +1409,7 @@ export class Game {
     this.recoilStep(dt);
     this.updateCamera(dt);
     this.updateAim();
-    if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); this.fx.tipTrail(this._tipL.clone().applyMatrix4(this._tipW.matrixWorld)); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
+    if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); const tw = this._tipL.clone().applyMatrix4(this._tipW.matrixWorld), tn = tw.clone().project(this.camera); this.fx.tipTrail(tw, Math.abs(tn.x) > 1.02 || Math.abs(tn.y) > 1.02 || tn.z > 1); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
     if (!paused) {
       this.fx.update(vdt);
       this.world.update(vdt, this.now, this.warmBudget(dt));
@@ -1698,7 +1698,7 @@ export class Game {
     const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM); m.position.copy(bp).addScaledVector(to, r); m.position.y = Math.max(bp.y - 0.25, Math.min(bp.y + 0.2, at[1]));
     /* faces the eye, turned to the cut's own slant as the eye sees it */
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), to).normalize(), sx = sd[0] * right.x + sd[2] * right.z, ang = Math.atan2(sd[1], sx);
-    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.26, 0.032, 1); m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
+    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.44, 0.06, 1); /* (critic review 9: a slash that reads on the body, 0.44 m long; it was 0.26 by 0.03) */ m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
   }
 
   /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
@@ -2821,12 +2821,12 @@ export class Game {
           this._strike = t.view && t.view.rig && t.view.rig.strike ? t.view : null; /* (struck below, once the health left is known) */
           /* a chainsaw biting (critic round 5): the saw shakes in your hands and throws a spray up off the cut for as long as it is in the body */
           if (p.weapon.id === 'chainsaw') { this.shake(0.22); this.rumble(0.7, 90); this.fx.sawBite(at, o.sd, mat); } } if (mat === 'metal') this.audio.play('clang', 0.55 + 0.25 * hk); else if (mat === 'bone') this.audio.play('crack', 0.6); }
-      else this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
+      else if (!o.noBlood) this.fx.blood(at, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]); }
     // Local prediction: dim the bar right away.
     if (t.view && t.kind === 'mob') t.view.hp = Math.max(0.01, t.view.hp - dmg / (t.view.base.hp * (1 + 0.38 * (this.round || 0)) * (t.view.mini ? MINI.hpMul + (this.round || 0) * MINI.hpPerRound : 1)));
     if (this._strike) { const v = this._strike; this._strike = null; if (v === t.view && o.sd) { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0), K = v.hdK || {}; const dead = t.kind === 'mob' && v.hp <= 0.0101 && !v.mini && !(v.flags & 128) && !v.base.bomb && !v.fly;
         if (dead) { if (hitMat(v.type) === 'flesh' && !(v.rig && v.rig.look && v.rig.look.ghost)) this.fx.bloodFan([v.x, 0, v.z], o.sd, Math.max(0.4, Math.min(1.6, dmg / 70))); /* (a fan of blood along the ground past the body, the way the killing blow went: critic review 7) */ v.preDie = performance.now(); if (v.bar) v.bar.visible = false; /* (no health bar left hanging over a body killed in one blow, critic review 6) */ v.preDieN = 3 * (this._pdK = this._pdAt === this.now ? (this._pdK || 0) + 1 : 0); this._pdAt = this.now; if (v.preDieN) v.rig.strike(o.sd[0] * cs - o.sd[2] * sn, o.sd[1], o.sd[0] * sn + o.sd[2] * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, true, !!K.hv); /* (critic review 7: the body struck first goes on the hit frame itself, never held still while the weapon is on it; others killed by the same swing are rocked by it at once and go over 3 frames apart) */ if (!muOn(BIG_HEAD) && !muOn(LOWGRAV) && !muOn(PINATA)) this.gore.killed(v, t.id); } /* this blow should kill it: the body starts to fall on this frame (views.js), not 4-5 frames later when its death comes back from the sim (critic round 5: the trunk past 45 degrees within 6 frames of the blow) */
-        else v.rig.strike(o.sd[0] * cs - o.sd[2] * sn, o.sd[1], o.sd[0] * sn + o.sd[2] * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, false, !!K.hv); } }
+        else { let sx = o.sd[0], sz = o.sd[2]; if (K.awx !== undefined) { const c = sx * K.awx + sz * K.awz; if (c < 0.2) { sx += (0.2 - c) * K.awx; sz += (0.2 - c) * K.awz; } } /* (a body that lives is rocked away from you, never at the lens: a drawing cut like the katana and machete slashL runs back toward the player, critic review 9) */ v.rig.strike(sx * cs - sz * sn, o.sd[1], sx * sn + sz * cs, o.zone || (o.head ? 'head' : ''), !!K.bl, false, !!K.hv); } } }
   }
 
   // Gravity Gun well: every peer shows the vortex and its collapse; the host (sim) pulls and blasts the enemies.
@@ -3052,7 +3052,7 @@ export class Game {
       const eye = rig.eyeWorld();
       const cam = this.camera;
       const pyT = this.now - (p.parryT ?? -9), pyK = pyT >= 0 && pyT < 0.36 ? Math.sin(Math.PI * Math.pow(pyT / 0.36, 0.6)) : 0; /* a parry: you lean in and bounce forward (Nutty 2026-11-19) */
-      cam.position.copy(eye).add(new THREE.Vector3(dx * (CAM_LEAD + pyK * 0.2), -pyK * 0.05, dz * (CAM_LEAD + pyK * 0.2)));
+      { const pyL = pyK * (this.fpNow ? 0.12 : 1); /* (first person, critic review 9: the eye leaned 0.2 m in past the weapon it holds, which slid 27% of the view to the right and swelled to fill it; through the eyes the lean is a nod of 2 cm) */ cam.position.copy(eye).add(new THREE.Vector3(dx * (CAM_LEAD + pyL * 0.2), -pyL * 0.05, dz * (CAM_LEAD + pyL * 0.2))); }
       // Looking through a scope: the weapon model would only block the view.
       const wm = p.model.userData.weapon;
       if (wm) { wm.visible = true; this.ghostSights(wm, wpn.adsHide ? ads : 0); } // sights, red dots and scopes stay solid: you look through them

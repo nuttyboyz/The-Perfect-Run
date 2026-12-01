@@ -434,8 +434,9 @@ export class FX {
   /* The first-person tip trail (critic round 5): a thin line along the path the blade's TIP has taken over the last 4 frames, turned to face
      the eye, so a blade that is edge-on and a few pixels wide still reads as it cuts. p = the tip in the world, once a frame while the cut is
      under way, taken after the camera is placed. Additive, at most 30% white at its head and nothing at its tail: never a band. */
-  tipTrail(p) {
+  tipTrail(p, gone) {
     let s = this.swipes.get('__tip');
+    if (gone) { if (s) s.pts.length = 0; return; } /* (the tip has left the view: what is left of its line goes with it; lingering for 6 frames with no weapon in sight, it read as the weapon itself gone thin and pale: critic review 8, Lucille overhead f26-30) */
     if (!s) { s = this.swipeFree.pop() || this.makeSwipe(); s.pts.length = 0; this.swipes.set('__tip', s); }
     s.tip = true; s.k = 1; s.life = 6 / 60; s.color = _WHITE;
     const n = s.pts.length, last = s.pts[n - 1]; if (last && this.time - last.at > 0.05) s.pts.length = 0;
@@ -807,6 +808,16 @@ export class FX {
     for (const t of [TX.bloodDecal(), TX.bloodFanDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
   }
 
+  /* Steel on steel at a perfect parry (critic review 9): white-yellow streaks thrown both ways along the edges and a few straight up, from the point
+     where the weapons cross, and a small short light. The plain metal hit's light, half a metre from the eye, lit the hilt until it bloomed. */
+  parrySpark(p, dir) {
+    const dx = dir[0], dy = dir[1], dz = dir[2];
+    /* (gspark: the plain spark system fades out within 4 m of the eye, so half a metre off it drew nothing. Each spark is 6 points laid back along its own flight: a streak) */
+    for (let i = 0; i < this.n(16); i++) { const sgn = i % 3 === 0 ? -1 : 1, sp = rnd(4, 10), v = rv(1.6); v[0] += dx * sp * sgn; v[1] += dy * sp * 0.5 + rnd(0.3, 3.5); v[2] += dz * sp * sgn; const life = rnd(0.12, 0.26), s0 = rnd(0.035, 0.06);
+      for (let j = 0; j < 6; j++) { const u = j * 0.003; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.08), s0: s0 * (1 - j * 0.13), s1: 0.008, c0: [1, 0.98, 0.82, 1 - j * 0.14], c1: [1, 0.82, 0.25, 0], g: 12, drag: 1.2 }); } }
+    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.07, s0: 0.22, s1: 0.05, c0: [1, 0.97, 0.85, 0.9], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross) */
+    this.flash(p, 0xfff2c8, 1.6, 0.06, 1.5);
+  }
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
     const dx = dir[0], dy = dir[1], dz = dir[2];
     if (mat === 'ghost') {
@@ -843,6 +854,8 @@ export class FX {
       const gk = blunt ? 1.5 : 0.6; /* (critic review 6: the big soft gout read as the whole body tinted red. A blade now throws a small one and a line of bright drops along the cut; a blunt weapon keeps a burst about a tenth of the view wide) */
       this.gout.emit({ p: [p[0], p[1], p[2]], v: [dx * 1.6, dy * 1.2 + 0.2, dz * 1.6], life: bl, t0: 0.12, s0: 0.22 * w * gk, s1: 0.34 * w * gk, c0: [c[0] * 1.4, c[1], c[2], blunt ? 0.85 : 0.6], c1: [c[0] * 0.8, c[1], c[2], 0], rotV: rnd(-3, 3) });
       this.gout.emit({ p: [p[0] + dx * 0.05, p[1] + dy * 0.05, p[2] + dz * 0.05], v: [dx * 3.2, dy * 2.4 + 0.3, dz * 3.2], life: bl * 1.15, t0: 0.12, s0: 0.12 * w * gk, s1: 0.26 * w * gk, c0: [c[0] * 1.1, c[1], c[2], 0.7], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-3, 3) });
+      /* the spray (critic review 9): a line of blood thrown along the blade's way, half a metre long as it leaves the wound and a little longer as it goes (12-15% of the view's width at sword's length), there for 8 frames */
+      for (let i = 0; i < 9; i++) { const u = 0.03 + 0.058 * i, sv = 1.2 + 0.2 * i, sz = (0.17 - 0.009 * i) * w; this.gout.emit({ p: [p[0] + dx * u + rnd(-0.015, 0.015), p[1] + dy * u + rnd(-0.015, 0.015), p[2] + dz * u + rnd(-0.015, 0.015)], v: [dx * sv, dy * sv - 0.3, dz * sv], life: 0.14, t0: 0.08, s0: sz, s1: sz * 1.5, c0: [c[0] * 1.25, c[1], c[2], 0.95], c1: [c[0] * 0.7, c[1], c[2], 0], rotV: rnd(-4, 4) }); }
       for (let i = 0; i < 16; i++) { const sp = rnd(1.5, 7.5), v = rv(0.6); v[0] += dx * sp; v[1] += dy * sp * 0.9 + rnd(0, 0.8); v[2] += dz * sp; /* (16 bright drops strung out along the cut) */
         this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.1, 0.2), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [Math.min(1, c[0] * 1.8), c[1] * 1.6, c[2] * 1.4, 1], c1: [c[0] * 1.1, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
     }
