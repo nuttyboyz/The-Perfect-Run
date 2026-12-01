@@ -262,6 +262,15 @@ MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.6, lucille: 0.49, 
 (MOVES.overhead.fpwX || (MOVES.overhead.fpwX = {})).machete = {"lim":3,"bi":[0.238,0.793,0.995],"from":[0,0.238]};
 (MOVES.overhead.fpwX || (MOVES.overhead.fpwX = {})).lucille = {"lim":3,"bi":[0.267,0.6,0.778],"from":[0,0.267]};
 (MOVES.overhead.fpwX || (MOVES.overhead.fpwX = {})).fireaxe = {"lim":3,"bi":[0.263,0.526,0.667],"from":[0,0.263]};
+/* Critic review 8: the wind-up hands were too close to the eye (the sword slashR at frame 5, the fire axe slashR at frame 16, Lucille: a fist and
+   forearm 0.29-0.32 m from the camera, 70-86% across the view). Through the wind-up the grip is carried d metres further right and dz metres further
+   from the eye, full until phase a and back on the cut's own path by phase b, before the blow lands: the hands wait at the right edge of the view
+   (past 80% across) and come in with the cut. The blade's direction keys are untouched. Checked with tools/look armcov9.js. */
+{ const sm = (x, a, b) => { x = Math.max(0, Math.min(1, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const out = (K, d, dz, a, b) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = 1 - sm(r[0], a, b); return [r[0], +(r[1] + d * w).toFixed(4), r[2], +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
+  const W = globalThis.__windOut || { sword: [0.2, 0.07, 0.25, 0.4], fireaxe: [0.17, 0.07, 0.3, 0.39], lucille: [0.14, 0.07, 0.27, 0.385], lucilleOh: [0.2, 0.07, 0.38, 0.49] };
+  MOVES.slashR.fpw.sword = out(MOVES.slashR.fpw.sword, ...W.sword); MOVES.slashR.fpw.fireaxe = out(MOVES.slashR.fpw.fireaxe, ...W.fireaxe);
+  MOVES.slashR.fpw.lucille = out(MOVES.slashR.fpw.lucille, ...W.lucille); MOVES.overhead.fpw.lucille = out(MOVES.overhead.fpw.lucille, ...W.lucilleOh); }
 const fpOf = (src, remap) => ({ fe: FPK[src].fe, fp: (FPK[src].fpOld || FPK[src].fp).map((r) => [remap ? remap(r[0]) : r[0], ...r.slice(1)]), cam: FPK[src].cam.map((r) => [remap ? remap(r[0]) : r[0], ...r.slice(1)]) });
 Object.assign(MOVES.lash, fpOf('overhead')); /* (the whip keeps the old overhead keys, fpOld: its crack has no free wrist) */ Object.assign(MOVES.sidelash, fpOf('slashR')); /* (the chainsaw keeps its own first-person view: its body is too big to be drawn back across the screen like a blade) */ /* the fencing lunge is seen through the same first-person thrust */
 export function sampleFP(mv, t, out = {}, hold = '', wid = '') { const k = (wid && mv.fpw && mv.fpw[wid]) || (hold && mv['fp' + hold]) || mv.fp; /* (a move may carry its own path for a hold: fp1 for a one-handed weapon, where the single wrist turns the blade differently from two fists on a hilt; fpH for a hafted two-hander (bat, axe), its lower hand at the butt and the upper one up the shaft; fpw[weapon id] for one weapon whose own grip and length want their own path) */ out.x = mono(k, 1, t); out.y = mono(k, 2, t); out.z = mono(k, 3, t); out.bx = mono(k, 4, t); out.by = mono(k, 5, t); out.bz = mono(k, 6, t); return out; }
