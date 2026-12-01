@@ -348,7 +348,7 @@ export class MobView {
         this.model.worldToLocal(lp); B.position.x = lp.x * k; B.position.z = lp.z * k; B.position.y += (lp.y - B.position.y) * k; }
       else if (B.position.x || B.position.z) { B.position.x = 0; B.position.z = 0; } }
     setBar(this.bar, this.hp, camera, this.mini || this.echo || bd < 30 || (this.hp < 0.999 && bd < 55));
-    { const B = this.bar; if (this._barSX === undefined) { this._barSX = B.scale.x; this._barSY = B.scale.y; } const W = B.userData.width || 1, f = Math.min(1, Math.max(this._barD < bd ? 0.05 : 0.25, 0.1 * (this._barD ?? bd ?? 0) / W)); /* (_barD: the bar's own distance when it rides a head that leans in closer than the feet) */ B.scale.x = this._barSX * f; B.scale.y = this._barSY * Math.max(0.6, f); } /* (never wider than about 80 px on a 1600 px screen: close up in first person the bar covered faces, outside critic 2026-11-30) */
+    { const B = this.bar; if (this._barSX === undefined) { this._barSX = B.scale.x; this._barSY = B.scale.y; } const W = B.userData.width || 1, f = Math.min(1, Math.max(this._barD < bd ? 0.02 : 0.25, 0.1 * (this._barD ?? bd ?? 0) / W)); /* (_barD: the bar's own distance when it rides a head that leans in closer than the feet) */ B.scale.x = this._barSX * f; B.scale.y = this._barSY * Math.max(0.6, f); } /* (never wider than about 80 px on a 1600 px screen: close up in first person the bar covered faces, outside critic 2026-11-30) */
     if (this.mini) {
       if (Math.random() < 0.18) fx.glow.emit({ p: [this.x + (Math.random() - 0.5) * 2, this.y + 0.1, this.z + (Math.random() - 0.5) * 2], v: [0, 1.4, 0], life: 0.8, s0: 0.9, s1: 0.2, c0: [1, 0.8, 0.3, 0.5], c1: [1, 0.55, 0.1, 0] });
     }
