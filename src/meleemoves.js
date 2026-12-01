@@ -225,7 +225,7 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
 MOVES.slashR.fpHit = { sword: 0.413, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.398, warhammer: 0.35, sledge: 0.31 };
 MOVES.slashL.fpHit = { sword: 0.45, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.43 };
-MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.6, lucille: 0.49, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
+MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.62, lucille: 0.49, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,
    chest 50%w 56%h). Each weapon's swing now winds up off screen (slashR: the tip past the right edge near the top, the hands up; overhead: the head above the
    top edge, the hands at about 40% of the height), crosses the view in 4-5 frames onto the body at the hit, is held there the 2 hold frames, then is gone:
@@ -270,7 +270,16 @@ MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.6, lucille: 0.49, 
   const out = (K, d, dz, a, b) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = 1 - sm(r[0], a, b); return [r[0], +(r[1] + d * w).toFixed(4), r[2], +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
   const W = globalThis.__windOut || { sword: [0.2, 0.07, 0.25, 0.4], fireaxe: [0.17, 0.07, 0.3, 0.39], lucille: [0.14, 0.07, 0.27, 0.385], lucilleOh: [0.2, 0.07, 0.38, 0.49] };
   MOVES.slashR.fpw.sword = out(MOVES.slashR.fpw.sword, ...W.sword); MOVES.slashR.fpw.fireaxe = out(MOVES.slashR.fpw.fireaxe, ...W.fireaxe);
-  MOVES.slashR.fpw.lucille = out(MOVES.slashR.fpw.lucille, ...W.lucille); MOVES.overhead.fpw.lucille = out(MOVES.overhead.fpw.lucille, ...W.lucilleOh); }
+  MOVES.slashR.fpw.lucille = out(MOVES.slashR.fpw.lucille, ...W.lucille); MOVES.overhead.fpw.lucille = out(MOVES.overhead.fpw.lucille, ...W.lucilleOh);
+  /* Critic review 9: on the katana and machete overheads the blade came down with no arm in sight (the hands 15-30% of the view below its bottom edge on the
+     hit and hold frames), and after a Lucille overhead the bat was gone below the view from f24 to f29. Round the blow the grip is carried dz metres further
+     from the eye and dy higher (in from phase a0-a1, out again b0-b1): the arms reach out into the cut and the forearm stays in the lower right of the view. */
+  const reach = (K, dz, dy, a0, a1, b0, b1) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = sm(r[0], a0, a1) * (1 - sm(r[0], b0, b1)); return [r[0], r[1], +(r[2] + dy * w).toFixed(4), +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
+  const RW = globalThis.__reach || { katana: [0.2, 0.02, 0.44, 0.53, 0.6, 0.7], machete: [0.12, 0.11, 0.48, 0.57, 0.64, 0.74], lucille: [0.2, 0.08, 0.4, 0.47, 0.62, 0.72] };
+  for (const w of ['katana', 'machete', 'lucille']) MOVES.overhead.fpw[w] = reach(MOVES.overhead.fpw[w], ...RW[w]);
+  /* Critic review 9: after the fire axe slashR no weapon was in sight from f26 to f47. The way back under the bottom edge is run in 5 frames instead of 13
+     (its three keys at 0.56, 0.64 and 0.72 moved to 0.525, 0.552 and 0.58), so the axe is rising into the ready stance from below by f33. */
+  { const RT = globalThis.__faBack || { 0.56: 0.525, 0.64: 0.552, 0.72: 0.58 }; MOVES.slashR.fpw.fireaxe = MOVES.slashR.fpw.fireaxe.map((r) => (RT[r[0]] ? [RT[r[0]], ...r.slice(1)] : r)); } }
 const fpOf = (src, remap) => ({ fe: FPK[src].fe, fp: (FPK[src].fpOld || FPK[src].fp).map((r) => [remap ? remap(r[0]) : r[0], ...r.slice(1)]), cam: FPK[src].cam.map((r) => [remap ? remap(r[0]) : r[0], ...r.slice(1)]) });
 Object.assign(MOVES.lash, fpOf('overhead')); /* (the whip keeps the old overhead keys, fpOld: its crack has no free wrist) */ Object.assign(MOVES.sidelash, fpOf('slashR')); /* (the chainsaw keeps its own first-person view: its body is too big to be drawn back across the screen like a blade) */ /* the fencing lunge is seen through the same first-person thrust */
 export function sampleFP(mv, t, out = {}, hold = '', wid = '') { const k = (wid && mv.fpw && mv.fpw[wid]) || (hold && mv['fp' + hold]) || mv.fp; /* (a move may carry its own path for a hold: fp1 for a one-handed weapon, where the single wrist turns the blade differently from two fists on a hilt; fpH for a hafted two-hander (bat, axe), its lower hand at the butt and the upper one up the shaft; fpw[weapon id] for one weapon whose own grip and length want their own path) */ out.x = mono(k, 1, t); out.y = mono(k, 2, t); out.z = mono(k, 3, t); out.bx = mono(k, 4, t); out.by = mono(k, 5, t); out.bz = mono(k, 6, t); return out; }
