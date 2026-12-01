@@ -306,6 +306,22 @@ export function bloodDecal() {
   });
 }
 
+/* A fan of blood thrown along the ground by a killing blow (critic review 7): it opens out from the left edge (u = 0) along +u, a wedge of
+   about 30 degrees, streaks drawn out the way it was thrown, thick near the body and breaking into drops toward the far end. */
+export function bloodFanDecal() {
+  const n = makeNoise(57, 6);
+  return sprite('bloodfan', 256, (u, v, o) => {
+    const x = u, y = v - 0.5, ang = Math.atan2(y, Math.max(1e-3, x)), r = Math.hypot(x, y);
+    const wedge = clamp01((0.3 - Math.abs(ang)) / 0.1 + (n.fbm(u * 3, v * 3, 3) - 0.5) * 0.7);
+    const streak = clamp01(n.fbm(ang * 26 + 7, r * 2.2, 3) * 2.1 - 0.62); /* (long streaks along the throw: the noise runs slowly with distance, fast across) */
+    const core = clamp01(1.05 - r * 1.15), drops = Math.pow(clamp01(n.ridged(u * 18, v * 18, 2) - 0.55) * 3, 2) * clamp01(1.1 - r);
+    const a = clamp01(wedge * (0.75 * core + 0.75 * streak) + drops * clamp01(wedge * 1.6 - 0.1)) * clamp01(x * 10);
+    const wet = clamp01(core * 1.3);
+    o[0] = 0.2 + wet * 0.28; o[1] = 0.012; o[2] = 0.02 + wet * 0.02;
+    o[3] = a * 0.95;
+  });
+}
+
 export function frostDecal() {
   const n = makeNoise(41, 8);
   return sprite('frost', 256, (u, v, o) => {

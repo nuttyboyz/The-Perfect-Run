@@ -2539,7 +2539,7 @@ export class LocalPlayer {
           if (g.fpNow && g.camera) { const cam = g.camera, fw = new THREE.Vector3(0, 0, -1).applyQuaternion(cam.quaternion), up = new THREE.Vector3(0, 1, 0).applyQuaternion(cam.quaternion); cp = cam.position.clone().addScaledVector(fw, 0.85).addScaledVector(up, 0.07).toArray(); } /* (through the eyes: where the blades meet in the picture, just above the middle of the view, critic round 4) */
           g.fx.meleeHit(cp, [-dz / dl, 0.25, dx / dl], 1.4, 'metal'); } /* (white-orange sparks where the blades meet, between you and the attacker: critic round 3) */ }
       /* (no ring: it read as an opaque cream band after every parry, critic round 4; the sparks where the blades meet carry it) */
-      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18);
+      g.audio.play('clang', 1.2); g.audio.play('deflect', 1); g.shake(0.18); g._parryAt = g.now + 1e-4; /* (the view kick, game.js camera: from the next frame) */
       this.fireCd = 0; this.meleeT = 0; this.hitStop = 0; /* (your weapon is free at once: the counter is yours) */
       if (g.flashScreen) g.flashScreen(0.18);
       g.ui.damageNumber(g.project(c), 'PARRY', 'crit');

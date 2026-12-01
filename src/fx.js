@@ -804,7 +804,7 @@ export class FX {
   /* The ground marks' textures are painted on first use (a 256 px noise picture: ~40 ms) and then sent to the GPU on the first frame that draws
      one: both landed on the first blade hit of a session (headshot check 2026-11-30). Done up front instead, from game.js with the first enemy. */
   warmTextures(R) {
-    for (const t of [TX.bloodDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
+    for (const t of [TX.bloodDecal(), TX.bloodFanDecal(), TX.scorchDecal()]) { try { if (R && R.initTexture) R.initTexture(t); } catch (e) { /* drawn cold */ } }
   }
 
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
@@ -860,6 +860,12 @@ export class FX {
     }
   }
 
+  /* A killing blow throws a fan of blood along the ground past the body (critic review 7), the way the blow went: about 0.6 m long and
+     0.3-0.4 m across at its far end, starting at the body's feet. */
+  bloodFan(p, dir, k = 1) {
+    const dl = Math.hypot(dir[0], dir[2]); if (dl < 0.2) return; const dx = dir[0] / dl, dz = dir[2] / dl, L = 0.55 + 0.12 * Math.min(1.6, k), o = 0.12;
+    this.decal([p[0] + dx * (o + L * 0.5), 0, p[2] + dz * (o + L * 0.5)], TX.bloodFanDecal(), L, 18, { opacity: 0.95, color: 0xa89898, lit: true, rot: Math.atan2(-dz, dx) });
+  }
   /* A chainsaw in a body (critic round 5: it bit with nothing to show for it). Called on every tick the chain is cutting: flesh throws a rooster
      tail of blood up and back off the top of the bar; plate and bone throw a shower of sparks. dir = the way the bar is travelling. */
   toEye(p, d) { const c = this.camera.getWorldPosition(_sw5), x = c.x - p[0], y = c.y - p[1], z = c.z - p[2], l = Math.hypot(x, y, z) || 1, k = Math.min(d, l * 0.45) / l; return [p[0] + x * k, p[1] + y * k, p[2] + z * k]; }

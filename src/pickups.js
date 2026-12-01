@@ -105,7 +105,7 @@ export class HealthPickups {
   dropCoins(x, z, amount, n = 1) {
     const g = this.game;
     if (!g.world || amount <= 0) return;
-    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.1, 0.1, 0.022, 16).rotateX(Math.PI / 2) /* (a coin the size of a coin: at 0.4 m across, spinning at chest height, they read as flat yellow plates, outside critic round 3) */);
+    const cg = (this._cg = this._cg || new THREE.CylinderGeometry(0.065, 0.065, 0.016, 16).rotateX(Math.PI / 2) /* (a coin the size of a coin: at 0.4 m across, spinning at chest height, they read as flat yellow plates, outside critic round 3; 13 cm and a softer shine, critic review 7: the kill drop must stay under 3% of the view's width) */);
     const cm = this.coinMat(0);
     n = Math.max(1, Math.min(n, amount));
     const each = Math.floor(amount / n), extra = amount - each * n;
@@ -124,7 +124,7 @@ export class HealthPickups {
     this._mats = this._mats || {};
     if (!this._mats[tier]) {
       const c = [[0xffc83a, 0xff9a10], [0x4cff6a, 0x12b83a], [0xff3b30, 0xc0100a]][tier];
-      this._mats[tier] = new THREE.MeshStandardMaterial({ color: c[0], emissive: c[1], emissiveIntensity: 0.45, metalness: 0.8, roughness: 0.3 }); /* (0.45, was 1.1: the bloom turned each into a glowing disc) */
+      this._mats[tier] = new THREE.MeshStandardMaterial({ color: c[0], emissive: c[1], emissiveIntensity: 0.3, metalness: 0.8, roughness: 0.3 }); /* (0.3, was 1.1 then 0.45: the bloom turned each into a glowing disc) */
     }
     return this._mats[tier];
   }
@@ -163,7 +163,7 @@ export class HealthPickups {
     this.game.scene.remove(k.m);
     if (!p) return;
     p.pc += k.val; g.runStats.pcEarned += k.val; if (g.dailyOn && g.dailyOn()) Dailies.add('pc', k.val);
-    if (!quiet) { g.audio.play('coin', 0.5); g.ui.coinPop(k.val); g.fx.glow.emit({ p: [k.x, k.y + 1, k.z], life: 0.3, s0: 1.1, s1: 0.2, c0: [1, 0.9, 0.4, 1], c1: [1, 0.7, 0.2, 0] }); }
+    if (!quiet) { g.audio.play('coin', 0.5); g.ui.coinPop(k.val); g.fx.glow.emit({ p: [k.m.position.x, k.m.position.y, k.m.position.z], life: 0.2, s0: 0.09, s1: 0.03, c0: [1, 0.9, 0.4, 0.8], c1: [1, 0.7, 0.2, 0] }); } /* (a small spark where the coin is, critic review 7: the old 1.1 m glow at eye height read as a big soft gold blob in the middle of the view, bigger than the gore) */
   }
 
   updateCoins(dt) {
