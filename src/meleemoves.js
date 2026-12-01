@@ -223,7 +223,7 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
    closest to the chest of a target 1.7 m off at the crosshair, measured in the running game with the swing passing through an unstruck target
    (tools: holdkick.js ghost). Only the first-person view uses these (player.js); third person keeps each move's own hit. */
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
-MOVES.slashR.fpHit = { sword: 0.413, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.398, warhammer: 0.35, sledge: 0.31 };
+MOVES.slashR.fpHit = { sword: 0.413, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.3905, warhammer: 0.35, sledge: 0.31 };
 MOVES.slashL.fpHit = { sword: 0.45, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.43 };
 MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.62, lucille: 0.49, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,
@@ -277,6 +277,8 @@ MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.62, lucille: 0.49,
   const reach = (K, dz, dy, a0, a1, b0, b1) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = sm(r[0], a0, a1) * (1 - sm(r[0], b0, b1)); return [r[0], r[1], +(r[2] + dy * w).toFixed(4), +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
   const RW = globalThis.__reach || { katana: [0.2, 0.02, 0.44, 0.53, 0.6, 0.7], machete: [0.12, 0.11, 0.48, 0.57, 0.64, 0.74], lucille: [0.2, 0.08, 0.4, 0.47, 0.62, 0.72] };
   for (const w of ['katana', 'machete', 'lucille']) MOVES.overhead.fpw[w] = reach(MOVES.overhead.fpw[w], ...RW[w]);
+  /* Critic review 9: on the fire axe slashR the head went behind the enemy as it landed. Round the blow the grip is held nearer the eye, so the head comes across in front of the body. */
+  MOVES.slashR.fpw.fireaxe = reach(MOVES.slashR.fpw.fireaxe, ...(globalThis.__faNear || [-0.14, 0.03, 0.33, 0.37, 0.41, 0.45]));
   /* Critic review 9: after the fire axe slashR no weapon was in sight from f26 to f47. The way back under the bottom edge is run in 5 frames instead of 13
      (its three keys at 0.56, 0.64 and 0.72 moved to 0.525, 0.552 and 0.58), so the axe is rising into the ready stance from below by f33. */
   { const RT = globalThis.__faBack || { 0.56: 0.525, 0.64: 0.552, 0.72: 0.58 }; MOVES.slashR.fpw.fireaxe = MOVES.slashR.fpw.fireaxe.map((r) => (RT[r[0]] ? [RT[r[0]], ...r.slice(1)] : r)); } }
