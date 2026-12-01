@@ -277,6 +277,8 @@ MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.62, lucille: 0.49,
   const reach = (K, dz, dy, a0, a1, b0, b1) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = sm(r[0], a0, a1) * (1 - sm(r[0], b0, b1)); return [r[0], r[1], +(r[2] + dy * w).toFixed(4), +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
   const RW = globalThis.__reach || { katana: [0.2, 0.02, 0.44, 0.53, 0.6, 0.7], machete: [0.12, 0.11, 0.48, 0.57, 0.64, 0.74], lucille: [0.2, 0.08, 0.4, 0.47, 0.62, 0.72] };
   for (const w of ['katana', 'machete', 'lucille']) MOVES.overhead.fpw[w] = reach(MOVES.overhead.fpw[w], ...RW[w]);
+  /* Critic review 9: in the Lucille slashL wind-up (f12-18) both forearms lay over the enemy's chest. The grip waits further left and lower, and is back on the cut's path as it lands. */
+  { const LW = globalThis.__lucL || [-0.18, 0.05, 0.36, 0.43, -0.09]; MOVES.slashL.fpw.lucille = reach(out(MOVES.slashL.fpw.lucille, LW[0], LW[1], LW[2], LW[3]), 0, LW[4], 0.2, 0.25, LW[2], LW[3]); }
   /* Critic review 9: on the fire axe slashR the head went behind the enemy as it landed. Round the blow the grip is held nearer the eye, so the head comes across in front of the body. */
   MOVES.slashR.fpw.fireaxe = reach(MOVES.slashR.fpw.fireaxe, ...(globalThis.__faNear || [-0.14, 0.03, 0.33, 0.37, 0.41, 0.45]));
   /* Critic review 9: after the fire axe slashR no weapon was in sight from f26 to f47. The way back under the bottom edge is run in 5 frames instead of 13
