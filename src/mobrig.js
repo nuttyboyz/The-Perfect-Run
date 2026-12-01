@@ -1268,7 +1268,7 @@ export function thumbFit(G, root, sd, meshes, wid) {
 }
 let _wingGeo = {};
 
-const KN_SINK = globalThis.__knSink ?? 0.08, KN_SLT = globalThis.__knSlt ?? 0.12;
+const KNOCK_HOLD = globalThis.__knockHold ?? 1 / 60, KN_SINK = globalThis.__knSink ?? 0.08, KN_SLT = globalThis.__knSlt ?? 0.12;
 const RC_SIDE_W = globalThis.__rcSideW ?? 0.55, RC_SIDE_SP = globalThis.__rcSideSp ?? 2, RC_SIDE_E = globalThis.__rcSideE ?? 0.75, FR_CAP = globalThis.__frCap ?? 0.3; /* (critic review 11: a body that lived through a katana or machete slashR bent 50-55 degrees sideways, peaking 10 frames after the blow: the recorded side flinch (weighted 0.9) on top of the spring's own 30-degree side bend. The side flinches now play at 0.55, twice as fast, and fade to a quarter between 3 and 9 frames after the blow, so the bend peaks about 3 frames after the blow and is mostly gone by 10; the spring bends at most 0.3 rad at the lower chest) */
 export class MobRig {
   // Close the right hand into a fist round a grip: each finger joint is turned toward the palm about the knuckle line, the thumb
@@ -2180,7 +2180,7 @@ export class MobRig {
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
       this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); if (this.kneel && this.dk === 'slump' && this.dQuick) this.fallT = 0.5; else this.kneel = false; this.aimFall(); } }
     this.dieT += dt;
-    const dk = this.dk, hold = this.dQuick ? DIE_TUNE.buckle : dk === 'fold' ? 0.3 : 0; /* (quick falls, critic review 6: the knees buckle for 5 frames, the body carried along the blow, before it goes over: hit to flat in 18-24 frames, it read as under 10) */ /* (a thrust: held on the point first) */
+    const dk = this.dk, hold = this.dQuick ? (dk === 'knock' ? KNOCK_HOLD : DIE_TUNE.buckle) : dk === 'fold' ? 0.3 : 0; /* (critic review 11: a body knocked over by a heavy blow (Lucille) slid away upright through the 5-frame buckle; it goes over from the 2nd frame: the trunk is past 20 degrees by hit+4 and 45 by hit+8) */ /* (quick falls, critic review 6: the knees buckle for 5 frames, the body carried along the blow, before it goes over: hit to flat in 18-24 frames, it read as under 10) */ /* (a thrust: held on the point first) */
     const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
     // gravity-like topple: eases in, then a damped rebound after the impact
     const e = this.dQuick ? 1 - Math.pow(1 - p, 2.2) : p * p * (1.5 - 0.5 * p); /* (quick: thrown over by the blow, fastest at the start; the trunk is past 45 degrees in 6 frames) */
