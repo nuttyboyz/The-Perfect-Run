@@ -140,7 +140,7 @@ export class Gore {
     this.poolG = ragged(40, 0.32, 0.7);
     // chunks: a burst head or a limb blown off by a gun throws gobbets of flesh and bone; one draw call, fixed pool, coloured per slot up front
     this.chunkM = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, metalness: 0, envMapIntensity: 0.12 }); /* (critic review 10: glossy beans at 0.38 and 0.5) */ /* (critic round 4: dark meat with a wet highlight) */ this.chunks = new THREE.InstancedMesh(lump(), this.chunkM, MAX_CHUNKS); /* (matte: the shared flesh material made them glossy jelly beans) */ this.chunks.count = 0; this.chunks.visible = false; this.chunks.frustumCulled = false; this.scene.add(this.chunks);
-    this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0xc4b49a : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
+    this.C = []; for (let i = 0; i < MAX_CHUNKS; i++) { this.C.push({ on: false, p: V(), v: V(), ax: V(1, 0, 0), q: new THREE.Quaternion(), sc: V(), r: 0, t: 0, rest: false }); this.chunks.setColorAt(i, _c.setHex(i % 5 === 0 ? 0x4e0f0c : i % 3 === 0 ? 0x3a0806 : 0x6e2219)); }
     this.chunks.instanceColor.needsUpdate = true; this.cN = 0;
   }
   on() { return this.g.settings.gore !== false; }
@@ -313,7 +313,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0xd8cbb0 : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */
+        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0x4e0f0c : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
