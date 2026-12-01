@@ -2046,6 +2046,30 @@ export class MobRig {
      guard, 55% across and 45% down the view), that last swing pose is put back with the upper arms turned so the middle of its blade lies on that
      line, and held for 2 frames: the blade is seen on the guard where the sparks are. Over the next 6 frames the weapon arm is thrown 30 degrees
      back, up and away from the player, and from there it eases into the open pose over 10 more. */
+  /* Turn the weapon arm (and the other upper arm with it) so the middle of the blade lies on a line of sight (ray.o, ray.d), by the fraction k of the way; then
+     turn the arm about the line from shoulder to blade-middle so the tip points as far from the eye as it can (critic review 10: aimed at the guard the
+     weapon came point-first at the lens, a wedge over 10-30% of the screen). Works on the pose as it stands; world matrices of the arm must be current. */
+  aimArm(ray, k) {
+    const N = this.bn; if (!(k > 0) || !this.wpnAxis() || !this.wpnTip) return;
+    const Sv = _dsv[0], M = _dsv[1], TG = _dsv[2], AX = _dsv[3], hp = _dsv[4];
+    const o = ray.o, d = ray.d, ps = this._aimPush || (this._aimPush = new THREE.Vector3()), dl = Math.hypot(d.x, d.z) || 1, hx = d.x / dl, hz = d.z / dl, rsc = this.root.scale.x || 1, yw = this.root.rotation.y; ps.set(0, 0, 0);
+    const back = (m) => { const sh = m / rsc, wx = hx * sh, wz = hz * sh, lx = wx * Math.cos(yw) - wz * Math.sin(yw), lz = wx * Math.sin(yw) + wz * Math.cos(yw); ps.x += lx; ps.z += lz; this.pivot.position.x += lx; this.pivot.position.z += lz; this.pivot.updateMatrixWorld(true); }; /* (the whole body set m metres back along the ground, away from the eye) */
+    let Lm = 0, t0 = 0, h2 = 0;
+    const geo = () => { Sv.setFromMatrixPosition(N.rua.matrixWorld); hp.setFromMatrixPosition(N.rh.matrixWorld); M.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld).sub(hp).multiplyScalar(0.55).add(hp); Lm = M.distanceTo(Sv); t0 = (Sv.x - o.x) * d.x + (Sv.y - o.y) * d.y + (Sv.z - o.z) * d.z; TG.copy(o).addScaledVector(d, t0); h2 = Lm * Lm - TG.distanceToSquared(Sv); };
+    geo();
+    if (Lm * Lm - h2 >= (Lm + 0.5) * (Lm + 0.5)) return; /* (an attacker whose blade would fall more than half a metre short of that line keeps the pose it struck in) */
+    if (h2 > 0 && t0 - Math.sqrt(h2) < 0.8) { back((0.8 - (t0 - Math.sqrt(h2))) * k); geo(); } /* (a body so close that its blade would meet that line nearer than 0.8 m from the eye steps back first: aimed from where it stood, the weapon ran on past the guard and lay across the lower view as a slab) */
+    TG.copy(o).addScaledVector(d, h2 > 0 ? t0 - Math.sqrt(h2) : t0); /* (where the blade's middle can reach that line, on the player's side of the shoulder) */
+    M.sub(Sv).normalize(); TG.sub(Sv).normalize(); AX.crossVectors(M, TG); const sn = AX.length(), an = Math.atan2(sn, M.dot(TG));
+    if (sn > 1e-5 && an > 1e-3) { AX.multiplyScalar(an * k / sn); rotVec(N.rua, AX.x, AX.y, AX.z); chain(N.rfa, N.rh); if (N.lua) { rotVec(N.lua, AX.x, AX.y, AX.z); chain(N.lfa); } }
+    /* the twist: about the shoulder-to-middle line, the tip is carried round to where it is furthest along the line of sight */
+    Sv.setFromMatrixPosition(N.rua.matrixWorld); hp.setFromMatrixPosition(N.rh.matrixWorld); const tip = TG.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld); M.copy(tip).sub(hp).multiplyScalar(0.55).add(hp);
+    const ax = AX.copy(M).sub(Sv).normalize(), v = tip.sub(M), vp = hp.copy(v).addScaledVector(ax, -v.dot(ax)), dp = M.set(d.x, d.y, d.z).addScaledVector(ax, -(d.x * ax.x + d.y * ax.y + d.z * ax.z));
+    if (vp.lengthSq() > 1e-5 && dp.lengthSq() > 1e-5) { const th = Math.atan2(_dsv[0].crossVectors(vp, dp).dot(ax), vp.dot(dp)) * k; if (Math.abs(th) > 1e-3) { rotVec(N.rua, ax.x * th, ax.y * th, ax.z * th); chain(N.rfa, N.rh); } }
+    /* and no part of the weapon within 0.6 m of the eye: the whole body is set back along the line of sight by what is missing (the lunge itself brought the weapon to 0.2-0.4 m) */
+    { hp.setFromMatrixPosition(N.rh.matrixWorld); const tp = TG.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld); let need = 0; for (let i = 0; i <= 6; i++) { const q = _dsv[0].copy(hp).lerp(tp, i / 6).sub(o), al = q.x * hx + q.z * hz, pr = q.lengthSq() - al * al; if (pr < 0.36) need = Math.max(need, Math.sqrt(0.36 - pr) - al); } /* (how far along the ground, away from the eye, each point must go to stand 0.6 m off) */
+      if (need > 1e-3) back(need * k); }
+  }
   parryLock(st, u) {
     const N = this.bn; if (!N.rua || !N.rh) return;
     if (!this._akA) { const seen = new Set(); this._akA = []; this.b.forEach((bn) => { if (bn && bn.isBone && !seen.has(bn)) { seen.add(bn); this._akA.push(bn); } }); this._akArm = new Set([N.lsh, N.lua, N.lfa, N.rsh, N.rua, N.rfa, N.rh]); this._akHip = this.b.get('Hips') || null; }
@@ -2053,6 +2077,8 @@ export class MobRig {
     if (u >= 0 && this.lod < 2) { /* the whole pose it swings in, kept from frame to frame: every bone, where the hips ride, and the lunge */
       const S = this._akS || (this._akS = { q: A.map(() => new THREE.Quaternion()), pp: new THREE.Vector3(), pq: new THREE.Quaternion(), hp: new THREE.Vector3() });
       for (let i = 0; i < n; i++) S.q[i].copy(A[i].quaternion); S.pp.copy(piv.position); S.pq.copy(piv.quaternion); if (hip) S.hp.copy(hip.position); this._akQ = S; this._akN = this.poseN | 0; }
+    /* The last four frames of a swing at a player who is guarding in first person (views.js leaves guardRay): the weapon is steered toward the guard, a quarter more each frame, so that if the blow is parried the hand is already nearly there (critic review 10: it jumped 25-45% of the view between P-1 and P) */
+    if (u >= 0 && this.lod < 2 && this.guardRay && !this.opLock) { const wd = this.mc ? this.mcWind : (st.wind || 0.5), k = clamp((this.atkT - (wd - 0.085)) / 0.07, 0, 1); if (k > 0) { this.pivot.updateMatrixWorld(true); this.aimArm(this.guardRay, k); } }
     const OL = this.opLock; if (!OL) return; const T = this.opT || 0, S = this._akS; if (this.mixer) rewritePose(this.mixer); /* (the next frame starts every bone from its clip again, not from what is laid over it here) */ if (T > 0.31 || !(st.open > 0) || !S) { this.opLock = null; return; }
     const C = this._akC || (this._akC = { q: A.map(() => new THREE.Quaternion()), pp: new THREE.Vector3(), pq: new THREE.Quaternion(), hp: new THREE.Vector3() });
     for (let i = 0; i < n; i++) C.q[i].copy(A[i].quaternion); C.pp.copy(piv.position); C.pq.copy(piv.quaternion); if (hip) C.hp.copy(hip.position); /* (the open pose as built this frame) */
@@ -2060,15 +2086,11 @@ export class MobRig {
        gone with the swing), then eased into the stagger over the following six */
     const wb = ss(T, 0.036, 0.136), ARM = this._akArm, arm = [N.lsh, N.lua, N.lfa, N.rsh, N.rua, N.rfa, N.rh];
     for (let i = 0; i < n; i++) { const bn = A[i]; if (ARM.has(bn)) continue; bn.quaternion.copy(S.q[i]); if (wb > 0) bn.quaternion.slerp(C.q[i], wb); }
-    piv.position.copy(S.pp).lerp(C.pp, wb); piv.quaternion.copy(S.pq).slerp(C.pq, wb); if (hip) hip.position.copy(S.hp).lerp(C.hp, wb);
+    piv.position.copy(S.pp).lerp(C.pp, wb); if (OL.push) piv.position.addScaledVector(OL.push, 1 - wb); piv.quaternion.copy(S.pq).slerp(C.pq, wb); if (hip) hip.position.copy(S.hp).lerp(C.hp, wb);
     const ix = (bn) => A.indexOf(bn), Sv = _dsv[0], M = _dsv[1], TG = _dsv[2], AX = _dsv[3];
     if (!OL.H || (T < 0.036 && OL.ray.live)) { if (OL.ray.live) OL.ray.live(); /* (both contact frames follow the guard as it is this frame: it may still be rising) */
       for (const bn of arm) if (bn) bn.quaternion.copy(S.q[ix(bn)]); piv.updateMatrixWorld(true);
-      if (this.wpnAxis() && this.wpnTip) { Sv.setFromMatrixPosition(N.rua.matrixWorld); const hp = _dsv[4].setFromMatrixPosition(N.rh.matrixWorld); M.copy(this.wpnTip).applyMatrix4(N.rh.matrixWorld).sub(hp).multiplyScalar(0.55).add(hp);
-        const o = OL.ray.o, d = OL.ray.d, Lm = M.distanceTo(Sv), t0 = (Sv.x - o.x) * d.x + (Sv.y - o.y) * d.y + (Sv.z - o.z) * d.z; TG.copy(o).addScaledVector(d, t0); const h2 = Lm * Lm - TG.distanceToSquared(Sv);
-        TG.copy(o).addScaledVector(d, Math.max(0.45, h2 > 0 ? t0 - Math.sqrt(h2) : t0)); /* (where the blade's middle can reach that line, on the player's side of the shoulder) */
-        M.sub(Sv).normalize(); TG.sub(Sv).normalize(); AX.crossVectors(M, TG); const sn = AX.length(), an = Math.atan2(sn, M.dot(TG));
-        if (sn > 1e-5 && an > 1e-3 && Lm * Lm - h2 < (Lm + 0.5) * (Lm + 0.5) /* (an attacker whose blade would fall more than half a metre short of that line keeps the pose it struck in) */) { AX.multiplyScalar(an / sn); rotVec(N.rua, AX.x, AX.y, AX.z); chain(N.rfa, N.rh); if (N.lua) { rotVec(N.lua, AX.x, AX.y, AX.z); chain(N.lfa); } } }
+      if (OL.push) piv.position.sub(OL.push); piv.updateMatrixWorld(true); this.aimArm(OL.ray, 1); OL.push = (OL.push || new THREE.Vector3()).copy(this._aimPush);
       OL.H = OL.H || arm.map(() => new THREE.Quaternion()); for (let i = 0; i < arm.length; i++) if (arm[i]) OL.H[i].copy(arm[i].quaternion);
       OL.M0 = (OL.M0 || new THREE.Vector3()).setFromMatrixPosition(N.rh.matrixWorld).sub(Sv.setFromMatrixPosition(N.rua.matrixWorld)).normalize(); } /* (M0: the way the weapon arm points in the world on the contact frame) */
     for (let i = 0; i < arm.length; i++) if (arm[i]) arm[i].quaternion.copy(OL.H[i]); piv.updateMatrixWorld(true);

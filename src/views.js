@@ -306,7 +306,9 @@ export class MobView {
         st.vy = vy; st.frozen = frozen;
         st.pitch = THREE.MathUtils.clamp(Math.atan2(-vy, Math.max(speed, 1.5)) * 0.8 + 0.12, -0.7, 1.0);
       }
+      { const G = this.game, P = G && G.player; this.rig.guardRay = G && G.fpNow && P && P.blocking && d < 4 && !(P.weapon && P.weapon.shield) && G.guardRayNow ? G.guardRayNow() : null; } /* (a player guarding in first person: mobrig.js steers the last frames of a swing toward the guard) */
       if (seen) this.rig.update(st, dt, far);
+      if (st.openStart && fx && fx.swipes) { const sw = fx.swipes.get(this); if (sw) sw.pts.length = 0; } /* (parried: its swing trail goes at once, critic review 10) */
       /* Every swing announces itself. The weapon cuts the air as it starts, a heavy body growls as it loads a slam,
          and the slam marks the ground it will come down in for the whole wind-up, so a blow can be read and stepped
          out of instead of simply landing. */

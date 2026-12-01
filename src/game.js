@@ -74,6 +74,7 @@ const LS = {
 // A kill pays whole coins. With 1 PC a kill, +30% PC must still count: 1.3 pays 1, and a second coin 3 times in 10.
 const pcRoll = (v) => Math.floor(v) + (Math.random() < v - Math.floor(v) ? 1 : 0);
 
+const _grA = new THREE.Vector3(), _grB = new THREE.Vector3();
 export class Game {
   // opts: { root (this seat's DOM), seat (1 | 2), pad (gamepad index | 'any' | null), spawnSeat (couch co-op) }
   constructor(canvas, UIClass, opts = {}) {
@@ -2746,6 +2747,15 @@ export class Game {
   parryOpen(t, dur) {
     if (!t || !(dur > 0)) return; const boss = t.kind === 'boss', v = boss ? (t.view || this.views.boss) : t.view || this.views.mobs.get(t.id); if (!v) return;
     this.openView(v, dur); this.emitFx(['pr', boss ? t.id || 'B' : t.id, Math.round(dur * 10)]);
+  }
+  /* The line of sight through the point on the player's own blade where a parried weapon meets it (a little under half way up it; 52% across and 40% down the
+     view when the blade's tip is not known yet). One object a frame, shared by every body that asks. */
+  guardRayNow() {
+    if (this._grAt === this.now && this._gr) return this._gr; const cam = this.camera, p = this.player, G = this._gr || (this._gr = { o: new THREE.Vector3(), d: new THREE.Vector3() });
+    G.o.copy(cam.position); G.d.set(0.04, 0.2, 0.5).unproject(cam).sub(cam.position).normalize();
+    const rg = p && p.model && p.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL;
+    if (W && tl) { W.updateWorldMatrix(true, false); const h = _grA.setFromMatrixPosition(W.matrixWorld), mid = _grB.copy(tl).applyMatrix4(W.matrixWorld).sub(h).multiplyScalar(0.45).add(h).sub(cam.position), ml = mid.length(); if (ml > 0.2 && ml < 2 && mid.dot(_grA.set(0, 0, -1).applyQuaternion(cam.quaternion)) > 0.1) G.d.copy(mid).divideScalar(ml); }
+    this._grAt = this.now; return G;
   }
   openView(v, dur) { if (!v || !(dur > 0)) return; v.openUntil = this.now + dur; v.openAt = this.now; v.openDur = dur; v.openNew = true; }
 
