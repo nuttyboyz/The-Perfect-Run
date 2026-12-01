@@ -181,6 +181,7 @@ const DIE_TUNE = globalThis.__dieTune || (globalThis.__dieTune = { cap: 0.26, ca
 const DIE_POSE = [[1.35, -0.3, 1.2, 0.3, -0.5, 0.9, 0.5, 0.25, 0.95, -0.6], [0.45, -0.6, 0.55, 0.75, -0.2, 1.45, -0.45, 0.85, 0.2, 0.38], [0.8, -0.9, 1.5, 1.3, -0.4, 0.7, 0.2, 0.5, 0.55, 0.65]]; /* (the last: each body lies turned 20-40 degrees off the line of the blow, critic review 6) */
 const _dsv = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const _deu = new THREE.Euler(), _dq = new THREE.Quaternion(), _dUP = new THREE.Vector3(0, 1, 0);
+const LEGT = new Float32Array(57 * 3); for (let i = 0; i < 57; i++) { const p = (i - 28) * 0.044; LEGT[i * 3] = p; LEGT[i * 3 + 1] = Math.cos(p); LEGT[i * 3 + 2] = Math.sin(p); } /* (die(): the turns about the upright a leg's bend is searched over, within 70 degrees) */
 /* where each recorded fall lays the head, as an angle round the upright in the body's own frame (0 = straight ahead, +Z; measured from the clips' last frames in assets/mocap.json) */
 export const DIE_YAW = { dieB1: -3.05, dieB2: 3.0, dieB3: -3.0, dieF1: -0.61, dieF2: 0.23, dieH: -3.12 };
 function chain(...bs) { for (const b of bs) if (b) { b.updateMatrix(); b.matrixWorld.multiplyMatrices(b.parent.matrixWorld, b.matrix); } }
@@ -1910,7 +1911,13 @@ export class MobRig {
       rv(hip, -0.3 * hit, 0, 0.18 * side * hit); rv(knee, 0.4 * hit, 0, 0); rv(N.sp, 0, 0, -0.14 * side * hit);
     }
     if (opA > 0.001 && !opFly) { /* the arms flung wide and up, the weapon hand carried back over the shoulder; then a stumble of a step or two backward */
-      rv(N.lua, -1.45 * opA, -0.8 * opA, 0); rv(N.rua, -1.6 * opA, 0.8 * opA, 0); rv(N.lfa, -0.35 * opA, 0, 0); rv(N.rfa, -0.4 * opA, 0, 0);
+      /* (critic review 7: the weapon itself must read as knocked back. The first 4 frames are the weapon alone, snapped back about 30 degrees at
+         the wrist and the elbow by the blow; the arms then fling open over the next 10 frames instead of in the same 4) */
+      const fl = (st.open || 0) * opS * ss(this.opT || 0, 0.07, 0.24), flA = fl * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.opT || 0) - 0.07) / 0.3))), kb = (st.open || 0) * opS * ss(this.opT || 0, 0, 0.067) * (1 - 0.6 * ss(this.opT || 0, 0.12, 0.4));
+      rv(N.lua, -1.45 * flA, -0.8 * flA, 0); rv(N.rua, -1.6 * flA, 0.8 * flA, 0); rv(N.lfa, -0.35 * flA, 0, 0); rv(N.rfa, -0.4 * flA, 0, 0);
+      if (kb > 0.002 && N.rh && N.rua && N.rfa && this.wpnAxis()) { chain(N.rua, N.rfa, N.rh); /* the knock itself: the weapon turned at the wrist about 30 degrees back, away from whoever parried it (the body faces its own +z) */
+        const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q), e = this.root.matrixWorld.elements, bk = _dsv[1].set(-e[8], -e[9], -e[10]).normalize(), ax = _dsv[2].crossVectors(d, bk);
+        if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = 0.55 * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
       const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
     { const tz = st.open > 0 ? 0.3 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.5) : 0, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
       this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 14 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
@@ -1981,16 +1988,17 @@ export class MobRig {
      beside the body, and later sinks with the body and goes with it. */
   dropArm() {
     const A = this.armObjs, H = this.bn && this.bn.rh; if (!A || !A.length || !H || this._drop) return;
-    const ax = this.wpnAxis(), R = this.root, F = new THREE.Group(); H.updateWorldMatrix(true, false);
+    const R = this.root, F = new THREE.Group(); H.updateWorldMatrix(true, false);
     F.scale.set(1 / (R.scale.x || 1), 1 / (R.scale.y || 1), 1 / (R.scale.z || 1)); R.add(F); F.updateMatrixWorld(true); /* (a frame under the root with its girth taken out, in metres: a weapon turned over inside a squashed frame would be stretched) */
     const g = new THREE.Group(); g.applyMatrix4(H.matrixWorld); F.attach(g);
     const keep = []; for (const m of A) { if (!m.parent) continue; keep.push([m, m.parent, m.position.clone(), m.quaternion.clone(), m.scale.clone()]); g.attach(m); }
-    const q0 = g.quaternion.clone(), p0 = g.position.clone(), a = (ax ? ax.clone() : new THREE.Vector3(0, 1, 0)).applyQuaternion(q0).normalize(), f = new THREE.Vector3(a.x, 0, a.z);
+    const pts = [], pv = new THREE.Vector3(); for (const m of g.children) { const pa = m.geometry && m.geometry.attributes.position; if (!pa) continue; m.updateMatrix(); const st = Math.max(1, (pa.count / 16) | 0); for (let i = 0; i < pa.count; i += st) pts.push(pv.fromBufferAttribute(pa, i).applyMatrix4(m.matrix).multiply(g.scale).clone()); } /* (a sample of the weapon's own points, in metres about the grip) */
+    let far = null, fd = 0; for (const q of pts) { const d = q.lengthSq(); if (d > fd) { fd = d; far = q; } } /* (its length: grip to its furthest point) */
+    const q0 = g.quaternion.clone(), p0 = g.position.clone(), a = (far ? far.clone() : new THREE.Vector3(0, 1, 0)).applyQuaternion(q0).normalize(), f = new THREE.Vector3(a.x, 0, a.z);
     if (f.lengthSq() < 1e-4) f.set(-(this.dZ || 0), 0, this.dX || 1); f.normalize();
     const qF = new THREE.Quaternion().setFromUnitVectors(a, f).multiply(q0), qT = new THREE.Quaternion(), qr = new THREE.Quaternion();
-    const pts = [], pv = new THREE.Vector3(); for (const m of g.children) { const pa = m.geometry && m.geometry.attributes.position; if (!pa) continue; m.updateMatrix(); const st = Math.max(1, (pa.count / 40) | 0); for (let i = 0; i < pa.count; i += st) pts.push(pv.fromBufferAttribute(pa, i).applyMatrix4(m.matrix).multiply(g.scale).clone()); } /* (a sample of the weapon's own points, in metres about the grip) */
     const sd = new THREE.Vector3(-f.z, 0, f.x), qt = new THREE.Quaternion(); let best = 1e9, low = 0;
-    for (let j = -3; j <= 3; j++) for (let i = 0; i < 12; i++) { /* tipped and rolled about its length until it lies on its flat, the least height off the ground */
+    for (let j = -2; j <= 2; j++) for (let i = 0; i < 12; i++) { /* tipped and rolled about its length until it lies on its flat, the least height off the ground */
       qt.setFromAxisAngle(sd, j * 0.13).multiply(qr.setFromAxisAngle(f, i * Math.PI / 6)).multiply(qF); let lo = 1e9, hi = -1e9;
       for (const q of pts) { const y = pv.copy(q).applyQuaternion(qt).y; if (y < lo) lo = y; if (y > hi) hi = y; }
       const hgt = hi - lo + 0.004 * (Math.abs(j) + Math.min(i, 12 - i)); if (hgt < best) { best = hgt; qT.copy(qt); low = lo; } }
@@ -2007,7 +2015,7 @@ export class MobRig {
   }
   undie() {
     if (this._drop) { for (const [m, par, p, q, sc] of this._drop.keep) { par.add(m); m.position.copy(p); m.quaternion.copy(q); m.scale.copy(sc); } this.root.remove(this._drop.F); this._drop = null; } /* (the weapon back in the hand) */
-    if (this.dieT < 0) return; this.dieT = -1; this.dmc = null; this.dk = '';
+    if (this.dieT < 0) return; this.dieT = -1; this.dmc = null; this.dk = ''; this._legK = null;
     if (this._dieQ) { for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); this._dieQ = null; }
     this.pivot.rotation.order = 'XYZ'; this.pivot.rotation.set(this.rot0 || 0, this.rotY0 || 0, this.rotZ0 || 0); if (this.pos0) this.pivot.position.copy(this.pos0); this.fl = this.flv = 0;
   }
@@ -2197,10 +2205,11 @@ export class MobRig {
       if (this.dQuick && !dmc) { const wb = ss(tf, T * 0.5, T + 0.35); if (wb > 0.01) { const V = DIE_POSE[this.dPose], hp = b.get('Hips'), s2 = b.get('Spine2'); this.root.updateMatrixWorld(true);
         const tr = s2 && hp ? s2.getWorldPosition(_dsv[0]).sub(hp.getWorldPosition(_dsv[1])).normalize() : null;
         /* the turn about the upright (within 70 degrees) that leaves the angle between a and b nearest want */
-        const best = (a, bv, want) => { let bp = 0, be = 1e9; for (let i = -28; i <= 28; i++) { const p = i * 0.044, c = Math.cos(p), sn = Math.sin(p), x = bv.x * c + bv.z * sn, z = -bv.x * sn + bv.z * c, l = Math.hypot(x, bv.y, z) || 1, an = Math.acos(clamp((a.x * x + a.y * bv.y + a.z * z) / l, -1, 1)), e = Math.abs(an - want) + Math.abs(p) * 0.02; if (e < be) { be = e; bp = p; } } return bp; };
+        const best = (a, bv, want) => { let bp = 0, be = 1e9; for (let i = 0; i < 57; i++) { const p = LEGT[i * 3], c = LEGT[i * 3 + 1], sn = LEGT[i * 3 + 2], x = bv.x * c + bv.z * sn, z = -bv.x * sn + bv.z * c, l = Math.hypot(x, bv.y, z) || 1, an = Math.acos(clamp((a.x * x + a.y * bv.y + a.z * z) / l, -1, 1)), e = Math.abs(an - want) + Math.abs(p) * 0.02; if (e < be) { be = e; bp = p; } } return bp; };
         for (const [sd, vi] of [['Left', 7], ['Right', 8]]) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), ft = b.get(sd + 'Foot'); if (!tr || !ul || !ll || !ft) continue;
-          const th = ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])); let ph = best(tr, th, Math.PI - (0.5 + 0.2 * V[vi])); rotVec(ul, 0, ph * wb, 0); chain(ul, ll, ft); /* (trunk to thigh: 29-40 degrees short of straight) */
-          const t2 = ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])).normalize(), sh = ft.getWorldPosition(_dsv[4]).sub(ll.getWorldPosition(_dsv[3])); ph = best(t2, sh, 0.44 + 0.26 * V[vi]); rotVec(ll, 0, ph * wb, 0); chain(ll, ft); } } } /* (thigh to shin: 25-40 degrees) */
+          const lk = this._legK || (this._legK = {}), done = tf > T + 0.7 && lk[sd + 'h'] != null; /* (once it lies still the two turns are kept, not searched for again) */
+          let ph = done ? lk[sd + 'h'] : best(tr, ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])), Math.PI - (0.5 + 0.2 * V[vi])); lk[sd + 'h'] = ph; rotVec(ul, 0, ph * wb, 0); chain(ul, ll, ft); /* (trunk to thigh: 29-40 degrees short of straight) */
+          if (!done) { const t2 = ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])).normalize(); ph = best(t2, ft.getWorldPosition(_dsv[4]).sub(ll.getWorldPosition(_dsv[3])), 0.44 + 0.26 * V[vi]); lk[sd + 'k'] = ph; } else ph = lk[sd + 'k']; rotVec(ll, 0, ph * wb, 0); chain(ll, ft); } } } /* (thigh to shin: 25-40 degrees) */
       /* the first 7 frames ease out of the pose it was struck in (critic review 6: the body is held as it stood for the hold frames, then snapped upright before falling; the fall's own pose has no lean, lunge or flinch in it) */
       if (this.dQuick && t < 0.12 && this._dieQ) { const wl = ss(t, 0, 0.12); for (const [bn, q] of this._dieQ) { _dq.copy(bn.quaternion); bn.quaternion.copy(q).slerp(_dq, wl); } this.root.updateMatrixWorld(true); }
       /* the blow lands on this very frame (critic review 7: the struck body stood still for 7-9 frames while the weapon rested on it): the chest and head are
