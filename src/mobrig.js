@@ -1269,7 +1269,7 @@ export function thumbFit(G, root, sd, meshes, wid) {
 let _wingGeo = {};
 
 const PARRY_WRIST = globalThis.__parryWrist ?? 1.2;
-const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.21, g0: 0.22, a: 0.1, b: 0.5, R: 1.6, trvMin: 0.3, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
+const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.16, g0: 0.22, a: 0.1, b: 0.5, R: 1.6, trvMin: 0.3, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
 const SINK_V = 0.28; /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
 const KNOCK_HOLD = globalThis.__knockHold ?? 0.085, KN_SINK = globalThis.__knSink ?? 0.3, KN_SLT = globalThis.__knSlt ?? 0.12;
 const RC_SIDE_W = globalThis.__rcSideW ?? 0.55, RC_SIDE_SP = globalThis.__rcSideSp ?? 2, RC_SIDE_E = globalThis.__rcSideE ?? 0.75, FR_CAP = globalThis.__frCap ?? 0.3; /* (critic review 11: a body that lived through a katana or machete slashR bent 50-55 degrees sideways, peaking 10 frames after the blow: the recorded side flinch (weighted 0.9) on top of the spring's own 30-degree side bend. The side flinches now play at 0.55, twice as fast, and fade to a quarter between 3 and 9 frames after the blow, so the bend peaks about 3 frames after the blow and is mostly gone by 10; the spring bends at most 0.3 rad at the lower chest) */
@@ -1937,7 +1937,7 @@ export class MobRig {
     const planted = plantK >= 0 && !L.float && !L.fly && !this.hover && !frozen && this.lod < 2 && sp < 0.6 && !PLANT_OFF.v;
     if (stride && !planted && !L.float && !L.fly && !this.hover) { const k = Math.abs(stride), fu = stride > 0 ? N.lul : N.rul, fk = stride > 0 ? N.lll : N.rll, bu = stride > 0 ? N.rul : N.lul, bk = stride > 0 ? N.rll : N.lll;
       rv(fu, -0.55 * k, 0, 0); rv(fk, 0.6 * k, 0, 0); rv(bu, 0.32 * k, 0, 0); rv(bk, 0.16 * k, 0, 0); sink = 0.034 * this.h * k * k; } /* (pitch + tips the top forward, so a leg, hanging below its joint, swings BACK with +: the front thigh takes -, a knee flexes with +) */
-    this.lungeZ = lunge * (this.lgN > 0 ? 1 - Math.min(1, this.lgN / 12) : 1) /* (no lunge at the player for the 12 frames after a blow lands on it, easing back over the next 12) */ - flinch * 0.1 * this.h * fBack - (this.opZ || 0);
+    { const lz = lunge * (this.lgN > 0 ? 1 - Math.min(1, this.lgN / 12) : 1) /* (no lunge at the player for the 12 frames after a blow lands on it, easing back over the next 12) */ - flinch * 0.1 * this.h * fBack - (this.opZ || 0); this.lungeZ = this._lz0 == null ? lz : this.lungeZ + (lz - this.lungeZ) * Math.min(1, (dt || 0.016) * 14); this._lz0 = 1; } /* (eased: dropped at once on the frame of a blow, the body jumped 0.3 m back in one frame, critic review 13) */
     let sbx = 0, sbz = 0; if (this.sb > 0) { /* a blunt blow: half a step given the way it went, over 6 frames, held, then taken back (critic round 5) */ this.sb = Math.max(0, this.sb - dt * 2); const u = 1 - this.sb, a = (0.4 + 0.6 * ss(u, 0, 0.2)) * (1 - ss(u, 0.6, 1)) * 0.34 * (this.sbA ?? 1) / (this.root.scale.x || 1); /* (0.14 m of it on the frame of the blow) */ sbx = this.sbX * a; sbz = this.sbZ * a; }
     if (!this.hover) this.pivot.position.set(flinch * 0.14 * this.h * this.flX + sbx, -sink - Math.max(0, flinch) * 0.05 * this.h * fDown, this.lungeZ + sbz); /* (the feet give with the blow: a step to the side it was struck toward, a dip under a downward one) */
     if (planted) this.plantFeet(plantSide, plantK, plantL);
@@ -2192,7 +2192,7 @@ export class MobRig {
     const piv = this.pivot, kind = this.fallKind, d = this.fallDir, X = this.kx, Z = this.kz, back = Z <= 0.3;
     const dmc = this.dmc, P = this.fallPose(tf, t, p, e, f), rx = P.rx, rz = P.rz, ry = P.ry, mx = P.mx, mz = P.mz, my = P.my, limp = P.limp;
     piv.rotation.order = P.ord; /* (turned first, then tipped over: the body always ends flat on the ground whichever way the blow span it) */
-    const blendIn = ss(t, 0, this.dQuick ? 0.05 : 0.12); // continue smoothly from the pose the mob died in
+    const blendIn = ss(t, 0, 0.12); // continue smoothly from the pose the mob died in (critic review 13: over 7 frames for a quick fall too, was 3)
     piv.rotation.x = (this.rot0 * (1 - blendIn) + rx * f * blendIn);
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
@@ -2203,7 +2203,7 @@ export class MobRig {
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, this.dQuick ? 0.16 : 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
     if (yw) piv.quaternion.premultiply(_dq.setFromAxisAngle(_dUP, yw));
-    { const tk = TAKE.tilt * ss(t, 0, 0.017) * (1 - ss(t, 0.035, 0.12)), dl = Math.hypot(this.dX || 0, this.dZ || 0); if (tk > 1e-4 && dl > 1e-3) { piv.quaternion.premultiply(_dq.setFromAxisAngle(_takeAx.set(this.dZ / dl, 0, -this.dX / dl), tk)); this._tkB = 0.55 * this.look.h * Math.sin(tk) / dl; } else this._tkB = 0; } /* (about the hips, not the feet: the hips are held where they were, _tkB below, so the head is not thrown back and does not shrink in the view) */ /* (critic review 12: the body takes the blow: on the frame after it the whole body is rocked about 12 degrees along the blow, about its feet, before it drops) */
+    { const tk = TAKE.tilt * Math.min(1, t / 0.034) * (1 - ss(t, 0.06, 0.2)), dl = Math.hypot(this.dX || 0, this.dZ || 0); if (tk > 1e-4 && dl > 1e-3) { piv.quaternion.premultiply(_dq.setFromAxisAngle(_takeAx.set(this.dZ / dl, 0, -this.dX / dl), tk)); this._tkB = 0.55 * this.look.h * Math.sin(tk) / dl; } else this._tkB = 0; } /* (about the hips, not the feet: the hips are held where they were, _tkB below, so the head is not thrown back and does not shrink in the view) */ /* (critic review 12: the body takes the blow: on the frame after it the whole body is rocked about 12 degrees along the blow, about its feet, before it drops) */
     const go = (this.trv || 0) * (1 - Math.exp(-t * (this.dQuick ? 10 : 4.5))) + this.slide * (1 - Math.exp(-t * 4)) / 4 * (kind === 1 ? 1 : kind === 0 ? 0.2 : 0.4);
     const bkl = this.dQuick ? ss(t, 0, hold) * (1 - ss(tf, 0, T)) : 0; /* (the buckle: it sinks a hand's breadth at the knees before it tips) */
     let ox = mx * cy + mz * sy + this.dX * go, oz = -mx * sy + mz * cy + this.dZ * go;
