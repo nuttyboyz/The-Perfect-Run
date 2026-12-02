@@ -877,7 +877,7 @@ export class LocalPlayer {
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
       const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
-      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
+      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd, ohm: MELEE_V2 && movesFor(wp)[(this.meleeMove | 0) % movesFor(wp).length] === 'overhead' });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
