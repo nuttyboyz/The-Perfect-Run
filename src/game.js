@@ -63,6 +63,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
+const LIE_MAX = 3; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
 // Settings are shared by the device; everything else (records, skins, last loadout) belongs to the signed-in profile.
 const devKey = (k) => /settings$/.test(k);
@@ -236,6 +237,8 @@ export class Game {
   lsKey(k) { return this.isBot ? 'bot.' + k : this.seat === 2 ? 'p2.' + k : k; }
   vw() { return this.root.clientWidth || window.innerWidth; }
   vh() { return this.root.clientHeight || window.innerHeight; }
+  /* the view size for per-frame work, read at most once a second (and again after a resize): clientWidth right after the HUD changed forces a page layout, 0.37 ms a frame in a fight (critic review 11) */
+  viewWH() { const t = performance.now(); if (!this._pvs || t - this._pvs[2] > 1000) this._pvs = [this.vw(), this.vh(), t]; return this._pvs; }
   // Gameplay input counts as live with the mouse locked, or a controller in use.
   // The couch's second seat has no pointer to lock: it stays live until its own menu button is pressed,
   // instead of popping a menu over half the screen whenever the controller sits idle for a few seconds.
@@ -1052,6 +1055,7 @@ export class Game {
     this.lastEv = 0; this.epoch = null;
     this.myW = this.lastW = this.syncedW = null; this.snapT = 0;
     this.myVote = null;
+    this.myReady = 0;
     this.phase = null;
     this.runStats = { pcEarned: 0, roundsCleared: 0, bosses: 0, start: performance.now() };
     if (this.seat === 1 && !this.isBot) Ach.newRun();
@@ -1394,6 +1398,7 @@ export class Game {
       if (this.phase === 'vote' && !p.out) this.voteKeys();
       if ((this.phase === 'bless' || this.horde) && this.blessOpen) this.blessKeys();
       if (this.phase === 'spaceq' && this.isHost) { if (this.input.pressed.has('Digit1')) this.answerSpace(true); else if (this.input.pressed.has('Digit2')) this.answerSpace(false); }
+      if (this.horde && this.hw) this.hordeReadyKey();
       p.update(dt, inp);
       this.interactions();
     }
@@ -1410,6 +1415,7 @@ export class Game {
     this.recoilStep(dt);
     this.updateCamera(dt);
     this.updateAim();
+    this.fx.fpView = !!this.fpNow; this.fx.noSwipe = !!(this.fpNow && this._parryAt != null && this.now - this._parryAt > -0.02 && this.now - this._parryAt < 4.5 / 60);
     if (this._smear) { const k = 1 - (this.now - this._smearAt) / 8; if (k <= 0) { this._smear.g.visible = false; this._smear = null; } else this._smear.m.opacity = 0.9 * Math.min(1, k * 1.6); }
     if (!paused && this.fpNow && this._tipAt === this.now && this._tipW) { this._tipW.updateWorldMatrix(true, false); const tw = this._tipL.clone().applyMatrix4(this._tipW.matrixWorld), tn = tw.clone().project(this.camera); this.fx.tipTrail(tw, Math.abs(tn.x) > 1.02 || Math.abs(tn.y) > 1.02 || tn.z > 1); } /* (the first-person tip trail, critic round 5: see fx.js tipTrail) */
     if (!paused) {
@@ -1420,6 +1426,8 @@ export class Game {
     this.pickShadows();
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
+    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 1.3 && r._sinkT == null && Math.abs(v.x - pp.x) < 9 && Math.abs(v.z - pp.z) < 9) (L || (L = [])).push(v); }
+      if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
     if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
     if (this.views.boss) { this.views.boss.update(vdt, this.world, this.camera, this.fx); this.bossLaserFx(); }
@@ -1530,6 +1538,7 @@ export class Game {
       rq: this.reqs.slice(-20),
       f: this.fxOut.map((f) => f.e),
       v: this.myVote,
+      hr: this.myReady || 0,
       lc: this.elemOpen ? 1 : 0,
       dk: this.dpDone || 0,
       host: this.isHost ? 1 : 0,
@@ -3047,7 +3056,7 @@ export class Game {
         px = v.pos.x; py = v.pos.y; pz = v.pos.z; yaw = v.yaw; pitch = Math.max(-0.5, Math.min(0.9, (v.pitch || 0) + 0.12));
       } else this.spec = null;
     } else if (this.spec) this.spec = null;
-    if (this.fpNow && this._parryAt != null && this.settings.shake !== false) { const kt = this.now - this._parryAt; if (kt >= 0 && kt < 0.25) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.2)); pitch += 0.024 * (kt < 0.025 ? 0.6 : 1 - x * x * (3 - 2 * x)); } } /* a perfect parry kicks the view 1.4 degrees down, peaking on its 2nd frame and back over 12 more; no yaw, no roll (critic review 7) */
+    if (this.fpNow && this._parryAt != null && this.settings.shake !== false) { const kt = this.now - this._parryAt; if (kt >= 0 && kt < 0.25) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.2)); pitch += 0.0105 * (kt < 0.025 ? 0.6 : 1 - x * x * (3 - 2 * x)); /* (0.6 degrees, critic review 11; was 1.4) */ } } /* a perfect parry kicks the view 1.4 degrees down, peaking on its 2nd frame and back over 12 more; no yaw, no roll (critic review 7) */
     this._punch = 0; if (this.fpNow && this._kickAt != null) { const kt = this.now - this._kickAt; if (kt >= 0 && kt < 0.19) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.15)); this._punch = kt < 0.025 ? 0.55 : 1 - x * x * (3 - 2 * x); /* (0.55 on the first hold frame, full on the second) */ pitch += 0.022 * this._punch; } } /* (critic review 6: the punch peaks on its 2nd frame, 1.26 degrees down, and eases back over 9 more; the camera also pushes 2.5 cm into the blow, below) */ /* hit weight (critic round 4): the view dips 1.25 degrees on the frame a blow lands and is back within 6 frames; no yaw, no roll */
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = -sp, dz = Math.cos(yaw) * cp;
@@ -3091,6 +3100,11 @@ export class Game {
       if (this._kickP && this.now > this._kickP[3] + 1e-4) { const K = this._kickP; this._kickP = null; this.kickX = K[0]; this.kickY = K[1]; this.kickA = K[2]; }
       if (this.kickA > 0.0005) this.kickA *= Math.exp(-dt * 16); /* (first person: the old jolt is replaced by the one punch, so the dip is 1.26 degrees in all, not that plus up to 1.4 more) */ if (this._punch > 0) cam.translateZ(-0.025 * this._punch); /* the blow landing: the view is jolted the way the weapon was going, and pushed a touch into it */
       if (this.shakeAmt > 0) { const s = this.shakeAmt * 0.06; cam.position.x += (Math.random() - 0.5) * s; cam.position.y += (Math.random() - 0.5) * s; this.shakeAmt = Math.max(0, this.shakeAmt - dt * 2.5); }
+      /* Your arms and weapon are drawn in front of the world through your eyes (critic review 11: an enemy who came in close covered the bat with
+         his head, and a parried staff lay over your blade). While they draw, their depth is squeezed into the front half of the depth range, so they
+         still hide each other properly but nothing of the world more than 8 cm from the eye can cover them. The shadow pass does not call these. */
+      if (!this._vmBefore) { const gl = this.renderer.getContext(), G = this; this._vmBefore = function () { if (G.fpNow) gl.depthRange(0, 0.5); }; this._vmAfter = function () { if (G.fpNow) gl.depthRange(0, 1); }; }
+      if (p.model._vmW !== p.model.userData.weapon || (this._vmN = (this._vmN || 0) + 1) % 30 === 0) { p.model._vmW = p.model.userData.weapon; const d0 = THREE.Object3D.prototype.onBeforeRender; p.model.traverse((o) => { if (o.isMesh && o.onBeforeRender === d0) { o.onBeforeRender = this._vmBefore; o.onAfterRender = this._vmAfter; } }); }
       this.sun.position.set(px + SUN_OFFSET.x, py + SUN_OFFSET.y, pz + SUN_OFFSET.z);
       this.sun.target.position.set(px, py, pz);
       this.camBack = 0.2;
@@ -3139,11 +3153,16 @@ export class Game {
     const cam = this.camera;
     const o = this.aim.origin.copy(cam.position);
     const d = this.aim.dir.set(0, 0, -1).applyQuaternion(cam.quaternion);
+    /* (frame time, critic review 11: this ray cost 0.42 ms a frame in a Lucille fight, marching 150 m through the props. With a melee weapon or bare
+       fists in hand nothing reads it but abilities, so it reaches 60 m and is cast every other frame: about 0.14 ms a frame) */
+    const pl = this.player, w = pl && pl.weapon, melee = !!(pl && (pl.fists || (w && w.kind === 'melee')));
+    if (melee && (this._aimOdd = !this._aimOdd) && this.aim.point.lengthSq() > 0) return;
+    const R = melee ? 60 : 150;
     // Start the ray at the player so things behind them aren't targeted.
     const start = o.clone().addScaledVector(d, (this.camBack || 3.7) + 0.5);
-    const hits = this.rayHit(start, d, 150, 1);
+    const hits = this.rayHit(start, d, R, 1);
     if (hits.length) this.aim.point.copy(hits[0].point);
-    else this.aim.point.copy(this.groundRay(start, d, 150));
+    else this.aim.point.copy(this.groundRay(start, d, R));
     this.aim.target = hits.length ? hits[0].t : null;
   }
 
@@ -3385,6 +3404,18 @@ export class Game {
     this.fx.dustBurst([pos.x, g.position.y, pos.z], 0.4);
   }
   removeBedMesh() { if (this.bedMesh) { this.scene.remove(this.bedMesh); this.bedMesh = null; } }
+
+  // Horde break: the Dash button readies you up for the next wave (Nutty 2026-12-01). The first press in a break is the ready-up
+  // (it does not dash); after that Dash is Dash again. The host starts the wave once everyone in the run is ready (sim.hordeTick).
+  hordeReadyKey() {
+    const hw = this.hw, tag = hw[0] + 1, p = this.player;
+    if (!(hw[3] > 0) || this.phase !== 'play' || this.myReady === tag || !p || p.out || this.isBot) return;
+    if (this.shopOpen || this.blessOpen || this.elemOpen) return;
+    if (hw[0] > 0 && hw[0] % HORDE.bossEvery === 0 && hw[3] > (HORDE.rest - 3.5) * 10) return; // a boss has just fallen: its blessing comes up first
+    if (!this.input.pressed.has('KeyX')) return;
+    this.input.pressed.delete('KeyX');
+    this.myReady = tag; this.audio.play('ui');
+  }
 
   // ---------------- vote / blessings ----------------
   voteKeys() {

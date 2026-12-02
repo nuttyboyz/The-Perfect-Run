@@ -52,7 +52,7 @@ export class AllyTags {
     const g = this.game;
     if (g.mode !== 'game' || !g.player) { this.layer.style.display = 'none'; return; }
     this.layer.style.display = '';
-    const W = g.vw(), H = g.vh(), cam = g.camera;
+    const [W, H] = g.viewWH(), cam = g.camera; /* (cached: a fresh read forced a page layout every frame) */
     cam.updateMatrixWorld();
     const seen = new Set();
     for (const pr of g.party.peers()) {

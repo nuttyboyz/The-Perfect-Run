@@ -473,9 +473,10 @@ export class FX {
   }
 
   updateSwipes() {
+    if (this.noSwipe) { for (const s of this.swipes.values()) { s.pts.length = 0; s.mesh.visible = false; } return; } /* (critic review 11: through the eyes no trail is drawn from the frame of a perfect parry to 4 frames after it; a grey wedge of the attacker's swing still lay over the parry frame) */
     for (const [key, s] of this.swipes) {
       const pts = s.pts;
-      const fp = !!s.tip, life = fp ? 6 / 60 : (s.life || SWIPE_LIFE); /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
+      const fp = !!s.tip, fv = !!this.fpView, life = fp ? 3 / 60 : fv ? Math.min(3 / 60 + 1e-3, s.life || SWIPE_LIFE) : (s.life || SWIPE_LIFE); /* (critic review 11, through the player's eyes: every trail lasts 3 frames, is at most a quarter opaque and 8% of the view wide, and none is drawn within 1.5 m of the camera. Enemies' ribbons hung as flat see-through triangles over half the view) */ /* (first person: gone within 4 frames; the player passes k 0.75-0.8 through the eyes, 1-1.25 from outside, enemies 0.42) */
       while (pts.length && this.time - pts[0].at > life) pts.shift();
       if (pts.length && this.time - pts[pts.length - 1].at > 0.09) pts.length = 0; /* (the blade stopped cutting: its trail goes with it, never left hanging in the air as a streak; critic rule 9) */
       if (pts.length < 2) {
@@ -497,11 +498,12 @@ export class FX {
           const cp = this.camera.getWorldPosition(_sw5), tan = _sw1.subVectors(pts[Math.min(pts.length - 1, i + 1)].t, pts[Math.max(0, i - 1)].t), view = _sw2.subVectors(q.t, cp), n = _sw3.crossVectors(tan, view), nL = n.length();
           if (nL < 1e-9) f = 0; else n.multiplyScalar(0.012 * view.length() / nL); /* (a soft ribbon about 2% of the view's height across, brightest along its middle and clear at both edges) */
           rows = [[q.t.clone().sub(n), 0], [q.t, 0.22], [q.t.clone().add(n), 0]];
-        } else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
+        } else if (fv) { const cd = q.t.distanceTo(this.camera.getWorldPosition(_sw5)), len = q.t.distanceTo(q.b), mx = 0.2 * cd, bb = len > mx ? q.t.clone().lerp(q.b, mx / len) : q.b; if (cd < 1.5 || q.b.distanceTo(_sw5) < 1.5) f = 0; rows = [[bb, 0.05], [q.t.clone().lerp(bb, 0.12), 0.35], [q.t, 0.9]]; }
+        else rows = [[q.b, 0.05], [q.t.clone().lerp(q.b, 0.12), 0.35], [q.t, 0.9]];
         for (let r = 0; r < 3; r++) {
           const v = i * 3 + r;
           P.setXYZ(v, rows[r][0].x, rows[r][0].y, rows[r][0].z);
-          C.setXYZW(v, col[0], col[1], col[2], rows[r][1] * f * (fp ? 1 : (s.k ?? 1)));
+          C.setXYZW(v, col[0], col[1], col[2], fv ? Math.min(0.25, rows[r][1] * f * (fp ? 1 : (s.k ?? 1))) : rows[r][1] * f * (fp ? 1 : (s.k ?? 1)));
         }
       }
       P.needsUpdate = C.needsUpdate = true;
@@ -816,7 +818,7 @@ export class FX {
     /* (gspark: the plain spark system fades out within 4 m of the eye, so half a metre off it drew nothing. Each spark is 6 points laid back along its own flight: a streak) */
     for (let i = 0; i < this.n(16); i++) { const sgn = i % 3 === 0 ? -1 : 1, sp = rnd(4, 10), v = rv(1.6); v[0] += dx * sp * sgn; v[1] += dy * sp * 0.5 + rnd(0.3, 3.5); v[2] += dz * sp * sgn; const life = rnd(0.12, 0.26), s0 = rnd(0.035, 0.06);
       for (let j = 0; j < 6; j++) { const u = j * 0.003; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.08), s0: s0 * (1 - j * 0.13), s1: 0.008, c0: [1, 0.98, 0.82, 1 - j * 0.14], c1: [1, 0.82, 0.25, 0], g: 12, drag: 1.2 }); } }
-    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.07, s0: 0.22, s1: 0.05, c0: [1, 0.97, 0.85, 0.9], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross) */
+    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.085, s0: 0.3, s1: 0.06, c0: [1, 0.97, 0.85, 0.9], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross) */
     this.flash(p, 0xfff2c8, 1.6, 0.06, 1.5);
   }
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
@@ -835,6 +837,13 @@ export class FX {
       }
       this.smoke.emit({ p: [...p], v: [dx * 0.8, 0.5, dz * 0.8], life: 0.4, s0: 0.25, s1: 0.9, c0: [0.6, 0.58, 0.55, 0.22], c1: [0.6, 0.58, 0.55, 0] });
       this.flash(p, 0xffc070, 5 + 3 * k, 0.07, 5);
+      /* (critic review 11: on armour, through the eyes, a clear orange burst and no blood. The plain sparks fade out within 4 m of the eye, so at arm's length
+         they drew nothing and the fan of blood below was all there was. A 6-frame burst about 8% of the view wide at 1.7 m, and 10 short orange streaks) */
+      if (this.fpView) { for (let i = 0; i < this.n(10); i++) { const sp = rnd(3, 8), v = rv(2); v[0] += dx * sp; v[1] += dy * sp * 0.5 + rnd(0.5, 3); v[2] += dz * sp; const life = rnd(0.08, 0.1);
+          for (let j = 0; j < 4; j++) { const u = j * 0.004; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.1), s0: 0.045 * (1 - j * 0.15), s1: 0.01, c0: [1, 0.72, 0.3, 1 - j * 0.18], c1: [1, 0.45, 0.08, 0], g: 12, drag: 1.2 }); } }
+        const cw = this.camera.getWorldPosition(_sw5), tx = cw.x - p[0], ty = cw.y - p[1], tz = cw.z - p[2], tl = Math.hypot(tx, ty, tz) || 1, q = [p[0] + tx / tl * 0.25, p[1] + ty / tl * 0.25, p[2] + tz / tl * 0.25]; /* (a quarter metre toward the eye, out of the plate it would sink into) */
+        this.gspark.emit({ p: q, v: [0, 0, 0], life: 0.1, s0: 1.3, s1: 0.4, c0: [1, 0.66, 0.22, 1], c1: [1, 0.42, 0.08, 0] }); }
+      return;
     }
     if (mat === 'bone') {
       for (let i = 0; i < this.n(8 + 6 * k); i++) {

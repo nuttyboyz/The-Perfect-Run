@@ -4,7 +4,7 @@
 import { MobNav } from './mobnav.js';
 const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of an enemy's swing to its blow (mobrig.js times the swing to the same) */
 import { BULLET_TIME, BT_SLOW, BT_IN, BT_OUT, NECRO, LOWGRAV, GRAV_K, THRALL_LIFE, THRALL_MAX, THRALL_RISE, MU_MASK } from './mutators.js';
-import { CONFIG, MOBS, MOB_TYPES, BOSSES, BOSS_HP, BOSS_GROW, BOSS_HP_ROUND, BOSS_DMG_ROUND, bossIdx, BIOMES, STAGE_MOBS, STAGE_ONLY, STAGE_FLY, FLYERS, DEMON, NPCS, NPC_TYPES, stageIdx, SEED_SPACE, SEED_HARD, seedFlags, MINI, ELITE, DUEL, DUEL_BIOMES, GRAV, armedBase, pickArm , HORDE, SEED_HORDE } from './data.js';
+import { CONFIG, MOBS, MOB_TYPES, BOSSES, BOSS_HP, BOSS_GROW, BOSS_HP_ROUND, BOSS_DMG_ROUND, bossIdx, BIOMES, STAGE_MOBS, STAGE_ONLY, STAGE_FLY, FLYERS, DEMON, NPCS, NPC_TYPES, stageIdx, SEED_SPACE, SEED_HARD, seedFlags, MINI, ELITE, DUEL, DUEL_BIOMES, GRAV, armedBase, pickArm, MOB_ARM_POOL, MOB_ARMS , HORDE, SEED_HORDE } from './data.js';
 
 const q10 = (v) => Math.round(v * 10);
 const EVENT_TTL = 1.6;
@@ -15,6 +15,7 @@ export const THERMES = { laserWind: 0.9, laserTime: 2.6, laserSweep: 1.5, laserR
 
 export const ENEMY_TUNE = { hp: 0.7, dmg: 0.7 };
 
+const HORDE_SHOOT = 0.2, gunKind = (t) => !!(MOBS[t] && (MOBS[t].ranged || (MOB_ARM_POOL[t] && MOB_ARM_POOL[t].every((a) => MOB_ARMS[a] && MOB_ARMS[a].ranged)))); // Horde: the most of a wave (by spawn weight) that shoots, Nutty 2026-12-01 "more melee attackers than enemies that shoot"
 export class HostSim {
   constructor(game, opts = {}) {
     this.game = game;
@@ -254,6 +255,8 @@ export class HostSim {
         out[o.t] = [50, 26, 14][MOBS[o.t].tier - 1] * (MOBS[o.t].w ?? 1) * (0.8 + Math.random() * 0.4);
       }
     }
+    /* (Nutty 2026-12-01: more melee attackers than shooters. Enemies that shoot are held to a fifth of a wave, by weight: about four come at you hand to hand for every one that shoots) */
+    { let R = 0, M = 0; for (const t in out) (gunKind(t) ? (R += out[t]) : (M += out[t])); if (R > 0 && M > 0 && R > HORDE_SHOOT * (R + M)) { const k = (HORDE_SHOOT / (1 - HORDE_SHOOT)) * M / R; for (const t in out) if (gunKind(t)) out[t] *= k; } }
     if (!Object.keys(out).length) return null;
     const fly = (only && only.fly) || (stage && STAGE_FLY[stage.id]) || [FLYERS[w % FLYERS.length]]; /* (flyers wait for HORDE.flyFrom) */
     fly.forEach((f, i) => { out[f] = (i === 0 ? 16 : 9) * (0.8 + Math.random() * 0.4); });
@@ -267,7 +270,11 @@ export class HostSim {
   }
   hordeTick(dt) {
     if (this.phase !== 'play') return;
-    if (this.rest > 0) { this.rest -= dt; if (this.rest <= 0) this.beginWave(this.wave + 1); }
+    if (this.rest > 0) {
+      /* everyone in the run has readied up on the Dash button: the break ends now (Nutty 2026-12-01). 'hr' carries the break it was pressed in. */
+      if (this.rest > 0.3) { const ps = this.lastPlayers.filter((p) => !p.out); if (ps.length && ps.every((p) => p.raw && p.raw.hr === this.wave + 1)) this.rest = 0.3; }
+      this.rest -= dt; if (this.rest <= 0) this.beginWave(this.wave + 1);
+    }
     else if (this.wave > 0 && this.waveLeft <= 0) this.endWave();
   }
   // A wave's enemies come at you from just out of sight, all round.
@@ -503,7 +510,7 @@ export class HostSim {
     // Armed mobs (MOB_ARM_POOL) pick a weapon from their class when they appear; it changes reach, damage and whether they shoot.
     if (wi === undefined) {
       wi = pickArm(type);
-      if (this.horde && this.wave > 0 && this.wave < 3 && !MOBS[type].ranged) { for (let i = 0; i < 8 && wi && armedBase(type, wi).ranged; i++) wi = pickArm(type); if (wi && armedBase(type, wi).ranged) wi = 0; } /* nobody shoots in Horde waves 1 and 2 */
+      if (this.horde && this.wave > 0 && this.wave < 3 && !MOBS[type].ranged) { for (let i = 0; i < 8 && wi && armedBase(type, wi).ranged; i++) wi = pickArm(type); if (wi && armedBase(type, wi).ranged) wi = 0; } /* nobody shoots in Horde waves 1 and 2 */ else if (this.horde && !gunKind(type) && wi && armedBase(type, wi).ranged && Math.random() > HORDE_SHOOT) { for (let i = 0; i < 8 && wi && armedBase(type, wi).ranged; i++) wi = pickArm(type); if (wi && armedBase(type, wi).ranged) wi = 0; } /* (later waves: a melee kind with a gun among its weapons keeps one it drew only a fifth of the time; gunmen keep theirs, they count among the shooters above. Nutty 2026-12-01) */
     }
     const base = armedBase(type, wi);
     let maxHp = base.hp * this.hpScale();

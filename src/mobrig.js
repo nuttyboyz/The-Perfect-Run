@@ -28,7 +28,7 @@ import { deathKind } from './gore.js';
 const HARD = new Set(['juggernaut', 'bulwark', 'riot', 'trooper', 'gruk', 'warmaiden', 'knight', 'dreadknight', 'gobchief', 'boss3', 'boss13', 'boss15']);
 export const NO_MOCAP = { v: false }; /* tests: the hand-built swings */
 /* Motion capture moves by what the body holds (mocap.js; clips in assets/mocap.json, made by pw/mocappack.mjs). A mob takes them in turn. */
-const MV_ONE = ['chop', 'cut', 'out', 'in', 'ss3'], MV_SHIELD = ['ss1', 'ss3', 'chop'], MV_TWO = ['gs1', 'chop'], MV_FIST = ['hook', 'cross', 'mpunch'], MV_ZOMBIE = ['zatk', 'mpunch', 'zatk', 'hook'], MV_HEAVY = ['slam', 'swipe', 'slam', 'zatk'], MV_STAFF = ['staffcast'], MV_CAST = ['cast1', 'cast2']; /* (slam: both fists raised and driven into the ground; staffcast: one arm thrust out, the staff levelled; cast1/cast2: a two-handed throw and a two-handed push) */
+const MV_ONE = ['chop', 'cut', 'out', 'in', 'ss3', 'ss1', 'jab'], MV_SHIELD = ['ss1', 'ss3', 'chop', 'out', 'in'], MV_TWO = ['gs1', 'chop', 'gs3', 'cut'], MV_FIST = ['hook', 'cross', 'mpunch', 'hookL', 'kick'], MV_ZOMBIE = ['zatk', 'mpunch', 'zatk', 'hook', 'swipe', 'swipeL'], MV_HEAVY = ['slam', 'swipe', 'slam', 'zatk', 'swipeL', 'cross'], MV_STAFF = ['staffcast', 'staff2', 'staff3'], MV_CAST = ['cast1', 'cast2', 'cast3', 'cast5']; /* (slam: both fists raised and driven into the ground; staffcast: one arm thrust out, the staff levelled; cast1/cast2: a two-handed throw and a two-handed push; jab: a short sword thrust, drawn back at once; kick: a front kick; staff2/staff3: one-armed casts, the staff levelled by aimPoint; cast3: thrown from over the head; cast5: an upright two-handed thrust) */
 const MV_DIE = { b: ['dieB1', 'dieB2', 'dieB3'], f: ['dieF1', 'dieF2'], h: ['dieH', 'dieB1'] };
 const MV_HIT = { l: ['reactL', 'imp2'], r: ['reactR', 'imp3'], f: ['gut', 'imp1'] };
 export const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of a swing to the blow (sim.js lands the damage then) */
@@ -1268,6 +1268,8 @@ export function thumbFit(G, root, sd, meshes, wid) {
 }
 let _wingGeo = {};
 
+const KNOCK_HOLD = globalThis.__knockHold ?? 1 / 60, KN_SINK = globalThis.__knSink ?? 0.08, KN_SLT = globalThis.__knSlt ?? 0.12;
+const RC_SIDE_W = globalThis.__rcSideW ?? 0.55, RC_SIDE_SP = globalThis.__rcSideSp ?? 2, RC_SIDE_E = globalThis.__rcSideE ?? 0.75, FR_CAP = globalThis.__frCap ?? 0.3; /* (critic review 11: a body that lived through a katana or machete slashR bent 50-55 degrees sideways, peaking 10 frames after the blow: the recorded side flinch (weighted 0.9) on top of the spring's own 30-degree side bend. The side flinches now play at 0.55, twice as fast, and fade to a quarter between 3 and 9 frames after the blow, so the bend peaks about 3 frames after the blow and is mostly gone by 10; the spring bends at most 0.3 rad at the lower chest) */
 export class MobRig {
   // Close the right hand into a fist round a grip: each finger joint is turned toward the palm about the knuckle line, the thumb
   // folds over. The axes come from the hand's own bones in the rest pose, so it works on every rig. Held every frame in update().
@@ -1720,7 +1722,7 @@ export class MobRig {
     if (this.opPend) { this.opPend = false; this.atkT = -1; this.mc = null; u = -1; this.rc = null; if (this.mo) this.mo.cut(0.1); } /* thrown open: whatever swing it was in is gone, at once, whatever its size */
     /* struck hard: a recorded flinch from the side the blow came from, under the spring that rocks the body */
     if ((st.stagger || (st.hit && (st.hpow || 1) > 1.25)) && this.mo && mocapReady.v && !NO_MOCAP.v && !this.mc && !L.float && !L.fly && !this.hover && !L.slam && this.lod < 2) {
-      const hx = st.hx || 0, set = MV_HIT[Math.abs(hx) < 0.35 ? 'f' : hx > 0 ? 'r' : 'l'], rc = MOCAP[set[(this.atkN + (this.hitN = (this.hitN | 0) + 1)) % set.length]]; if (rc) { if (this.rc) this.mo.cut(0.1); this.rc = rc; this.rcT = 0; } }
+      const hx = st.hx || 0, set = MV_HIT[Math.abs(hx) < 0.35 ? 'f' : hx > 0 ? 'r' : 'l'], rc = MOCAP[set[(this.atkN + (this.hitN = (this.hitN | 0) + 1)) % set.length]]; if (rc) { if (this.rc) this.mo.cut(0.1); this.rc = rc; this.rcT = 0; this.rcW = Math.abs(hx) < 0.35 ? 0.9 : RC_SIDE_W; } }
     if (frozen || !dt) rewritePose(this.mixer);
     this.mixer.update(frozen ? 0 : dt);
     for (const [b, sc] of this.keepScale) b.scale.copy(sc);
@@ -1732,7 +1734,7 @@ export class MobRig {
         MASK[0] = still; for (let i = 14; i < 22; i++) MASK[i] = still;
         mo.apply(mc, tc, w, dt, MASK, still, null); on = true; this.rc = null;
         this.trailU = !L.cast && !this.sup && T > W - 0.13 && T < W + 0.1 ? 0.3 + (T - (W - 0.13)) / 0.23 * 0.3 : 0; }
-      else if (this.rc && !frozen) { const rc = this.rc; this.rcT += dt; if (this.rcT >= rc.dur) this.rc = null; else { const T = this.rcT, w = ss(T, 0, 0.07) * (1 - ss(T, rc.dur - 0.3, rc.dur)) * 0.9, still = 1 - ss(sp, 0.5, 1.6);
+      else if (this.rc && !frozen) { const rc = this.rc, sd = this.rcW != null && this.rcW !== 0.9; this.rcT += dt * (sd ? RC_SIDE_SP : 1); if (this.rcT >= rc.dur) this.rc = null; else { const T = this.rcT, w = ss(T, 0, 0.07) * (1 - ss(T, rc.dur - 0.3, rc.dur)) * (this.rcW ?? 0.9) * (sd ? 1 - RC_SIDE_E * ss(T, RC_SIDE_SP * 0.05, RC_SIDE_SP * 0.15) : 1), still = 1 - ss(sp, 0.5, 1.6);
           MASK[0] = still; for (let i = 14; i < 22; i++) MASK[i] = still; mo.apply(rc, T, w, dt, MASK, still, null); on = true; } }
       if (!on && mo.live) mo.stop(); }
     root.updateMatrixWorld(true);
@@ -1834,7 +1836,7 @@ export class MobRig {
     }
     rv(N.sp, hunch * 0.45 + lean * 0.3, 0, roll * 0.3 + sway);
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
-    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = clamp(-flinch * 1.05 * this.flX, -0.52, 0.52), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
+    const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.75 * fDown - fBack * (1 - 0.7 * fDown)), fR = clamp(-flinch * 1.05 * this.flX, -FR_CAP, FR_CAP), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
     let oh = 0; if (this.ohT !== undefined) { this.ohT += dt; if (this.ohT > 0.7) this.ohT = undefined; else oh = 0.6 * ss(this.ohT, 0, 0.06) * (1 - ss(this.ohT, 0.22, 0.7)); } /* (0.6: the flinch itself folds it some 12 degrees more) */ /* (folded 25-35 degrees over 4 frames by a heavy overhead blow, strike(); up again over half a second) */
     if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
     rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
@@ -2114,7 +2116,7 @@ export class MobRig {
     else if (dk === 'fold') { rx = -1.45; rz = 0.1 * d; mz = -0.3 * this.look.h * e - 0.06 * this.look.h * ss(t, 0, hold); }
     else if (dk === 'slump') { /* no head: the knees go and it drops straight down onto them, then tips over, slack */
       const sink = this.kneel ? ss(t, 0.05, 0.185) /* (onto its knees over 8 frames from the blow) */ : ss(tf, 0, T * 0.45), tip = this.kneel ? ss(tf, T * 0.5, T) : this.dQuick ? 1 - Math.pow(1 - Math.min(1, tf / T), 2.2) : ss(tf, T * 0.3, T * 1.05); /* (quick: it tips as the knees go, not after) */
-      rx = (Z < -0.3 ? -1.45 : 1.45) * (f > 1e-3 ? tip / f : 0); rz = 0.12 * d * (f > 1e-3 ? tip / f : 0); my = -0.3 * this.look.h * sink * (1 - tip); mz = (Z < -0.3 ? -0.1 : 0.12) * this.look.h * tip; limp = 0.3; }
+      rx = (Z < -0.3 ? -1.45 : 1.45) * (f > 1e-3 ? tip / f : 0); rz = 0.12 * d * (f > 1e-3 ? tip / f : 0); my = -(this.kneel ? KN_SINK : 0.3) * this.look.h * sink * (1 - tip); /* (critic review 11, kneeling: the folded legs already bring it down onto its knees; the extra 0.3 of its height dropped the head to 0.4 m, out of the bottom of the view) */ mz = (Z < -0.3 ? -0.1 : 0.12) * this.look.h * tip; limp = 0.3; }
     else if (dk === 'knock') { /* a heavy melee blow from the side: lifted a little and knocked over sideways the way it went, sliding to a stop */
       const sg = Math.abs(X) > 0.1 ? Math.sign(X) : d, far = Math.min((0.9 + 0.5 * this.kw) * this.h, 0.7 / Math.max(0.2, this.root.scale.x || 1)), q = 1 - Math.exp(-tf * 4);
       rx = back ? -0.3 : 0.3; rz = -1.45 * sg; mx = sg * far * q * 0.7; mz = Z * far * q * 0.25; my = Math.sin(Math.PI * p) * 0.16 * this.h * (p < 1 ? 1 : 0); limp = 1.2; }
@@ -2178,7 +2180,7 @@ export class MobRig {
     else if (this.gore && this.gk !== this.gore && this.dieT < 0.25 && !this.dAir) { /* the cut came over the network a moment after the fall began: it takes over */
       this.gk = this.gore | 0; const dk2 = deathKind(this.kill, this.rX, this.flY || 0, this.rZ, this.gk, this.dBig); if (dk2) { this.dmc = null; this.dieKind(dk2); if (this.kneel && this.dk === 'slump' && this.dQuick) this.fallT = 0.5; else this.kneel = false; this.aimFall(); } }
     this.dieT += dt;
-    const dk = this.dk, hold = this.dQuick ? DIE_TUNE.buckle : dk === 'fold' ? 0.3 : 0; /* (quick falls, critic review 6: the knees buckle for 5 frames, the body carried along the blow, before it goes over: hit to flat in 18-24 frames, it read as under 10) */ /* (a thrust: held on the point first) */
+    const dk = this.dk, hold = this.dQuick ? (dk === 'knock' ? KNOCK_HOLD : DIE_TUNE.buckle) : dk === 'fold' ? 0.3 : 0; /* (critic review 11: a body knocked over by a heavy blow (Lucille) slid away upright through the 5-frame buckle; it goes over from the 2nd frame: the trunk is past 20 degrees by hit+4 and 45 by hit+8) */ /* (quick falls, critic review 6: the knees buckle for 5 frames, the body carried along the blow, before it goes over: hit to flat in 18-24 frames, it read as under 10) */ /* (a thrust: held on the point first) */
     const t = this.dieT, tf = Math.max(0, t - hold), T = this.fallT, p = Math.min(1, tf / T);
     // gravity-like topple: eases in, then a damped rebound after the impact
     const e = this.dQuick ? 1 - Math.pow(1 - p, 2.2) : p * p * (1.5 - 0.5 * p); /* (quick: thrown over by the blow, fastest at the start; the trunk is past 45 degrees in 6 frames) */
@@ -2206,10 +2208,10 @@ export class MobRig {
       /* and the feet go out from under it, back along the fall, so the body folds down near where it stood instead of laying its whole length out beyond that spot */
       const pull = (this.kill.bl ? DIE_TUNE.pullBl : DIE_TUNE.pull) * (dk === 'slump' ? DIE_TUNE.slumpK : 1) * e / rsq, la = this.dAf ?? (this.dA || 0), lx = Math.sin(la), lz = Math.cos(la); ox -= lx * pull; oz -= lz * pull; } /* (dAf: the way it actually lies, with its pose's turn) */
     if (this.dQuick) { const pk = DIE_TUNE.push * ss(t, 0.004, 0.04) / (this.root.scale.x || 1); ox += this.dX * pk; oz += this.dZ * pk; } /* (critic review 7: the trunk is driven 5-8 cm back along the blow over the first two frames, not held as it stood) */
-    if (this.kneel) { const sl = 0.9 * ss(t, 0.033, 0.27) / (this.root.scale.x || 1); /* (0.9 m from the 2nd frame, was 0.4 m) */ ox += this.dX * sl; oz += this.dZ * sl; } /* (from the 3rd frame after the blow it slides back, away from the player, critic review 9) */
+    if (this.kneel) { const sl = 0.9 * ss(t, 0, KN_SLT) / (this.root.scale.x || 1); /* (critic review 11: from the frame of the blow, mostly within 6 frames) */ /* (0.9 m from the 2nd frame, was 0.4 m) */ ox += this.dX * sl; oz += this.dZ * sl; } /* (from the 3rd frame after the blow it slides back, away from the player, critic review 9) */
     if (this._drop) this.dropStep(t, sinkT);
     piv.position.set(this.pos0.x * (1 - blendIn) + ox, this.pos0.y * (1 - blendIn) + lift + my - 0.07 * this.look.h * bkl - Math.max(0, t - sinkT) * 0.9 * this.look.h * 0.4, this.pos0.z * (1 - blendIn) + oz);
-    if (this.mixer && t < sinkT - LIE + 1.4) { /* (once it lies still nothing is animated any more) */
+    if (this.mixer && t < (this.dQuick && !dmc ? Math.min(sinkT - LIE + 1.4, hold + T + 0.85) : sinkT - LIE + 1.4)) { /* (once it lies still nothing is animated any more) */ /* (fps, round 11: a quick fall has settled 0.75 s after it lands (the settle ends at 0.45 s, the leg turns are kept from 0.7 s, the head roll and chest bounce end by 0.5 s), but every bone was still re-posed until 2.5 s after the blow. With nine bodies down at once in a Lucille fight that was 1.2 ms a frame) */
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
         if (!this._dieQ) { this._dieQ = []; this.b.forEach((bn) => { if (bn && bn.quaternion) this._dieQ.push([bn, bn.quaternion.clone()]); }); }
         for (const [bn, q] of this._dieQ) bn.quaternion.copy(q); }
