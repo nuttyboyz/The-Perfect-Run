@@ -306,7 +306,7 @@ export class Gore {
         else { P.rest = true; /* lies flat-ish where it stopped */ this.splat(m.position.x, gy - P.R * 0.9, m.position.z, P.H * 0.07); } } }
     // spurts: pulses from the stump, wherever the falling body has taken it
     for (let i = this.spurts.length - 1; i >= 0; i--) { const S = this.spurts[i]; S.t += dt; if (S.t > S.dur || !dying.includes(S.view)) { this.spurts.splice(i, 1); continue; }
-      const pulse = 0.5 + 0.5 * Math.cos(S.t * 14), k = (1 - S.t / S.dur) * pulse; S.acc += dt * 55 * k;
+      const pulse = 0.5 + 0.5 * Math.cos(S.t * 14), k = (1 - S.t / S.dur) * pulse; S.acc += dt * 25 * k; /* (critic review 26: fewer drops from the stump, so they do not join into a red slab) */
       if (S.acc >= 1) { S.node.updateMatrixWorld(true); const p = S.node.getWorldPosition(_s), d = _w.set(0, 0, 1).applyQuaternion(S.node.getWorldQuaternion(_q)).normalize();
         while (S.acc >= 1) { S.acc -= 1; this.drop(p, _t1.copy(d).multiplyScalar(1.5 + 2.2 * k + Math.random()).add(_t2.set((Math.random() - 0.5) * 0.8, Math.random() * 0.5, (Math.random() - 0.5) * 0.8)), S.view.vh || 2); } } }
     // chunks: thrown, tumbling, one bounce, then lying where they stopped for a few seconds before they shrink away
@@ -325,7 +325,7 @@ export class Gore {
       d.v.y -= GORE_G * dt; d.p.addScaledVector(d.v, dt);
       const gy = this.ground(d.p.x, d.p.z);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
-      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(2.5, sp * 0.4)) * (d.k || 1) * 1.25, d.r * 0.8); { const cd = d.p.distanceToSquared(this.g.camera.position); if (cd < 2.25) _s.multiplyScalar(Math.max(0, (Math.sqrt(cd) - 0.7) / 0.8)); } /* (a streak passing within 1.5 m of the eye thins out and is gone at 0.7 m: one crossed the view as a red blade a third of its height, critic review 8) */ /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
+      const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(0.9, sp * 0.2)) * (d.k || 1), d.r * 0.8); { const cd = d.p.distanceToSquared(this.g.camera.position); if (cd < 2.25) _s.multiplyScalar(Math.max(0, (Math.sqrt(cd) - 0.7) / 0.8)); } /* (a streak passing within 1.5 m of the eye thins out and is gone at 0.7 m: one crossed the view as a red blade a third of its height, critic review 8) */ /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
     this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
     // splats: fade out after 6 s
     let wet = false;
