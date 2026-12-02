@@ -36,6 +36,7 @@ export function pickCut(K, lat, ax, r, rs) {
       return [r < 0.35 ? 1 : r < 0.8 ? arm(bs) : leg(bs), 0];
     }
     const heavy = w >= 1.5 || !!K.hv; /* (a heavy blade: two-handed, or a one-handed axe that hits as hard) */
+    if (z === 'head' && K.axe && K.oh) return [6, 0]; /* (an axe brought down on the head splits it, critic review 12) */
     if (z === 'head') return [1, 0];
     if (z === 'arm') return [arm(bs), 0];
     if (z === 'leg') return [heavy || r < 0.5 ? leg(bs) : 0, 0];
@@ -130,7 +131,7 @@ export class Gore {
     this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x5a1210, roughness: 0.82, side: THREE.DoubleSide }); /* (matte and darker: wet-glossy red read as plastic, critic round 3) */
     this.core = new THREE.MeshStandardMaterial({ color: 0x2a0204, roughness: 0.6, side: THREE.DoubleSide });
-    this.bone = new THREE.MeshStandardMaterial({ color: 0xd8cbb0, roughness: 0.7 }); /* (a stained ivory, not a white candle) */
+    this.bone = new THREE.MeshStandardMaterial({ color: 0x6b3a2c, roughness: 0.85 }); /* (blood-stained bone: the ivory ring read as a pale lump in the pile, critic review 12) */
     this.capG = tornCap(22, 0.45, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.4, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.TorusGeometry(0.15, 0.045, 6, 16); /* (critic round 4: a pale ring of bone in the red cap, not a stub; it lies in the cap's plane) */ /* (a torn, bulging cap round a short stub of bone: the flat disc on a long white bone read as a candle in a hat, critic round 3) */ /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
     this.drops = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), this.blood, MAX_DROPS); this.drops.count = 0; this.drops.visible = false; this.drops.frustumCulled = false; this.scene.add(this.drops);
