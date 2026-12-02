@@ -278,16 +278,21 @@ export class HostSim {
     else if (this.wave > 0 && this.waveLeft <= 0) this.endWave();
   }
   // A wave's enemies come at you from just out of sight, all round.
+  /* Nutty 2026-12-01: enemies were appearing right on top of you. A wave's enemies now come in from 70-95 m out (was 44-66), never within 60 m
+     of anyone, and for the first tries only from behind or beside the player they were picked for (outside a 140-degree cone ahead), so they
+     walk in rather than pop up in view. If the map leaves no room (a player in a corner), it relaxes step by step but never below 45 m. */
   hordePoint(players) {
     const w = this.world, alive = players.filter((p) => p.alive);
     if (!alive.length) return null;
-    for (let tries = 0; tries < 30; tries++) {
+    const steps = [[70, 25, 60, true, 30], [70, 25, 60, false, 20], [55, 20, 50, false, 20], [45, 15, 45, false, 20]];
+    for (const [d0, dd, clear, behind, n] of steps) for (let tries = 0; tries < n; tries++) {
       const p = alive[Math.floor(Math.random() * alive.length)];
-      const a = Math.random() * Math.PI * 2, dist = 44 + Math.random() * 22;
+      const a = Math.random() * Math.PI * 2, dist = d0 + Math.random() * dd;
+      if (behind) { let off = Math.abs(((a - (p.ry || 0)) % (Math.PI * 2) + Math.PI * 3) % (Math.PI * 2) - Math.PI); if (off < 1.22) continue; } // not in front of them
       const x = p.x + Math.sin(a) * dist, z = p.z + Math.cos(a) * dist;
-      if (Math.hypot(x, z) > 166) continue;
+      if (Math.hypot(x, z) > 160) continue;
       if (w.blocked(x, z, 1) || (w.noPlace && w.noPlace(x, z, 1))) continue;
-      if (players.some((o) => o.alive && Math.hypot(o.x - x, o.z - z) < 38)) continue;
+      if (players.some((o) => o.alive && Math.hypot(o.x - x, o.z - z) < clear)) continue;
       return [x, z];
     }
     return null;
@@ -302,7 +307,7 @@ export class HostSim {
       if (alive.length) for (const m of this.mobs.values()) {
         let near = 1e9;
         for (const p of alive) near = Math.min(near, Math.hypot(p.x - m.x, p.z - m.z));
-        if (near < 95) continue;
+        if (near < 110) continue; // (strays are brought back out of sight, not dropped beside you)
         const pt = this.hordePoint(players);
         if (pt) { m.x = m.hx = m.wx = pt[0]; m.z = m.hz = m.wz = pt[1]; m.roam = 0; }
       }
