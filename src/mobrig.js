@@ -1843,9 +1843,9 @@ export class MobRig {
     /* the blow: shoved back (or folded forward under a downward blow), the top tipped and turned the way the weapon went */
     const fDown = clamp((-this.flY - 0.6) / 0.35, 0, 1), fBack = -this.flZ, fP = flinch * (0.12 * fDown - fBack * (1 - 0.7 * fDown)) /* (critic review 15: a blow from above no longer folds the body forward at you, head into the lens; 0.75 before) */, fR = clamp(-flinch * 1.05 * this.flX, -FR_CAP, FR_CAP), /* (at most 30 degrees of side bend) */ fT = flinch * 1.1 * this.flX, fH = this.flHead * 1.25; /* (only a blow coming steeply down folds the body forward; a slash, which also runs downhill, rocks it to the side it went and snaps the head that way: every hit used to double the body over the same way, critic round 3) */
     let oh = 0; if (this.ohT !== undefined) { this.ohT += dt; if (this.ohT > 0.7) this.ohT = undefined; else oh = 0.3 * ss(this.ohT, 0, 0.1) * (1 - ss(this.ohT, 0.22, 0.7)); } /* (0.6: the flinch itself folds it some 12 degrees more) */ /* (folded 25-35 degrees over 4 frames by a heavy overhead blow, strike(); up again over half a second) */
-    if (oh > 0.001) rv(N.sp, OH_FOLD[0] * oh, 0, 0);
-    rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 + OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
-    rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4 + OH_FOLD[2] * oh, fT * 0.5, roll * 0.35 + fR * 0.5);
+    if (oh > 0.001) rv(N.sp, -0.6 * OH_FOLD[0] * oh, 0, 0); /* (critic review 16: the trunk rocks back under a heavy blow from above while the head is driven down; it folded forward, at you) */
+    rv(N.sp1, hunch * 0.3 + lean * 0.35 + fP + sp1 - 0.6 * OH_FOLD[1] * oh, spY + fT * 0.5, roll * 0.35 + fR - sway * 0.5);
+    rv(N.sp2, hunch * 0.25 + lean * 0.35 + breath + sp2 + fP * 0.4 - 0.6 * OH_FOLD[2] * oh, fT * 0.5, roll * 0.35 + fR * 0.5);
     rv(N.neck, -hunch * 0.55 - lean * 0.4 - breath * 0.5 + headP * 0.4 + 0.5 * oh, /* (a heavy blow on the skull: the head is snapped down with the fold, about 35 degrees between neck and head) */ (scan + lead) * 0.35, this.headTilt * 0.4 - roll * 0.3);
     rv(N.head, -hunch * 0.3 - lean * 0.2 - breath * 0.5 + headP * 0.6 + fP * 0.6 * fH + 0.5 * oh, (scan + lead) * 0.65 + fT * 0.8 * fH, this.headTilt * 0.6 - roll * 0.3 + fR * 0.6 * fH);
     /* Thrown open by a perfect parry (guard impact): torso bent back, head back, with a jolt as it lands; laid over whatever the pose is
