@@ -94,7 +94,7 @@ export class ParticleSystem {
     const i3 = i * 3, i4 = i * 4;
     this.pos[i3] = o.p[0]; this.pos[i3 + 1] = o.p[1]; this.pos[i3 + 2] = o.p[2];
     const v = o.v || [0, 0, 0];
-    this.vel[i3] = v[0]; this.vel[i3 + 1] = this.maxUp != null ? Math.min(v[1], this.maxUp) : v[1]; this.vel[i3 + 2] = v[2];
+    this.vel[i3] = v[0]; this.vel[i3 + 1] = this.maxUp != null ? Math.min(v[1], this.maxUp, Math.hypot(v[0], v[2]) * 0.58) : v[1]; /* (and never more than 30 degrees above level) */ this.vel[i3 + 2] = v[2];
     const c0 = o.c0 || [1, 1, 1, 1], c1 = o.c1 || [c0[0], c0[1], c0[2], 0];
     for (let k = 0; k < 4; k++) { this.c0[i4 + k] = c0[k]; this.c1[i4 + k] = c1[k]; }
     this.life[i] = o.life || 1; this.age[i] = (o.t0 || 0) * this.life[i]; /* (t0: born part-way through its life, so it is at full strength on its first frame instead of fading in) */
@@ -174,7 +174,7 @@ export class FX {
     /* blood at arm's length (critic round 5: no blood showed on the contact frame, because every particle fades out inside 4 m of the eye):
        two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
     this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
-    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; this.gdrop.maxUp = 0.9; this.gout.maxUp = 0.4; this.gdrop.minG = 18; this.gdrop.maxDrag = 0.25; this.gdrop.varyS = true; this.gout.minG = 18; this.gout.maxDrag = 0.25; /* (critic review 26: blood falls at full gravity once it leaves the wound, and drops vary in size; drag had held clusters hanging at head height) */ /* (critic review 24: blood no longer rises into the sky; at most about 2-4 cm up before it falls) */ /* (stretched drops, turned along their flight on screen: critic review 19) */
+    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; this.gdrop.maxUp = 0.25; this.gdrop.varyShape = true; this.gout.maxUp = 0; this.gdrop.minG = 18; this.gdrop.maxDrag = 0.25; this.gdrop.varyS = true; this.gout.minG = 18; this.gout.maxDrag = 0.25; /* (critic review 26: blood falls at full gravity once it leaves the wound, and drops vary in size; drag had held clusters hanging at head height) */ /* (critic review 24: blood no longer rises into the sky; at most about 2-4 cm up before it falls) */ /* (stretched drops, turned along their flight on screen: critic review 19) */
     this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.12, 0.3] }); /* (critic review 12: a parry's crossing point is 0.7-1 m from the eye, where the old fade had already dimmed its flash) */
     this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 
@@ -877,7 +877,7 @@ export class FX {
     }
     const n = this.n(Math.round((12 + 14 * k) * q));
     for (let i = 0; i < n; i++) {
-      const tight = Math.random(), sp = (2.5 + 6.5 * tight) * (0.75 + 0.35 * k), v = rv(0.6 + 2.2 * (1 - tight));
+      const tight = Math.random(), sp = (1.5 + 3.5 * tight) * (0.75 + 0.35 * k), v = rv(0.4 + 1.2 * (1 - tight)); /* (critic review 27: slower and tighter, so the fan stays round the wound instead of spreading over every head) */
       v[0] += dx * sp; v[1] += dy * sp * 0.7 + rnd(0.3, 2.6); v[2] += dz * sp;
       this.gdrop.emit({ p: [p[0] + rnd(-0.12, 0.12), p[1] + rnd(-0.22, 0.22), p[2] + rnd(-0.12, 0.12)], v, life: rnd(0.25, 0.6), s0: rnd(0.02, 0.06) * (0.8 + 0.35 * k), s1: 0.015, c0: [c[0] * 1.3, c[1] * 1.5, c[2] * 1.5, 1], c1: [c[0] * 0.6, c[1], c[2], 0.9], g: 20, drag: 1.1, rotV: rnd(-7, 7) }); /* (smaller and darker than they were: at full strength the old size read as red beads) */ /* (the close-range pool: these were three-quarters faded at sword's length) */
     }
