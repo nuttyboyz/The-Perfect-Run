@@ -1931,8 +1931,8 @@ export class MobRig {
         const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q), e = this.root.matrixWorld.elements, bk = _dsv[1].set(-e[8], -e[9], -e[10]).normalize(), ax = _dsv[2].crossVectors(d, bk);
         if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = PARRY_WRIST * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
       const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
-    { const tz = st.open > 0 ? 0.3 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.5) : 0, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
-      this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 14 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
+    { const tz = st.open > 0 ? 0.36 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.11) : 0 /* (critic review 17: thrown back about 0.55 m by P+8, was 0.1 m then; it walks back in as it recovers) */, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
+      this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 30 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
     // Weight thrown into a strike, recoil from a hit.
     /* A stride under the strike (Nutty 2026-11-24): the front foot goes out with the knee bent, the back leg trails, the hips sink. */
     let sink = 0;
