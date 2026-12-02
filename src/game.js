@@ -63,7 +63,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
-const LIE_MAX = 3; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
+const LIE_MAX = 2; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
 // Settings are shared by the device; everything else (records, skins, last loadout) belongs to the signed-in profile.
 const devKey = (k) => /settings$/.test(k);
@@ -1426,7 +1426,7 @@ export class Game {
     this.pickShadows();
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
-    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 1.3 && r._sinkT == null && Math.abs(v.x - pp.x) < 9 && Math.abs(v.z - pp.z) < 9) (L || (L = [])).push(v); }
+    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 0.9 && r._sinkT == null && Math.hypot(v.x - pp.x, v.z - pp.z) < 5) (L || (L = [])).push(v); }
       if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
     if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
