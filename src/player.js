@@ -2551,7 +2551,7 @@ export class LocalPlayer {
       if (g.dailyOn && g.dailyOn()) Dailies.add('parries');
       const t = g.attackerTarget(src);
       if (t) { const big = t.kind === 'boss' || (t.r || 0) >= 1, dur = big ? PARRY.stunBig : PARRY.stun;
-        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 2, kz: pdz / pdl * 2, head: true, snare: dur, noBlood: true }); } /* (noBlood: steel met steel; the dark red flecks off a parry were the plain hit's blood, critic review 9) */ /* (shoved back about 0.4 m, not thrown: critic round 4) */
+        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 0.4, kz: pdz / pdl * 0.4, head: true, snare: dur, noBlood: true }); } /* (noBlood: steel met steel; the dark red flecks off a parry were the plain hit's blood, critic review 9) */ /* (shoved back about 0.4 m, not thrown: critic round 4) */
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur);
