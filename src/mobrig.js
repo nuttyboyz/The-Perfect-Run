@@ -2206,7 +2206,7 @@ export class MobRig {
     piv.rotation.z = (this.rotZ0 * (1 - blendIn) + rz * f * blendIn);
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
-    const LIE = 1.0; /* (Nutty 2026-11-30: two seconds on the floor, then gone. Critic review 13: gone within 2.3 s of settling and sinking no faster than 0.3 m/s; so it lies 1 s and takes 1.2 s to go under: about 2 s on the floor in all) */ /* seconds the body lies where it fell before the ground takes it */
+    const LIE = 0.6; /* (critic review 18: gone by 2.2 s after landing: it lies 0.6 s and takes 0.9 s to sink) */ /* (Nutty 2026-11-30: two seconds on the floor, then gone. Critic review 13: gone within 2.3 s of settling and sinking no faster than 0.3 m/s; so it lies 1 s and takes 1.2 s to go under: about 2 s on the floor in all) */ /* seconds the body lies where it fell before the ground takes it */
     const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(1.3, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */

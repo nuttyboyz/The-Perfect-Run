@@ -64,6 +64,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
 const TARGET_HOLD = 2; // first person: frames a struck body is held still (the blow's frame and the next, when it shows) before it reacts (critic review 14)
+const BODY_MAX = 2; /* (bodies down and not yet sinking within 4.5 m; past that the oldest that has landed goes straight into the ground. A sinking one takes 0.9 s, so about 5 are seen at most) */
 const LIE_MAX = 2; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
 // Settings are shared by the device; everything else (records, skins, last loadout) belongs to the signed-in profile.
@@ -1428,7 +1429,7 @@ export class Game {
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
     { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 0.9 && r._sinkT == null && Math.hypot(v.x - pp.x, v.z - pp.z) < 5) (L || (L = [])).push(v); }
-      if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
+      if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 18: up to 8-9 bodies within 4 m at the floor's peaks. Past BODY_MAX bodies down within 4 m, the oldest that have landed start into the ground at once, not after lying) */ { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > BODY_MAX) { const N = D.filter((v) => v.rig && v.rig.dieT >= 0 && v.rig._sinkT == null && Math.hypot(v.x - pp.x, v.z - pp.z) < 4.5); if (N.length > BODY_MAX) { N.sort((a, b) => b.rig.dieT - a.rig.dieT); let x = N.length - BODY_MAX; for (const v of N) { if (x <= 0) break; if (v.rig.dieT > 0.5) { v.rig._sinkT = v.rig.dieT; x--; } } } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
     if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
     if (this.views.boss) { this.views.boss.update(vdt, this.world, this.camera, this.fx); this.bossLaserFx(); }
