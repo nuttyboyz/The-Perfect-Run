@@ -836,9 +836,9 @@ export class LocalPlayer {
      projected; at the closest pair the blade's point on screen is carried out to the body's depth and held within its girth. Also the blade's own way on screen, from its
      tip's last two drawn places, for the spray. Null in third person or with no rig. */
   bladeContact(t) {
-    const g = this.game, cam = g.camera, rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL, v = t && t.view, b = v && v.rig && v.rig.b; if (!g.fpNow || !tl || !b || !cam) return null;
-    const hb = b.get('Head'), hp = b.get('Hips'); if (!hb || !hp) return null; cam.updateMatrixWorld(); W.updateWorldMatrix(true, false);
-    const A = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), B = tl.clone().applyMatrix4(W.matrixWorld), H = hb.getWorldPosition(new THREE.Vector3()), Q = hp.getWorldPosition(new THREE.Vector3());
+    const g = this.game, cam = g.camera, rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL, v = t && t.view, b = v && v.rig && v.rig.b; const fist = !tl && this.weapon && this.weapon.fist && rg && rg.b; if (!g.fpNow || !(tl || fist) || !b || !cam) return null; /* (a fist: the knuckles are the blade, critic review 19: the blood came out at the belt) */
+    const hb = b.get('Head'), hp = b.get('Hips'); if (!hb || !hp) return null; cam.updateMatrixWorld(); if (W) W.updateWorldMatrix(true, false);
+    let A, B; if (fist) { const mvF = MELEE_V2 ? moveOf(this.weapon, this.meleeMove) : null, hb = rg.b.get(mvF && mvF.hand === 1 ? 'LeftHand' : 'RightHand'); if (!hb) return null; hb.updateWorldMatrix(true, false); A = hb.getWorldPosition(new THREE.Vector3()); B = A.clone(); } else { A = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld); B = tl.clone().applyMatrix4(W.matrixWorld); } const H = hb.getWorldPosition(new THREE.Vector3()), Q = hp.getWorldPosition(new THREE.Vector3());
     const P = (w) => { const s = w.clone().project(cam); return [s.x, s.y / (cam.aspect || 1.78)]; }; let best = 1e9, bq = null, bw = null;
     const bp = (n) => { const o = b.get(n); return o ? o.getWorldPosition(new THREE.Vector3()) : null; }, S2 = bp('Spine2') || Q.clone().lerp(H, 0.6), NK = bp('Neck') || S2.clone().lerp(H, 0.5), LA = bp('LeftArm'), RA = bp('RightArm'); const SG = [[Q, S2], [S2, NK], [NK, H]]; if (LA) SG.push([NK, LA]); if (RA) SG.push([NK, RA]); /* (critic review 18: the trunk line alone put the blood of a shoulder blow on the head; the shoulders are on the body too) */ for (let k = 0; k <= 6; k++) { const bw0 = A.clone().lerp(B, 0.25 + 0.125 * k), q = P(bw0); for (const [s0, s1] of SG) for (let u = 0; u <= 6; u++) { const w = s0.clone().lerp(s1, u / 6), s = P(w), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d < best) { best = d; bq = bw0; bw = w; } } }
     const cp = cam.getWorldPosition(new THREE.Vector3()), dir = bq.clone().sub(cp).normalize(), depth = bw.distanceTo(cp) - 0.15, at = cp.clone().addScaledVector(dir, depth);
@@ -877,7 +877,7 @@ export class LocalPlayer {
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
       const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
-      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
+      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd, ohm: MELEE_V2 && movesFor(wp)[(this.meleeMove | 0) % movesFor(wp).length] === 'overhead' });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
@@ -2551,7 +2551,7 @@ export class LocalPlayer {
       if (g.dailyOn && g.dailyOn()) Dailies.add('parries');
       const t = g.attackerTarget(src);
       if (t) { const big = t.kind === 'boss' || (t.r || 0) >= 1, dur = big ? PARRY.stunBig : PARRY.stun;
-        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 2, kz: pdz / pdl * 2, head: true, snare: dur, noBlood: true }); } /* (noBlood: steel met steel; the dark red flecks off a parry were the plain hit's blood, critic review 9) */ /* (shoved back about 0.4 m, not thrown: critic round 4) */
+        { const pdx = t.x - this.pos.x, pdz = t.z - this.pos.z, pdl = Math.hypot(pdx, pdz) || 1; g.damage(t, amount * PARRY.mul, { at: [t.x, t.y + t.h * 0.6, t.z], kx: pdx / pdl * 0.4, kz: pdz / pdl * 0.4, head: true, snare: dur, noBlood: true }); } /* (noBlood: steel met steel; the dark red flecks off a parry were the plain hit's blood, critic review 9) */ /* (shoved back about 0.4 m, not thrown: critic round 4) */
         if (this.openT && this.openT.size > 48) for (const [k, u] of this.openT) if (u < g.now) this.openT.delete(k);
         (this.openT || (this.openT = new Map())).set(t.kind === 'boss' ? 'B' : t.id, g.now + dur);
         if (g.parryOpen) g.parryOpen(t, dur);

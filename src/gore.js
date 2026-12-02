@@ -173,7 +173,7 @@ export class Gore {
   killed(v, id) {
     if (!this.on() || !v || !v.rig || v._gk) return; v._gk = 1; /* (once per body: it is called when the blow lands on a kill, and again when the death comes back from the sim) */
     const [c, f] = goreCut(v.hdK, v, id);
-    { const K = v.hdK || {}, b = v.rig.b, bn = b && (K.zone === 'head' ? b.get('Neck') || b.get('Head') : b.get('Spine2') || b.get('Spine1')); if (K.melee && bn) { const hh = v.hd || [0, 0, 1], H = v.vh || 1.8; bn.getWorldPosition(_t1); this.gib(_t1, hh[0], hh[2], 4 + ((Math.random() * 3) | 0), H * 1.25, 2.2); } } /* (critic review 17: every melee kill throws 4-6 torn gobbets from the wound, the way the blow went; they land by the body and go with it) */
+    { const K = v.hdK || {}, b = v.rig.b, bn = b && (K.zone === 'head' ? b.get('Neck') || b.get('Head') : b.get('Spine2') || b.get('Spine1')); if (K.melee && bn) { const hh = v.hd || [0, 0, 1], H = v.vh || 1.8; bn.getWorldPosition(_t1); this.gib(_t1, hh[0], hh[2], 4 + ((Math.random() * 3) | 0), H * 1.25, 1.2, true); } } /* (critic review 17: every melee kill throws 4-6 torn gobbets from the wound, the way the blow went; they land by the body and go with it) */
     if (!c) return;
     const h = v.hd || [0, 0, 1]; this.apply(v, c, h, f);
     this.g.emitFx(['gr', id, c, Math.round(h[0] * 100), Math.round(h[1] * 100), Math.round(h[2] * 100), f ? 1 : 0]); /* (the last field is new: older clients ignore it) */
@@ -213,7 +213,7 @@ export class Gore {
     const stump = this.stumpOn(bone, out, R, v); this.pullIn(bone, rig);
     const pc = this.cap(R); pc.quaternion.setFromUnitVectors(_t1.set(0, 0, 1), _t2.copy(out).negate()); piece.add(pc);
     // 3) the flight: thrown the way the blow went, up and spinning; a gun blast throws it harder and flatter
-    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 2.4 : 1.7) * (blast ? 1.7 : 1); /* (a head goes off along the blow, critic round 5) */ /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
+    const hx = h[0] || 0, hz = h[2] || 0, hl = Math.hypot(hx, hz) || 1, sp = (code === 1 ? 0.8 : 0.7) * (blast ? 3.5 : 1); /* (critic review 19: a head or limb landed 2-3 m behind the body, on the horizon; it now lands within about a metre of it) */ /* (a head goes off along the blow, critic round 5) */ /* (tested 2026-11-30: a head lands 1.5-2.5 m away, an arm or leg a body length; harder throws sent them out of the fight) */
     const vel = V().set(hx / hl * sp + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? -3.2 : code >= 4 ? -1 : -2) /* (critic review 18: a head leaving at 0.5 m/s down hung in the air about 8 frames while the body dropped away under it; it now leaves downward with the body) */ /* (limbs leave downward: thrown up, an arm took a dozen frames to look as if it were falling) */ * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
@@ -258,10 +258,10 @@ export class Gore {
     par.add(stump); stump.position.copy(bone.position); par.getWorldQuaternion(_q).invert(); stump.quaternion.setFromUnitVectors(_w.set(0, 0, 1), _s.copy(out).applyQuaternion(_q).normalize());
     return stump;
   }
-  gib(p, dx, dz, n, H, sp) { /* n gobbets from p, thrown mostly the way the blow went */
+  gib(p, dx, dz, n, H, sp, down = true) { /* (every gobbet now leaves downward, critic review 19: a burst head threw them into the sky for half a second) */ /* n gobbets from p, thrown mostly the way the blow went */
     this.chunks.visible = true;
-    for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p);
-      C.v.set(dx * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9, 1 + Math.random() * sp * 0.8, dz * sp * (0.4 + Math.random()) + (Math.random() - 0.5) * sp * 0.9);
+    for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p); C.n = this.cN - 1;
+      const hs = down ? Math.min(sp, 1.3) : sp; /* (and lands within about a metre of the body) */ C.v.set(dx * hs * (0.4 + Math.random()) + (Math.random() - 0.5) * hs * 0.9, down ? -2.4 - Math.random() * 1.2 : 1 + Math.random() * sp * 0.8 /* (a melee kill's gobbets drop with the body, critic review 19: they hung in the air at eye height) */, dz * hs * (0.4 + Math.random()) + (Math.random() - 0.5) * hs * 0.9);
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
       C.r = H * (0.013 + 0.012 * Math.random()); C.sc.set(C.r * (0.9 + Math.random() * 0.5), C.r * (0.7 + Math.random() * 0.35), C.r * (0.8 + Math.random() * 0.5)); /* (solid lumps, critic round 5: flattened ones read as flat dark ovals in the air) */ /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
   }
@@ -316,7 +316,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0x4e0f0c : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
+        const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex([0x9c9282, 0x8a1012, 0xa81a16, 0x8c6f5a, 0x6e0c0e, 0x4e0f0c][C.n % 6])); /* (critic review 19: two in every six are bone and fat, the rest torn red meat) */ n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;

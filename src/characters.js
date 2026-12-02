@@ -534,7 +534,7 @@ export class CharacterRig {
     let mvPose = null, mvDir = null, fistGuard = null; let lungeK = 0, sth = 0, bod = null, hipYaw = 0; let mvCur = null;
     if (MELEE_V2 && melee > 0 && wd && wd.kind === 'melee' && !wd.cane && !wd.reaper) {
       const mv = moveOf({ id: wd.id, shield: !!wd.shield, fist: !!wd.fist }, st.move);
-      mvPose = samplePose(mv, melee); mvDir = strikeDir(mv); mvCur = mv;
+      mvPose = samplePose(mv, melee); mvDir = strikeDir(mv); mvCur = mv; this._fpChop = mv.type === "chop";
       if (wd.shield && mv.lunge) sth = 1; /* the thrust from behind the shield */
       twist = mvPose.az * (mv.type === 'chop' ? 0.15 : 0.45);
       if (mv.b) { /* the whole body swings (Nutty 2026-11-24): the hips lead, the chest follows, the head stays on the target */
@@ -1155,7 +1155,7 @@ export class CharacterRig {
     if (!(m > 0)) { H.p = 0; H.r = 0; H.t = 0; H.lag = 0; H.done = false; H.sh = 0; H.on = false; return m; }
     if (m < H.p - 0.02 || !(dt > 0)) { H.on = false; if (m < H.p - 0.02) { H.r = 0; H.t = 0; H.lag = 0; H.done = false; } H.p = m; H.sh = m; return m; } /* (a new swing) */
     const r = (m - H.p) / dt; H.p = m; let out = m; H.on = false;
-    if (bit > 0 && !H.done && m > 0.1 && m < 0.85) { H.done = true; H.r = 0; H.lag = 0; out = Math.max(m - 0.025, Math.min(bit, m + 0.08)); H.t = (globalThis.__fpHoldT ?? 0.033) + dt * 0.5; H.on = true; H.sh = out; return out; } /* (the blow landed this frame: show the pose authored on the body (fpHit), at most 0.08 of the swing ahead of the clock or 0.025 behind it (a sliced sweep can land a frame after the blade met the body), and hold it for the next two frames) */
+    if (bit > 0 && !H.done && m > 0.1 && m < 0.85) { H.done = true; H.r = 0; H.lag = 0; out = Math.max(m - 0.025, Math.min(bit, m + 0.08)); H.t = (globalThis.__fpHoldT ?? (this._fpChop ? 0.066 : 0.033)) + dt * 0.5; H.on = true; H.sh = out; return out; } /* (_fpChop: a blow from above stops on the collarbone for four frames, critic review 19) */ /* (the blow landed this frame: show the pose authored on the body (fpHit), at most 0.08 of the swing ahead of the clock or 0.025 behind it (a sliced sweep can land a frame after the blade met the body), and hold it for the next two frames) */
     if (H.t > 0) { H.t -= dt; if (H.t > 1e-4) { out = H.sh; H.on = true; } else { H.t = 0; H.lag = (m - H.sh) * FP_LAG[0]; out = m - H.lag; } }
     else if (!H.done && H.r > 0 && m > 0.15 && m < 0.8 && r < H.r * 0.72) { H.done = true; H.t = (globalThis.__fpHoldT ?? 0.033) - dt * 0.5; out = H.sh; H.on = true; } /* (the blade just bit: hold the pose it bit with) */
     else { H.r = r; if (H.lag > 1e-4) { H.lag *= Math.pow(FP_LAG[1], dt * 60); out = m - H.lag; } else H.lag = 0; }
