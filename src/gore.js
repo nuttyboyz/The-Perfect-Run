@@ -127,7 +127,7 @@ function cutList(G, skel, set, key) {
 export class Gore {
   constructor(game) {
     this.g = game; this.scene = game.scene; this.pieces = []; this.pools = []; this.spurts = []; this.pend = new Map(); this.done = new Set(); this.cuts = [];
-    this.blood = new THREE.MeshStandardMaterial({ color: 0x5a0606, roughness: 0.35, metalness: 0 });
+    this.blood = new THREE.MeshStandardMaterial({ color: 0x7a0a0a, emissive: 0x3a0303, roughness: 0.35, metalness: 0 }) /* (critic review 25: against the sky the shaded drops read as black specks; a little glow of their own keeps them red) */;
     this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x5a1210, roughness: 0.82, side: THREE.DoubleSide }); /* (matte and darker: wet-glossy red read as plastic, critic round 3) */
     this.core = new THREE.MeshStandardMaterial({ color: 0x2a0204, roughness: 0.6, side: THREE.DoubleSide });
@@ -217,7 +217,7 @@ export class Gore {
     const lx = code === 1 ? -hz / hl * HEAD_SIDE : 0, lz = code === 1 ? hx / hl * HEAD_SIDE : 0; /* (critic review 21: the head leaves the blade at once, off to one side as well as away) */ const vel = V().set(hx / hl * sp + lx + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? -4.5 : code >= 4 ? -1 : -2) /* (critic review 18: a head leaving at 0.5 m/s down hung in the air about 8 frames while the body dropped away under it; it now leaves downward with the body) */ /* (limbs leave downward: thrown up, an arm took a dozen frames to look as if it were falling) */ * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + lz + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
-    if (code === 1) { const L = Math.hypot(lx, lz) || 1; piece.position.x += lx / L * 0.09; piece.position.z += lz / L * 0.09; } /* (critic review 22: the head is knocked clear of the blade on the frame it is cut) */
+    if (code === 1) { const L = Math.hypot(lx, lz) || 1; piece.position.x += lx / L * 0.16; piece.position.z += lz / L * 0.16; } /* (critic review 22: the head is knocked clear of the blade on the frame it is cut) */
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone(), code });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets

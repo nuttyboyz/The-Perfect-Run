@@ -823,7 +823,7 @@ export class FX {
     this.flash(p, 0xfff2c8, 1.6, 0.06, 1.5);
   }
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
-    let dx = dir[0], dy = dir[1], dz = dir[2];
+    let dx = dir[0], dy = Math.min(dir[1], -0.15), dz = dir[2]; { const L = Math.hypot(dx, dy, dz) || 1; dx /= L; dy /= L; dz /= L; } /* (critic review 25: blood is never thrown upward, whatever way the blade was moving: a rising cut had sent a fan of it into the sky) */
     if (dy < -0.6 && this.camera && mat === 'flesh') { /* (critic review 12: a blow brought straight down strung its blood down the body from neck to belt. It spurts out of the wound instead, an arc to one side and up) */
       const cf = this.camera.getWorldDirection(_sw5), rx = -cf.z, rz = cf.x, rl = Math.hypot(rx, rz) || 1, sg = Math.random() < 0.5 ? -1 : 1; dx = sg * 0.78 * rx / rl - cf.x * 0.25; dy = -0.35; dz = sg * 0.78 * rz / rl - cf.z * 0.25; } /* (critic review 21: to the side and down, never up past the head) */
     if (mat === 'ghost') {
@@ -851,7 +851,7 @@ export class FX {
     if (mat === 'bone') {
       for (let i = 0; i < this.n(8 + 6 * k); i++) {
         const sp = rnd(2.5, 7), v = rv(2.2);
-        v[0] += dx * sp; v[1] += dy * sp * 0.6 + rnd(1, 4); v[2] += dz * sp;
+        v[0] += dx * sp; v[1] += dy * sp * 0.6 + rnd(-0.5, 0.8); v[2] += dz * sp;
         this.debris.emit({ p: [p[0] + rnd(-0.12, 0.12), p[1] + rnd(-0.2, 0.2), p[2] + rnd(-0.12, 0.12)], v, life: rnd(0.4, 0.9), s0: rnd(0.05, 0.13), s1: 0.04, c0: [0.92, 0.88, 0.76, 1], c1: [0.7, 0.66, 0.55, 0.9], g: 20, drag: 0.8, rotV: rnd(-10, 10) });
       }
       for (let i = 0; i < this.n(2); i++) this.smoke.emit({ p: [...p], v: [dx * rnd(0.8, 2), 0.5, dz * rnd(0.8, 2)], life: rnd(0.4, 0.7), s0: 0.35, s1: 1.3, c0: [0.82, 0.78, 0.68, 0.3], c1: [0.82, 0.78, 0.68, 0] });
@@ -871,7 +871,7 @@ export class FX {
       for (let i = 0; i < 9; i++) { const u = 0.03 + 0.058 * i, sv = 1.2 + 0.2 * i, sz = (0.17 - 0.009 * i) * w; this.gout.emit({ p: [p[0] + dx * u + rnd(-0.015, 0.015), p[1] + dy * u + rnd(-0.015, 0.015), p[2] + dz * u + rnd(-0.015, 0.015)], v: [dx * sv, dy * sv - 0.3, dz * sv], life: 0.14, t0: 0.08, s0: sz, s1: sz * 1.5, c0: [c[0] * 1.25, c[1], c[2], 0.95], c1: [c[0] * 0.7, c[1], c[2], 0], rotV: rnd(-4, 4) }); }
       /* the streak (critic review 10: the spray above read as a clump 5% of the view wide): 12 drops along the blade's way at 4-6 m/s, there for 10 frames; strung over 0.3 m as they leave, they span 0.6 m, 14% of the view at sword's length, three frames after the blow */
       for (let i = 0; i < 14; i++) { const u = rnd(0, 0.32), sp = i < 2 ? 6 * i : rnd(0.5, 6); /* (from still to 6 m/s, so they string out: the first two mark the ends) */ this.gdrop.emit({ p: [p[0] + dx * u + rnd(-0.02, 0.02), p[1] + dy * u + rnd(-0.02, 0.02), p[2] + dz * u + rnd(-0.02, 0.02)], v: [dx * sp + rnd(-0.3, 0.3), dy * sp + rnd(-0.2, 0.4), dz * sp + rnd(-0.3, 0.3)], life: STREAK_LIFE, t0: 0.1, s0: rnd(0.05, 0.085) * w, s1: 0.03, c0: [Math.min(1, c[0] * 1.5), c[1] * 1.2, c[2] * 1.2, 1], c1: [c[0], c[1], c[2], 0.6], g: 4, drag: 0.4, rotV: rnd(-6, 6) }); }
-      if (!blunt) for (let i = 0; i < 12; i++) { const u = -0.15 + 0.0273 * i, sz = (0.075 - 0.002 * Math.abs(i - 5.5)) * w; /* (critic review 18: a smear laid along the blade's own path through the wound, 0.3 m long, about 11% of the view at 1.7 m, there for 12 frames) */        this.gout.emit({ p: [p[0] + dx * u + rnd(-0.01, 0.01), p[1] + dy * u + rnd(-0.01, 0.01), p[2] + dz * u + rnd(-0.01, 0.01)], v: [dx * 0.5, dy * 0.5 - 0.15, dz * 0.5], life: 0.2, t0: 0.04, s0: sz, s1: sz * 1.25, c0: [c[0] * 1.15, c[1], c[2], 0.92], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-2, 2) }); }
+      if (!blunt) for (let i = 0; i < 12; i++) { const u = -0.15 + 0.0273 * i, sz = (0.04 - 0.0015 * Math.abs(i - 5.5)) * w; /* (critic review 18: a smear laid along the blade's own path through the wound, 0.3 m long, about 11% of the view at 1.7 m, there for 12 frames) */        this.gout.emit({ p: [p[0] + dx * u + rnd(-0.01, 0.01), p[1] + dy * u + rnd(-0.01, 0.01), p[2] + dz * u + rnd(-0.01, 0.01)], v: [dx * 0.5, dy * 0.5 - 0.15, dz * 0.5], life: 0.2, t0: 0.04, s0: sz, s1: sz * 1.25, c0: [c[0] * 1.15, c[1], c[2], 0.92], c1: [c[0] * 0.6, c[1], c[2], 0], rotV: rnd(-2, 2) }); }
       for (let i = 0; i < 16; i++) { const sp = rnd(1.5, 7.5), v = rv(0.6); v[0] += dx * sp; v[1] += dy * sp * 0.9 + rnd(0, 0.8); v[2] += dz * sp; /* (16 bright drops strung out along the cut) */
         this.gdrop.emit({ p: [p[0] + rnd(-0.04, 0.04), p[1] + rnd(-0.05, 0.05), p[2] + rnd(-0.04, 0.04)], v, life: rnd(0.1, 0.2), t0: 0.12, s0: rnd(0.025, 0.05) * w, s1: 0.02, c0: [Math.min(1, c[0] * 1.8), c[1] * 1.6, c[2] * 1.4, 1], c1: [c[0] * 1.1, c[1], c[2], 0.85], g: 12, drag: 1.5, rotV: rnd(-9, 9) }); }
     }
