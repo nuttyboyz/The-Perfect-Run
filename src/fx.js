@@ -825,7 +825,7 @@ export class FX {
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
     let dx = dir[0], dy = dir[1], dz = dir[2];
     if (dy < -0.6 && this.camera && mat === 'flesh') { /* (critic review 12: a blow brought straight down strung its blood down the body from neck to belt. It spurts out of the wound instead, an arc to one side and up) */
-      const cf = this.camera.getWorldDirection(_sw5), rx = -cf.z, rz = cf.x, rl = Math.hypot(rx, rz) || 1, sg = Math.random() < 0.5 ? -1 : 1; dx = sg * 0.78 * rx / rl - cf.x * 0.25; dy = 0.55; dz = sg * 0.78 * rz / rl - cf.z * 0.25; }
+      const cf = this.camera.getWorldDirection(_sw5), rx = -cf.z, rz = cf.x, rl = Math.hypot(rx, rz) || 1, sg = Math.random() < 0.5 ? -1 : 1; dx = sg * 0.78 * rx / rl - cf.x * 0.25; dy = -0.35; dz = sg * 0.78 * rz / rl - cf.z * 0.25; } /* (critic review 21: to the side and down, never up past the head) */
     if (mat === 'ghost') {
       const c = col || [0.6, 0.85, 1];
       for (let i = 0; i < this.n(5); i++) this.smoke.emit({ p: [p[0] + rnd(-0.2, 0.2), p[1] + rnd(-0.3, 0.3), p[2] + rnd(-0.2, 0.2)], v: [dx * rnd(1.5, 4) + rnd(-0.6, 0.6), rnd(0.2, 1.2), dz * rnd(1.5, 4) + rnd(-0.6, 0.6)], life: rnd(0.35, 0.7), s0: 0.35, s1: 1.5, c0: [c[0], c[1], c[2], 0.4], c1: [c[0], c[1], c[2], 0] });

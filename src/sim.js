@@ -1209,20 +1209,21 @@ export class HostSim {
         if (ed > 1e-4 && ed < minD) { m.x = t.x + (ex / ed) * minD; m.z = t.z + (ez / ed) * minD; } }
     }
     // Separation so packs don't stack.
+    const P0 = this.lastPlayers && this.lastPlayers[0];
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!this.mobs.has(a.id)) continue;
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         const dx = b.x - a.x, dz = b.z - a.z;
-        const kA = Math.hypot(a.kx, a.kz), kB = Math.hypot(b.kx, b.kz), kn = (kA > 0.8 || kB > 0.8) && !(a.base.radius >= 1 || b.base.radius >= 1), md = (a.base.radius + b.base.radius) * (kn ? 0.5 : 1); /* (critic review 20: a body knocked back closes on the one behind before it shoves it: the shove waits for contact, at half the usual spacing) */
+        const kA = Math.hypot(a.kx, a.kz), kB = Math.hypot(b.kx, b.kz), small = !(a.base.radius >= 1 || b.base.radius >= 1), kn = (kA > 0.8 || kB > 0.8) && small; let lineK = 1; if (small && P0) { const qx = a.x - P0.x, qz = a.z - P0.z, ql = Math.hypot(qx, qz) || 1, ex = b.x - a.x, ez = b.z - a.z, el = Math.hypot(ex, ez) || 1, al = (qx * ex + qz * ez) / (ql * el); lineK = 1 - 0.75 * al * al; } const md = (a.base.radius + b.base.radius) * lineK; /* (critic review 21: one standing behind another, in line from the player, may stand close, a body's depth apart, not its width: 0.33 m for two ghouls. Side by side they keep their full spacing) */ /* (critic review 20: a body knocked back closes on the one behind before it shoves it: the shove waits for contact, at half the usual spacing) */
         const d2 = dx * dx + dz * dz;
         if (d2 < md * md && d2 > 1e-6 && !(a.wy !== undefined && b.wy !== undefined && Math.abs(a.wy - b.wy) > 1.6)) { // (not the one on the floor above)
           const d = Math.sqrt(d2); let push = (md - d) * 0.5;
-          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.0; b.kz += uz * tr * 1.0; a.kx -= ux * tr * 1.2; a.kz -= uz * tr * 1.2; } } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
-          else if ((a.kT || 9) < 1.5 || (b.kT || 9) < 1.5) push = Math.min(push, 0.8 * dt); /* (after a shove they ease back to their spacing) */
-          a.x -= (dx / d) * push; a.z -= (dz / d) * push;
-          b.x += (dx / d) * push; b.z += (dz / d) * push;
+          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.05; b.kz += uz * tr * 1.05; a.kx -= ux * tr * 0.8; a.kz -= uz * tr * 0.8; } push *= 0.2; } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
+          let wA = 1, wB = 1; if (!kn && ((a.kT || 9) < 1.5 || (b.kT || 9) < 1.5)) { push = Math.min(push, 0.8 * dt); if ((a.kT || 9) < (b.kT || 9)) { wA = 2; wB = 0; } else { wA = 0; wB = 2; } } /* (after a shove they ease back to their spacing: the one that was struck steps back off the other) */
+          a.x -= (dx / d) * push * wA; a.z -= (dz / d) * push * wA;
+          b.x += (dx / d) * push * wB; b.z += (dz / d) * push * wB;
         }
       }
       // Near a building a ground mob has real height: it walks floors and stairs, passes under what is overhead and drops off edges.
