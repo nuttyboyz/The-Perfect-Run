@@ -50,6 +50,7 @@ import { Unlocks, charUnlocked, gearUnlocked, speedUnlocked } from './unlocks.js
 import { buildStalls, updateStalls } from './hordeshops.js';
 import { puIconURL } from './puicons.js';
 import { installFog, SUN_OFFSET, SUN_GAIN, buildComposer, applyBiomeLook, healNormals } from './look.js';
+import { ART, installArt, artFrame } from './artstyle.js'; // ?art=a|b|c art-direction prototypes (off by default)
 import { installBake, Bake } from './bake.js';
 import { addPP, runReward } from './meta.js';
 import { Bot } from './bot.js';
@@ -158,6 +159,7 @@ export class Game {
   initRenderer() {
     installFog();
     installBake(); // the map's own shadows are worked out once per stage (bake.js)
+    if (ART) installArt();
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q >= 1, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio, this.q === 2 ? 1.75 : this.q === 1 ? 1.25 : 0.85));
     r.setSize(this.vw(), this.vh(), false); // false: CSS keeps the canvas at 100%, so it fills any later window size
@@ -1233,6 +1235,7 @@ export class Game {
     // Behind a scope your own body and gun are left out of the picture (scope.js), so nothing can block the glass.
     const me = this.scope && this.scope.zoomed && scene === this.scene && this.player ? this.player.model : null, was = me && me.visible;
     if (me) me.visible = false;
+    if (ART) artFrame(this, scene);
     if (this.bake) this.bake.pre(scene);
     if (this.composer) {
       this.renderPass.scene = scene;
