@@ -174,7 +174,7 @@ export class FX {
     /* blood at arm's length (critic round 5: no blood showed on the contact frame, because every particle fades out inside 4 m of the eye):
        two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
     this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
-    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; this.gdrop.maxUp = 0.25; this.gdrop.varyShape = true; this.gout.maxUp = 0; this.gdrop.minG = 18; this.gdrop.maxDrag = 0.25; this.gdrop.varyS = true; this.gout.minG = 18; this.gout.maxDrag = 0.25; /* (critic review 26: blood falls at full gravity once it leaves the wound, and drops vary in size; drag had held clusters hanging at head height) */ /* (critic review 24: blood no longer rises into the sky; at most about 2-4 cm up before it falls) */ /* (stretched drops, turned along their flight on screen: critic review 19) */
+    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; this.gdrop.maxUp = -1.6; this.gdrop.varyShape = true; this.gout.maxUp = -0.6; /* (critic review 28: every drop leaves the wound falling; a wound at head height, above your eye, put level drops above the heads behind it) */ this.gdrop.minG = 18; this.gdrop.maxDrag = 0.25; this.gdrop.varyS = true; this.gout.minG = 18; this.gout.maxDrag = 0.25; /* (critic review 26: blood falls at full gravity once it leaves the wound, and drops vary in size; drag had held clusters hanging at head height) */ /* (critic review 24: blood no longer rises into the sky; at most about 2-4 cm up before it falls) */ /* (stretched drops, turned along their flight on screen: critic review 19) */
     this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.12, 0.3] }); /* (critic review 12: a parry's crossing point is 0.7-1 m from the eye, where the old fade had already dimmed its flash) */
     this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 
@@ -923,10 +923,10 @@ export class FX {
 
   blood(p, col = [0.35, 0.05, 0.08]) {
     for (let i = 0; i < this.n(8); i++) {
-      const v = rv(3); v[1] = rnd(1, 4);
-      this.debris.emit({ p: [...p], v, life: rnd(0.3, 0.6), s0: 0.2, s1: 0.08, c0: [col[0] * 2, col[1] * 2, col[2] * 2, 1], c1: [col[0], col[1], col[2], 0.8], g: 18 });
+      const v = rv(2.2); v[1] = rnd(-1.5, 0.3); /* (critic review 28: these flew 1-4 m/s up from every hit and made the fans over the heads in the fights) */
+      this.debris.emit({ p: [...p], v, life: rnd(0.3, 0.6), s0: rnd(0.07, 0.2), s1: 0.05, c0: [col[0] * 2, col[1] * 2, col[2] * 2, 1], c1: [col[0], col[1], col[2], 0.8], g: 18 });
     }
-    this.smoke.emit({ p: [...p], v: [0, 0.5, 0], life: 0.5, s0: 0.6, s1: 1.4, c0: [col[0], col[1], col[2], 0.5], c1: [col[0], col[1], col[2], 0] });
+    this.smoke.emit({ p: [...p], v: [0, -0.3, 0], life: 0.4, s0: 0.4, s1: 0.8, c0: [col[0], col[1], col[2], 0.4], c1: [col[0], col[1], col[2], 0] });
   }
 
   impact(p, col = [1, 0.8, 0.5]) {
