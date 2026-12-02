@@ -1268,7 +1268,7 @@ export function thumbFit(G, root, sd, meshes, wid) {
 }
 let _wingGeo = {};
 
-const PARRY_WRIST = globalThis.__parryWrist ?? 1.2;
+const PARRY_WRIST = globalThis.__parryWrist ?? 0.7;
 const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.36, g0: 0.4, a: 0.05, b: 0.35, R: 1.6, trvMin: 0.5, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
 const OHP = globalThis.__ohp ?? 1.6, OHS = globalThis.__ohs || [0.3, 0.25, 0.066]; const SINK_V = 0.28; /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
 const KNOCK_HOLD = globalThis.__knockHold ?? 0.085, KN_SINK = globalThis.__knSink ?? 0.3, KN_SLT = globalThis.__knSlt ?? 0.12;
@@ -1852,7 +1852,7 @@ export class MobRig {
        (mocap or hand-built), so it works on every body. Bosses, giants and slam bodies open about 40%; flyers are only knocked back. */
     const opFly = !!(L.fly || L.float || this.hover || this.wings), opS = (String(this.kind || '').startsWith('boss') || L.slam || L.h >= 3.4) ? 0.4 : 1;
     const opK = (st.open || 0) * ss(this.opT || 0, 0, 0.06) * opS, opA = opK * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, (this.opT || 0) / 0.28)));
-    if (opA > 0.001) { if (N.sp) rv(N.sp, -0.32 * opK, 0, 0); /* (critic review 19: the trunk stays tipped back past 10 degrees until he recovers) */ rv(N.sp1, -0.3 * opA, 0, 0); rv(N.sp2, -0.24 * opA, 0, 0); if (!opFly) { rv(N.neck, -0.18 * opA, 0, 0); rv(N.head, -0.32 * opA, 0, 0); } }
+    if (opA > 0.001) { if (N.sp) rv(N.sp, -0.32 * opK, 0, 0); /* (critic review 19: the trunk stays tipped back past 10 degrees until he recovers) */ rv(N.sp1, -0.3 * opA, 0, 0); rv(N.sp2, -0.24 * opA, 0, 0); if (!opFly) { rv(N.neck, -0.06 * opA, 0, 0); rv(N.head, -0.1 * opA, 0, 0); } /* (critic review 20: head back against the chest at most 45 degrees; it reached 70-85 with the trunk tipped back too) */ }
     chain(N.sp, N.sp1, N.sp2, N.neck, N.head, N.lsh, N.rsh);
     // Arms.
     if (mcOn && N.rh && !frozen && this.lod < 2 && this.sup) { const T = this.atkT, W = this.mcWind; /* (the arm is an actor's cast, and the wrist levels the staff at the target as the hand-built one did) */
@@ -1930,6 +1930,7 @@ export class MobRig {
       if (kb > 0.002 && N.rh && N.rua && N.rfa && this.wpnAxis()) { chain(N.rua, N.rfa, N.rh); /* the knock itself: the weapon turned at the wrist about 30 degrees back, away from whoever parried it (the body faces its own +z) */
         const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q), e = this.root.matrixWorld.elements, bk = _dsv[1].set(-e[8], -e[9], -e[10]).normalize(), ax = _dsv[2].crossVectors(d, bk);
         if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = PARRY_WRIST * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
+      if (!globalThis.__noPW && fl > 0.01 && N.rh && this.wpnAxis()) { chain(N.rua, N.rfa, N.rh); const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q).normalize(), tg = _dsv[1].set(0, -1, 0), ax = _dsv[2].crossVectors(d, tg); const an = Math.acos(Math.max(-1, Math.min(1, d.dot(tg)))) * (st.open || 0) * opS * ss(this.opT || 0, 0.04, 0.45) * 0.75; if (ax.lengthSq() > 1e-6 && an > 1e-3) { ax.normalize(); rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } } /* (critic review 20: once flung open the weapon hangs point down, below his shoulder, eased in over 10 frames; it had stood up above his head and flipped) */ if (N.rh && (st.open || 0) > 0) { const q = N.rh.getWorldQuaternion(new THREE.Quaternion()); if (this._pwq && this._pwqT === (this.poseN | 0) - 1) { const an = this._pwq.angleTo(q); if (an > 0.4) { q.copy(this._pwq).slerp(N.rh.getWorldQuaternion(_dq), 0.4 / an); setWQ(N.rh, q); chain(N.rh); } } (this._pwq || (this._pwq = new THREE.Quaternion())).copy(q); this._pwqT = this.poseN | 0; } /* (and the weapon never turns more than 23 degrees in a frame while he reels) */
       const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
     { const tz = st.open > 0 ? 0.23 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.22) : 0 /* (critic review 19: about 2 m in 3 frames with the knock-back; now at most 1 m, spread over 13 frames) */ /* (critic review 17: thrown back about 0.55 m by P+8, was 0.1 m then; it walks back in as it recovers) */, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
       this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 30 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
