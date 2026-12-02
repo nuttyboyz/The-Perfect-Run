@@ -1643,8 +1643,8 @@ export class UI {
     const jf = this.$k('#jetfuel');
     const jon = p.jetEquipped(), won = !jon && p.hasGear('wings');
     this.setC(jf, 'on', jon || won);
-    if (jon) { this.setW('#jet-fill', (p.jet.fuel / JET.fuel)); this.setC(jf, 'low', p.jet.fuel < JET.fuel * 0.22); }
-    else if (won) { this.setW('#jet-fill', (p.wing.stam / WING.stam)); this.setC(jf, 'low', p.wing.stam < WING.stam * 0.22); this.setT(jf._sp ||= jf.querySelector('span'), 'WINGS · ' + this.ctl('dash') + ' flap · hold ' + this.ctl('sprint') + ' in the air to soar'); }
+    if (jon) { const F = JET.fuel * (p.stats.gu ? p.stats.gu.jet : 1); this.setW('#jet-fill', (p.jet.fuel / F)); this.setC(jf, 'low', p.jet.fuel < F * 0.22); }
+    else if (won) { const S = WING.stam * (p.stats.gu ? p.stats.gu.wing : 1); this.setW('#jet-fill', (p.wing.stam / S)); this.setC(jf, 'low', p.wing.stam < S * 0.22); this.setT(jf._sp ||= jf.querySelector('span'), 'WINGS · ' + this.ctl('dash') + ' flap · hold ' + this.ctl('sprint') + ' in the air to soar'); }
     let tag = this.$('#speedtag');
     if (!tag) { tag = document.createElement('div'); tag.id = 'speedtag'; this.$('#hud').appendChild(tag); }
     const spd = g.steps || 1;
