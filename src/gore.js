@@ -291,7 +291,7 @@ export class Gore {
     // pieces: ballistic, tumbling, bouncing once or twice, then lying still; gone when their body is gone
     for (let i = this.pieces.length - 1; i >= 0; i--) { const P = this.pieces[i], m = P.m; P.t += dt;
       const alive = dying.includes(P.view);
-      if (!alive && P.t > 0.5) { P.sink = (P.sink || 0) + dt; m.position.y -= dt * 0.28; if (P.sink > 2.2) { this.scene.remove(m); m.traverse((o) => { if (o.geometry && o.geometry !== this.capG && o.geometry !== this.coreG && o.geometry !== this.boneG) o.geometry.dispose(); }); this.pieces.splice(i, 1); } continue; }
+      if (!alive && P.t > 0.5) { P.sink = (P.sink || 0) + dt; m.position.y -= dt * 0.28; if (P.sink > 1.3) { this.scene.remove(m); m.traverse((o) => { if (o.geometry && o.geometry !== this.capG && o.geometry !== this.coreG && o.geometry !== this.boneG) o.geometry.dispose(); }); this.pieces.splice(i, 1); } continue; }
       if (P.rest) continue;
       { const cp = this.g.camera.position, d = m.position.distanceTo(cp); if (d < 1.1) { _t1.subVectors(m.position, cp); if (_t1.lengthSq() < 1e-6) _t1.set(0, 0, 1); _t1.normalize(); m.position.copy(cp).addScaledVector(_t1, 1.1); const vn = P.vel.dot(_t1); if (vn < 0) P.vel.addScaledVector(_t1, -1.6 * vn); } } /* (nothing thrown comes within a metre of the eye: a severed head's cap filled a tenth of the view, critic round 3) */
       P.vel.y -= GORE_G * dt; m.position.addScaledVector(P.vel, dt);
