@@ -25,7 +25,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
 const PISTOL_AIM = { pistol: 1, revolver: 1, hpistol: 1, magnum: 1, alienblaster: 1 };
-const PARRY = { window: 0.22, mul: 1, stun: 1.0, stunBig: 0.5, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
+const PARRY = { window: 0.22, mul: 1, stun: 1.3, stunBig: 0.6, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const v3 = () => new THREE.Vector3();
