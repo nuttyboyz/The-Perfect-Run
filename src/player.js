@@ -785,11 +785,12 @@ export class LocalPlayer {
       if (wp.shield) { this.stab = !this.stab; const wo = this.model.userData.weapon; if (wo) wo.userData.style = this.stab ? 'thrust' : undefined; } // sword and shield: slash, stab, slash, stab
       if (wp.id === 'axe' || wp.id === 'fireaxe') { this.chopAlt = !this.chopAlt; const wo = this.model.userData.weapon; if (wo) wo.userData.style = this.chopAlt ? 'chop' : undefined; } // axes: overhead chop, horizontal cut
     }
-    this.fireCd = wp.rate / this.stats.rate;
-    this.meleeT = Math.max(0.2, wp.rate / this.stats.rate);
+    { const dK = MELEE_V2 ? moveOf(wp, this.meleeMove).durK || 1 : 1; /* (a move may be longer than the weapon's own swing: the fists' haymaker, Nutty 2026-12-02) */
+      this.fireCd = wp.rate / this.stats.rate * dK;
+      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); }
     { const mvH = MELEE_V2 ? moveOf(wp, this.meleeMove) : null; /* the hit lands as the blade comes through the target: each move says when (a V3 swing's wind-up is longer) */
       const fpV = this.game.settings.view === 'first' || !!this.game.fpNow, hitPh = mvH && fpV && mvH.fpHit && mvH.fpHit[wp.id] != null ? mvH.fpHit[wp.id] : mvH ? mvH.hit : 0; /* (first person only, critic review 6: the blow lands on the frame the blade is seen on the body, which for these weapons is later than the third-person phase; meleemoves.js fpHit, measured at 1.7 m) */
-      this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(0.3, Math.max(0.1, this.meleeT * 0.38)); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
+      this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(mvH.hitK ? 0.6 : 0.3, Math.max(0.1, this.meleeT * (mvH.hitK || 0.38))); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
     { /* first person only (Nutty 2026-11-30): a sweep is checked in three slices as the blade crosses the screen, from the side it comes from to the side it goes to, so it cleaves through a crowd in order */
       const mvS = MELEE_V2 && wp.kind === 'melee' && !wp.cane && !wp.summon && !wp.heal ? moveOf(wp, this.meleeMove) : null, fpS = this.game.settings.view === 'first' || !!this.game.fpNow;
       this.meleeSl = null; if (fpS && mvS && mvS.fp && mvS.type !== 'thrust' && this.meleePending > 0.06) { const d = Math.min(0.05, this.meleeT * 0.06); this.meleeSl = { i: 0, d, seen: new Set(), any: false, n: 0 }; this.meleePending -= d; } }
@@ -869,7 +870,7 @@ export class LocalPlayer {
       if (Math.abs(da) > arc && d > 0.6) continue;
       if (SL) { if (SL.seen.has(t)) continue; if (sd) { const sn0 = Math.sin(this.yaw), cs0 = Math.cos(this.yaw), ax0 = sd[0] * cs0 - sd[2] * sn0, dd0 = Math.hypot(dx, dz) || 1, lat = (dx * cs0 - dz * sn0) / dd0 * Math.sign(ax0 || 1), u = d <= 0.6 ? 0 : Math.asin(Math.max(-1, Math.min(1, lat))) / Math.max(0.2, arc); /* -1 where the blade comes from, +1 where it goes */
           if (SL.i === 0 ? u > -1 / 3 : SL.i === 1 ? (u <= -1 / 3 || u > 1 / 3) : u <= 1 / 3) continue; } else if (SL.i !== 1) continue; SL.seen.add(t); }
-      const kb = wp.kb || (wp.id === 'axe' ? 10 : 5);
+      const kb = (wp.kb || (wp.id === 'axe' ? 10 : 5)) * (hs.kb || 1); /* (hs.kb: a move that knocks harder, the haymaker) */
       const dd = Math.hypot(dx, dz) || 1;
       // A wide swing can hit a whole crowd: only the first few hits get numbers, blood and sound.
       // Where the crosshair is on the body picks the hit zone: head = critical, legs = weakest.
