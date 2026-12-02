@@ -2204,7 +2204,7 @@ export class MobRig {
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
     const LIE = 1.0; /* (Nutty 2026-11-30: two seconds on the floor, then gone. Critic review 13: gone within 2.3 s of settling and sinking no faster than 0.3 m/s; so it lies 1 s and takes 1.2 s to go under: about 2 s on the floor in all) */ /* seconds the body lies where it fell before the ground takes it */
-    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
+    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(1.3, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, this.dQuick ? 0.16 : 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
@@ -2308,7 +2308,7 @@ export class MobRig {
         const rw = this.root.matrixWorld.elements, rs = this.root.scale.x || 1, wx = (rw[0] * this.dX + rw[8] * this.dZ) / rs, wz = (rw[2] * this.dX + rw[10] * this.dZ) / rs, wn = Math.hypot(wx, wz) || 1, Ax = wz / wn, Az = -wx / wn, S = DIE_TUNE.snap;
         for (let i = 0; i < 4; i++) { const bn = [sp1, sp2, neck, head][i]; if (!bn) continue; const a = S[i] * sk; rotVec(bn, Ax * a, 0, Az * a); bn.updateMatrixWorld(true); } } }
     }
-    return t < sinkT + 0.34 / SINK_V; /* (a lying body is under the ground by 0.34 m) */
+    return t < sinkT + 0.25 / SINK_V; /* (a lying body is under the ground by 0.25 m, 0.9 s after it starts to sink: critic review 17, gone within 2.2 s of landing) */
   }
 }
 
