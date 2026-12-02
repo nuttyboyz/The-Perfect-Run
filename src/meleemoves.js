@@ -223,9 +223,10 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
    closest to the chest of a target 1.7 m off at the crosshair, measured in the running game with the swing passing through an unstruck target
    (tools: holdkick.js ghost). Only the first-person view uses these (player.js); third person keeps each move's own hit. */
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
-MOVES.slashR.fpHit = { sword: 0.413, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.39, fireaxe: 0.3905, warhammer: 0.35, sledge: 0.31 };
-MOVES.slashL.fpHit = { sword: 0.445, katana: 0.47, machete: 0.47, knife: 0.5, lucille: 0.43 };
-MOVES.overhead.fpHit = { sword: 0.6, katana: 0.56, machete: 0.62, lucille: 0.49, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
+/* (critic review 14: with the struck body now held still through the hold, the hit is moved to the frame the blade crosses the body in the picture: 1-3 frames earlier on 9 of 14 attacks, measured at 1.7 m) */
+MOVES.slashR.fpHit = { sword: 0.383, katana: 0.43, machete: 0.43, knife: 0.5, lucille: 0.368, fireaxe: 0.373, warhammer: 0.35, sledge: 0.31 };
+MOVES.slashL.fpHit = { sword: 0.415, katana: 0.39, machete: 0.4, knife: 0.5, lucille: 0.408 };
+MOVES.overhead.fpHit = { sword: 0.6, katana: 0.48, machete: 0.58, lucille: 0.446, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,
    chest 50%w 56%h). Each weapon's swing now winds up off screen (slashR: the tip past the right edge near the top, the hands up; overhead: the head above the
    top edge, the hands at about 40% of the height), crosses the view in 4-5 frames onto the body at the hit, is held there the 2 hold frames, then is gone:

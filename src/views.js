@@ -254,6 +254,7 @@ export class MobView {
     this.tfy = (row[8] || 0) / 10;
   }
   update(dt, world, camera, fx) {
+    if (this._holdF > 0) { if (--this._holdF === 0 && this._react) { const r = this._react; this._react = null; r(); } return; } /* (critic review 14: struck, the body is held exactly as it was, pose and place, for the blow's frame and the next; then it reacts) */
     /* A blow that should have killed it (game.js damage sets preDie): the fall starts at once, here, and carries on from the dying list
        when the death comes back from the sim a few frames later. If no death comes within 0.45 s it was not a kill: back on its feet. */
     if (this.preDie != null && this.rig) { if (this.preDieN > 0) this.preDieN--; /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
@@ -397,6 +398,7 @@ export class MobView {
   // Killed: play the fall, then remove. Returns false when finished.
   dying(dt) {
     if (!this.rig) return false;
+    if (this._holdF > 0) { if (--this._holdF === 0 && this._react) { const r = this._react; this._react = null; r(); } return true; } /* (held, as in update) */
     this.bar.visible = false;
     if (this.rig.dieT < 0) { /* the blow that killed it, in the body's own frame: the fall follows it */
       this.rig.kill = this.hdK || null;
