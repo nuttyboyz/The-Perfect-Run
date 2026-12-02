@@ -549,7 +549,7 @@ export class CharacterRig {
     this.pitch = pitch;
     /* Shield (Nutty 2026-11-19): the block eases up and down instead of snapping, and a parry is a short punch of the shield with the body
        leaning in behind it. st.parry = seconds since the parry landed. */
-    if (!(this.firstPerson && st.parry != null && st.parry >= 0 && st.parry < 0.03)) /* (held through the two contact frames of a parry, below) */ this._bk = (this._bk || 0) + ((st.block ? 1 : 0) - (this._bk || 0)) * Math.min(1, (dt || 0.016) * 16);
+    if (!(this.firstPerson && st.parry != null && st.parry >= 0 && st.parry < 0.03)) /* (held through the two contact frames of a parry, below) */ this._bk = (this._bk || 0) + ((st.block && !(this.firstPerson && st.parry > 0.12 && st.parry < 0.85) ? 1 : 0) - (this._bk || 0)) * Math.min(1, (dt || 0.016) * 16); /* (critic review 22: after a perfect parry your guard drops aside for most of a second, so your blade is off his head and chest while he reels) */
     const parryT = st.parry != null && st.parry >= 0 ? Math.max(0, st.parry - (this.firstPerson ? 0.03 : 0)) : -1; /* (first person: your guard stays where the blow met it for two frames, the attacker's blade held on it, before it is knocked back; critic review 8) */
     const parryK = parryT < 0 ? 0 : this.firstPerson ? fpParryK(st.parry) /* (critic review 11: through the eyes the blade is jolted at once, held 2 frames and comes back over 8; it had been the same pixels from P-2 to P+9) */ : parryT < 0.36 ? Math.sin(Math.PI * Math.pow(parryT / 0.36, 0.6)) : 0;
     this._parryK = parryK;

@@ -881,7 +881,7 @@ export class FX {
       v[0] += dx * sp; v[1] += dy * sp * 0.7 + rnd(0.3, 2.6); v[2] += dz * sp;
       this.gdrop.emit({ p: [p[0] + rnd(-0.12, 0.12), p[1] + rnd(-0.22, 0.22), p[2] + rnd(-0.12, 0.12)], v, life: rnd(0.25, 0.6), s0: rnd(0.02, 0.06) * (0.8 + 0.35 * k), s1: 0.015, c0: [c[0] * 1.3, c[1] * 1.5, c[2] * 1.5, 1], c1: [c[0] * 0.6, c[1], c[2], 0.9], g: 20, drag: 1.1, rotV: rnd(-7, 7) }); /* (smaller and darker than they were: at full strength the old size read as red beads) */ /* (the close-range pool: these were three-quarters faded at sword's length) */
     }
-    for (let i = 0; i < this.n(2 * q); i++) this.smoke.emit({ p: [p[0], p[1] + rnd(-0.15, 0.15), p[2]], v: [dx * rnd(1.2, 2.6) + rnd(-0.4, 0.4), 0.5 + dy, dz * rnd(1.2, 2.6) + rnd(-0.4, 0.4)], life: rnd(0.35, 0.6), s0: 0.3, s1: 1.1 + 0.5 * k, c0: [c[0] * 0.8, c[1], c[2], 0.42], c1: [c[0] * 0.4, c[1], c[2], 0] });
+    for (let i = 0; i < this.n(2 * q); i++) this.smoke.emit({ p: [p[0], p[1] + rnd(-0.15, 0.15), p[2]], v: [dx * rnd(1.2, 2.6) + rnd(-0.4, 0.4), -0.3 + Math.min(0, dy) * 0.5, dz * rnd(1.2, 2.6) + rnd(-0.4, 0.4)], life: rnd(0.3, 0.5), s0: 0.25, s1: 0.8 + 0.4 * k, c0: [c[0] * 0.8, c[1], c[2], 0.3], c1: [c[0] * 0.4, c[1], c[2], 0] });
     /* the splat lands past the body, in line with the cut; a light blow does not always leave one, and aliens leave none of ours */
     if (mat === 'flesh' && !col && Math.random() < 0.3 + 0.3 * k) {
       const d = rnd(0.9, 2.2) + 0.5 * k;

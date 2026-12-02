@@ -450,7 +450,7 @@ export class HostSim {
       m.atk = Math.max(m.atk, m.stag + 0.1);
       const a = this.lastPlayers.find((q) => q.id === from);
       if (a) { const ax = m.x - a.x, az = m.z - a.z, al = Math.hypot(ax, az) || 1, kk = (big ? 0.5 : 2.4) * guard; m.kx += (ax / al) * kk; m.kz += (az / al) * kk; }
-      { const L = Math.hypot(m.kx, m.kz); if (L > KNOCK_MAX && Math.hypot(kx || 0, kz || 0) < 250) { m.kx *= KNOCK_MAX / L; m.kz *= KNOCK_MAX / L; } m.kT = 0; } /* (critic review 20: a heavy blow slid a body that lives 1.85 m by +12; a weapon now knocks it at most KNOCK_MAX m/s, about 0.6 m in all. Powers that hurl (a gale, 30 m/s) are left alone) */
+      { const L = Math.hypot(m.kx, m.kz); if (L > KNOCK_MAX && Math.hypot(kx || 0, kz || 0) < 250) { const T = KNOCK_MAX * Math.min(1.3, 0.75 + 0.08 * L / KNOCK_MAX); m.kx *= T / L; m.kz *= T / L; } /* (a harder blow still knocks a little further: the cap scales with it, critic review 22) */ m.kT = 0; } /* (critic review 20: a heavy blow slid a body that lives 1.85 m by +12; a weapon now knocks it at most KNOCK_MAX m/s, about 0.6 m in all. Powers that hurl (a gale, 30 m/s) are left alone) */
     }
     if (m.hp <= 0) this.killMob(m, from);
   }
@@ -1220,7 +1220,7 @@ export class HostSim {
         const d2 = dx * dx + dz * dz;
         if (d2 < md * md && d2 > 1e-6 && !(a.wy !== undefined && b.wy !== undefined && Math.abs(a.wy - b.wy) > 1.6)) { // (not the one on the floor above)
           const d = Math.sqrt(d2); let push = (md - d) * 0.5;
-          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.05; b.kz += uz * tr * 1.05; a.kx -= ux * tr * 0.8; a.kz -= uz * tr * 0.8; } push *= 0.2; } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
+          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.4; b.kz += uz * tr * 1.4; a.kx -= ux * tr * 0.8; a.kz -= uz * tr * 0.8; } push *= 0.2; } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
           let wA = 1, wB = 1; if (!kn && ((a.kT || 9) < 1.5 || (b.kT || 9) < 1.5)) { push = Math.min(push, 0.8 * dt); if ((a.kT || 9) < (b.kT || 9)) { wA = 2; wB = 0; } else { wA = 0; wB = 2; } } /* (after a shove they ease back to their spacing: the one that was struck steps back off the other) */
           a.x -= (dx / d) * push * wA; a.z -= (dz / d) * push * wA;
           b.x += (dx / d) * push * wB; b.z += (dz / d) * push * wB;
