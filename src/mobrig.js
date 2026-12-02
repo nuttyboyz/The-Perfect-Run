@@ -1931,8 +1931,8 @@ export class MobRig {
         const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q), e = this.root.matrixWorld.elements, bk = _dsv[1].set(-e[8], -e[9], -e[10]).normalize(), ax = _dsv[2].crossVectors(d, bk);
         if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = PARRY_WRIST * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
       const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
-    { const tz = st.open > 0 ? 0.3 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.5) : 0, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
-      this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 14 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
+    { const tz = st.open > 0 ? 0.36 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.11) : 0 /* (critic review 17: thrown back about 0.55 m by P+8, was 0.1 m then; it walks back in as it recovers) */, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
+      this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 30 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
     // Weight thrown into a strike, recoil from a hit.
     /* A stride under the strike (Nutty 2026-11-24): the front foot goes out with the knee bent, the back leg trails, the hips sink. */
     let sink = 0;
@@ -1941,7 +1941,10 @@ export class MobRig {
       rv(fu, -0.55 * k, 0, 0); rv(fk, 0.6 * k, 0, 0); rv(bu, 0.32 * k, 0, 0); rv(bk, 0.16 * k, 0, 0); sink = 0.034 * this.h * k * k; } /* (pitch + tips the top forward, so a leg, hanging below its joint, swings BACK with +: the front thigh takes -, a knee flexes with +) */
     { const lz = lunge * (this.lgN > 0 ? 1 - Math.min(1, this.lgN / 12) : 1) /* (no lunge at the player for the 12 frames after a blow lands on it, easing back over the next 12) */ - flinch * 0.1 * this.h * fBack - (this.opZ || 0); this.lungeZ = this._lz0 == null ? lz : this.lungeZ + (lz - this.lungeZ) * Math.min(1, (dt || 0.016) * 14); this._lz0 = 1; } /* (eased: dropped at once on the frame of a blow, the body jumped 0.3 m back in one frame, critic review 13) */
     let sbx = 0, sbz = 0; if (this.sb > 0) { /* a blunt blow: half a step given the way it went, over 6 frames, held, then taken back (critic round 5) */ this.sb = Math.max(0, this.sb - dt * 2); const u = 1 - this.sb, a = ss(u, 0, 0.25) * (1 - ss(u, 0.6, 1)) * 0.34 * (this.sbA ?? 1) / (this.root.scale.x || 1); /* (0.14 m of it on the frame of the blow) */ sbx = this.sbX * a; sbz = this.sbZ * a; }
-    if (!this.hover) this.pivot.position.set(flinch * 0.14 * this.h * this.flX + sbx, -sink - Math.max(0, flinch) * 0.05 * this.h * fDown, this.lungeZ + sbz); /* (the feet give with the blow: a step to the side it was struck toward, a dip under a downward one) */
+    if (!this.hover) this.pivot.position.set(flinch * 0.14 * this.h * this.flX + sbx, -sink - Math.max(0, flinch) * 0.05 * this.h * fDown, this.lungeZ + sbz);
+    if (this.wT != null) { this.wT += dt || 0; const e = ss(this.wT, 0, 0.1) * (1 - ss(this.wT, 0.16, 0.56)) * (this.wK || 0); if (this.wT > 0.6) this.wT = null; else if (e > 0.001 && !this.hover && this.dieT < 0) { /* (critic review 17: a blow that does not kill has weight: over 6 frames the knees give and the body drops, more under a heavy weapon and most under one from above (knees about 40 degrees, the head about a tenth of the view at 1.7 m), held, then back over half a second; a light blade's cut turns the trunk further) */
+      const d = e * (this.wDn || 0.55); this.pivot.position.y -= 0.015 * this.h * d; for (const [u, l] of [[N.lul, N.lll], [N.rul, N.rll]]) { if (u) rv(u, -0.15 * d, 0, 0); if (l) rv(l, 0.3 * d, 0, 0); }
+      if (this.wLt && N.sp1) { const tw = 0.35 * e / Math.max(0.4, this.wK || 0.4) * Math.sign(this.flX || 1); rv(N.sp1, 0, tw * 0.5, 0); if (N.sp2) rv(N.sp2, 0, tw * 0.5, 0); } } } /* (the feet give with the blow: a step to the side it was struck toward, a dip under a downward one) */
     if (planted) this.plantFeet(plantSide, plantK, plantL);
     this.fitShield(dt, st);
     this.parryLock(st, u);
@@ -2039,7 +2042,8 @@ export class MobRig {
     const big = this.look.slam ? 0.4 : 1, want = (lethal ? (blunt ? 1.3 : 1.1) : blunt ? 0.82 : 0.5) * big; /* (lethal: it is already going over before the fall proper starts) */
     this.flX = hx; this.flY = hy; this.flZ = hz; this.flHead = zone === 'head' ? 1.7 : zone === 'leg' ? 0.5 : 1;
     this.flv = Math.max(this.flv, (want - this.fl) * 9 + (blunt ? 4.5 : 3) * big); /* (critic review 15: no snap after the hold: the flinch is driven by the spring from where the body was, reaching its peak over about 4 frames, instead of being set at full on the first) */ this.flImp = 0; this.strikeN = 14; this.lgN = 24;
-    if (!this.look.slam && !this.hover) { const n = Math.hypot(hx, hz); this.sbA = blunt ? 1 : 0.75; /* (critic review 10: a blade's blow also takes it a short step away, 0.25 m, as a blunt one takes 0.34; a body that lived through a side cut stood its ground and its own next lunge brought its head to twice the size) */ if (n > 0.2) { this.sb = 1; this.sbX = hx / n; this.sbZ = hz / n; } }
+    if (!lethal && !this.look.slam && !this.hover) { this.wT = 0; this.wK = blunt || heavy || hy < -0.6 ? 1 : 0.4; this.wDn = hy < -0.6 ? 1 : 0.55; this.wLt = !(blunt || heavy); } /* (critic review 17: a blow that does not kill has weight, below in update) */
+    if (!this.look.slam && !this.hover) { const n = Math.hypot(hx, hz); this.sbA = blunt || heavy ? 0.9 : 0.7; /* (critic review 10: a blade's blow also takes it a short step away, 0.25 m, as a blunt one takes 0.34; a body that lived through a side cut stood its ground and its own next lunge brought its head to twice the size) */ if (n > 0.2) { this.sb = 1; this.sbX = hx / n; this.sbZ = hz / n; } }
   }
   dieKind(dk) { /* sets up a death kind (gore.js deathKind); 'drop' is the leg fall, faster and over the side the leg went from */
     let T = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : dk === 'slump' ? 0.78 : dk === 'knock' ? 0.62 : this.look.slam ? 0.85 : 0.55;
@@ -2200,7 +2204,7 @@ export class MobRig {
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
     const LIE = 1.0; /* (Nutty 2026-11-30: two seconds on the floor, then gone. Critic review 13: gone within 2.3 s of settling and sinking no faster than 0.3 m/s; so it lies 1 s and takes 1.2 s to go under: about 2 s on the floor in all) */ /* seconds the body lies where it fell before the ground takes it */
-    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(2.1, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
+    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(1.3, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, this.dQuick ? 0.16 : 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
@@ -2304,7 +2308,7 @@ export class MobRig {
         const rw = this.root.matrixWorld.elements, rs = this.root.scale.x || 1, wx = (rw[0] * this.dX + rw[8] * this.dZ) / rs, wz = (rw[2] * this.dX + rw[10] * this.dZ) / rs, wn = Math.hypot(wx, wz) || 1, Ax = wz / wn, Az = -wx / wn, S = DIE_TUNE.snap;
         for (let i = 0; i < 4; i++) { const bn = [sp1, sp2, neck, head][i]; if (!bn) continue; const a = S[i] * sk; rotVec(bn, Ax * a, 0, Az * a); bn.updateMatrixWorld(true); } } }
     }
-    return t < sinkT + 0.34 / SINK_V; /* (a lying body is under the ground by 0.34 m) */
+    return t < sinkT + 0.25 / SINK_V; /* (a lying body is under the ground by 0.25 m, 0.9 s after it starts to sink: critic review 17, gone within 2.2 s of landing) */
   }
 }
 
