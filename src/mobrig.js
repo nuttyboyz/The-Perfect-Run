@@ -2052,7 +2052,7 @@ export class MobRig {
     if (!this.look.slam && !this.hover) { const n = Math.hypot(hx, hz); this.sbA = blunt || heavy ? 0.9 : 0.7; /* (critic review 10: a blade's blow also takes it a short step away, 0.25 m, as a blunt one takes 0.34; a body that lived through a side cut stood its ground and its own next lunge brought its head to twice the size) */ if (n > 0.2) { this.sb = 1; this.sbX = hx / n; this.sbZ = hz / n; } }
   }
   dieKind(dk) { /* sets up a death kind (gore.js deathKind); 'drop' is the leg fall, faster and over the side the leg went from */
-    let T = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : dk === 'slump' ? 0.78 : dk === 'knock' ? 0.62 : this.look.slam ? 0.85 : 0.55;
+    let T = dk === 'launch' ? 0.72 : dk === 'head' ? 0.42 : dk === 'crush' ? 0.5 : dk === 'spin' ? 0.68 : dk === 'leg' ? 0.6 : dk === 'fold' ? 0.62 : dk === 'slump' ? 0.78 : dk === 'knock' ? 0.62 : this.look.slam ? 0.85 : 0.55; T *= 0.86 + Math.random() * 0.28; /* (critic review 21: the falls of one kind were identical for every weapon; each now runs a little faster or slower) */
     if (dk === 'drop') { dk = 'leg'; T = 0.4; this.kside = this.gore === 5 ? 1 : -1; } /* (kside > 0: the left leg is the one gone) */
     if (this.dQuick) T = dk === 'launch' ? 0.38 : dk === 'knock' ? DIE_TUNE.knockT : DIE_TUNE.quickT; /* (critic review 9: standing to flat in 18-24 frames; at 0.22 s and 0.12 s it was down in about 6) */ /* (man-sized bodies are down within 20 frames whatever the kind, critic round 5: they slid upright for two metres before folding) */
     this.dk = dk; this.fallT = T;
