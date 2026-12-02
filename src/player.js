@@ -854,7 +854,7 @@ export class LocalPlayer {
     const hs = MELEE_V2 && wp.kind === 'melee' && !wp.cane ? hitShape(moveOf(wp, this.meleeMove), wp) : wp.shield && this.stab ? { arc: 40, reach: 1.2, dmg: 1.3 } : { arc: wp.arc, reach: 1, dmg: 1 };
     const hot = this.wf; // Flaming Weapons: the fire reaches past the blade
     const arc = (Math.min(360, hs.arc * rm * (hot ? FLAME.arc : 1)) * Math.PI) / 180 / 2, reach = wp.range * rm * hs.reach * (hot ? FLAME.reach : 1), dmgMul = hs.dmg;
-    let hitAny = false, n = 0;
+    let hitAny = false, n = 0; const OHM = MELEE_V2 && wp.kind === 'melee' && !wp.cane && movesFor(wp)[(this.meleeMove | 0) % movesFor(wp).length] === 'overhead';
     const SL = this.meleeSl;
     /* The way the blade is travelling as it lands, in the world: across (the move's own sweep; + = toward the player's left), down or up, and into the target. A thrust drives straight in. */
     let sd = null; if (MELEE_V2 && wp.kind === 'melee' && !wp.cane) { const mv = moveOf(wp, this.meleeMove), k = mv.k, sk = mv.sk || [1, 2], a = k[sk[0]], b = k[sk[1]], thr = mv.type === 'thrust';
@@ -870,6 +870,7 @@ export class LocalPlayer {
       if (Math.abs(da) > arc && d > 0.6) continue;
       if (SL) { if (SL.seen.has(t)) continue; if (sd) { const sn0 = Math.sin(this.yaw), cs0 = Math.cos(this.yaw), ax0 = sd[0] * cs0 - sd[2] * sn0, dd0 = Math.hypot(dx, dz) || 1, lat = (dx * cs0 - dz * sn0) / dd0 * Math.sign(ax0 || 1), u = d <= 0.6 ? 0 : Math.asin(Math.max(-1, Math.min(1, lat))) / Math.max(0.2, arc); /* -1 where the blade comes from, +1 where it goes */
           if (SL.i === 0 ? u > -1 / 3 : SL.i === 1 ? (u <= -1 / 3 || u > 1 / 3) : u <= 1 / 3) continue; } else if (SL.i !== 1) continue; SL.seen.add(t); }
+      if (OHM) { let hid = false; for (const u of g.targets()) { if (u === t || u.kind === 'boss') continue; const ux = u.x - this.pos.x, uz = u.z - this.pos.z, du = Math.hypot(ux, uz); if (du < 0.3 || du >= d - 0.3) continue; const lat = Math.abs(dx * uz - dz * ux) / du; if (lat < 0.6 && (dx * ux + dz * uz) > 0) { hid = true; break; } } if (hid) continue; } /* (critic review 20: a blow from above stops in the first body; the ones standing behind it are not struck through it, only shoved when it is knocked into them, sim.js) */
       const kb = (wp.kb || (wp.id === 'axe' ? 10 : 5)) * (hs.kb || 1); /* (hs.kb: a move that knocks harder, the haymaker) */
       const dd = Math.hypot(dx, dz) || 1;
       // A wide swing can hit a whole crowd: only the first few hits get numbers, blood and sound.

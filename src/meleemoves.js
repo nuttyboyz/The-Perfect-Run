@@ -235,7 +235,7 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
 /* (critic review 14: with the struck body now held still through the hold, the hit is moved to the frame the blade crosses the body in the picture: 1-3 frames earlier on 9 of 14 attacks, measured at 1.7 m) */
 MOVES.slashR.fpHit = { sword: 0.383, katana: 0.405, machete: 0.43, knife: 0.5, lucille: 0.368, fireaxe: 0.373, warhammer: 0.35, sledge: 0.31 };
-MOVES.slashL.fpHit = { sword: 0.415, katana: 0.43, machete: 0.4, knife: 0.5, lucille: 0.408 };
+MOVES.slashL.fpHit = { sword: 0.415, katana: 0.43, machete: 0.42, knife: 0.5, lucille: 0.408 };
 MOVES.overhead.fpHit = { sword: 0.57, katana: 0.48, machete: 0.58, lucille: 0.47, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,
    chest 50%w 56%h). Each weapon's swing now winds up off screen (slashR: the tip past the right edge near the top, the hands up; overhead: the head above the
@@ -291,6 +291,7 @@ MOVES.overhead.fpHit = { sword: 0.57, katana: 0.48, machete: 0.58, lucille: 0.47
   /* Critic review 18: the katana slashR stopped about 2% of the view short of the body on HIT. Round the blow the grip is carried dx further left, onto the shoulder. */
   { const KX = globalThis.__kaX || [-0.1, 0.34, 0.4, 0.5, 0.56]; MOVES.slashR.fpw.katana = MOVES.slashR.fpw.katana.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + KX[0] * sm(r[0], KX[1], KX[2]) * (1 - sm(r[0], KX[3], KX[4]))).toFixed(4), ...r.slice(2)]); }
   { const SX = globalThis.__swX || [-0.03, 0.3, 0.36, 0.44, 0.5]; MOVES.slashR.fpw.sword = MOVES.slashR.fpw.sword.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + SX[0] * sm(r[0], SX[1], SX[2]) * (1 - sm(r[0], SX[3], SX[4]))).toFixed(4), ...r.slice(2)]); } /* (critic review 19: the sword slashR came 2.1% short on HIT in one run of three; a little more onto the shoulder) */
+  { const LL = globalThis.__luL || [0.05, 0.34, 0.4, 0.5, 0.56]; MOVES.slashL.fpw.lucille = MOVES.slashL.fpw.lucille.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + LL[0] * sm(r[0], LL[1], LL[2]) * (1 - sm(r[0], LL[3], LL[4]))).toFixed(4), ...r.slice(2)]); } /* (critic review 20: with the body now reacting on contact, Lucille's slashL is carried a little further across it) */
   { const LX = globalThis.__luX || [-0.05, 0.28, 0.34, 0.42, 0.48]; MOVES.slashR.fpw.lucille = MOVES.slashR.fpw.lucille.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + LX[0] * sm(r[0], LX[1], LX[2]) * (1 - sm(r[0], LX[3], LX[4]))).toFixed(4), ...r.slice(2)]); } /* (the same for Lucille's slashR, 2.1% short on HIT) */
   /* Critic review 9: in the Lucille slashL wind-up (f12-18) both forearms lay over the enemy's chest. The grip waits further left and lower, and is back on the cut's path as it lands. */
   { const LW = globalThis.__lucL || [-0.18, 0.05, 0.36, 0.43, -0.09]; MOVES.slashL.fpw.lucille = reach(out(MOVES.slashL.fpw.lucille, LW[0], LW[1], LW[2], LW[3]), 0, LW[4], 0.2, 0.25, LW[2], LW[3]); }
