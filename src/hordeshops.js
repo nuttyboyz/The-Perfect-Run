@@ -145,12 +145,14 @@ export function buildStalls(game) {
   const w = game.world, out = [];
   const base = Math.atan2(w.spawn.z, w.spawn.x);
   HORDE.shops.forEach((shop, i) => {
-    // Two near the camp, two across the map, never on water, in a building or on a steep bank.
-    const ang = base + [0.85, -0.85, 2.3, -2.3][i];
+    /* Spread out (Nutty 2026-12-01: further apart, but not at the edge of the stage): one in each quarter of the map, 90 degrees apart, about
+       122 m from the middle (was 92 m, two pairs 50 and 85 degrees apart), so neighbours are ~170 m apart and each stays 40+ m in from the
+       166 m edge. Never on water, in a building or on a steep bank; if a spot is blocked it searches nearby, drifting inward, never outward. */
+    const ang = base + [Math.PI / 4, -Math.PI / 4, Math.PI * 3 / 4, -Math.PI * 3 / 4][i];
     let best = null;
     for (let ring = 0; ring < 40 && !best; ring++) {
       for (let k = 0; k < 10; k++) {
-        const R = 92 + (ring ? (Math.random() - 0.5) * (10 + ring * 3) : 0), a = ang + (ring ? (Math.random() - 0.5) * (0.1 + ring * 0.03) : 0);
+        const R = Math.min(126, 122 + (ring ? (Math.random() - 0.7) * (8 + ring * 3) : 0)), a = ang + (ring ? (Math.random() - 0.5) * (0.1 + ring * 0.03) : 0);
         const x = Math.cos(a) * R, z = Math.sin(a) * R;
         if (!w.clearOf(x, z, 6) || w.blocked(x, z, 4.5)) continue;
         if (w.platsAt && (w.platsAt(x, z) || []).length) continue;

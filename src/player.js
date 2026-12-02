@@ -395,6 +395,7 @@ export class LocalPlayer {
   }
 
   animate(dt) {
+    { const rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL; if (tl && this.game.fpNow) { W.updateWorldMatrix(false, false); const T = this._tipW || (this._tipW = [new THREE.Vector3(), new THREE.Vector3()]); T[1].copy(T[0]); T[0].copy(tl).applyMatrix4(W.matrixWorld); } } /* (the blade's tip as last drawn and the frame before: where and which way it is moving, for the wound, critic review 16) */
     const m = this.model;
     setCharacterScale(m, this.game.duel ? DUEL.size : 1); // duel fighters stand half as big again
     m.position.copy(this.pos);
@@ -784,11 +785,12 @@ export class LocalPlayer {
       if (wp.shield) { this.stab = !this.stab; const wo = this.model.userData.weapon; if (wo) wo.userData.style = this.stab ? 'thrust' : undefined; } // sword and shield: slash, stab, slash, stab
       if (wp.id === 'axe' || wp.id === 'fireaxe') { this.chopAlt = !this.chopAlt; const wo = this.model.userData.weapon; if (wo) wo.userData.style = this.chopAlt ? 'chop' : undefined; } // axes: overhead chop, horizontal cut
     }
-    this.fireCd = wp.rate / this.stats.rate;
-    this.meleeT = Math.max(0.2, wp.rate / this.stats.rate);
+    { const dK = MELEE_V2 ? moveOf(wp, this.meleeMove).durK || 1 : 1; /* (a move may be longer than the weapon's own swing: the fists' haymaker, Nutty 2026-12-02) */
+      this.fireCd = wp.rate / this.stats.rate * dK;
+      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); }
     { const mvH = MELEE_V2 ? moveOf(wp, this.meleeMove) : null; /* the hit lands as the blade comes through the target: each move says when (a V3 swing's wind-up is longer) */
       const fpV = this.game.settings.view === 'first' || !!this.game.fpNow, hitPh = mvH && fpV && mvH.fpHit && mvH.fpHit[wp.id] != null ? mvH.fpHit[wp.id] : mvH ? mvH.hit : 0; /* (first person only, critic review 6: the blow lands on the frame the blade is seen on the body, which for these weapons is later than the third-person phase; meleemoves.js fpHit, measured at 1.7 m) */
-      this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(0.3, Math.max(0.1, this.meleeT * 0.38)); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
+      this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(mvH.hitK ? 0.6 : 0.3, Math.max(0.1, this.meleeT * (mvH.hitK || 0.38))); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
     { /* first person only (Nutty 2026-11-30): a sweep is checked in three slices as the blade crosses the screen, from the side it comes from to the side it goes to, so it cleaves through a crowd in order */
       const mvS = MELEE_V2 && wp.kind === 'melee' && !wp.cane && !wp.summon && !wp.heal ? moveOf(wp, this.meleeMove) : null, fpS = this.game.settings.view === 'first' || !!this.game.fpNow;
       this.meleeSl = null; if (fpS && mvS && mvS.fp && mvS.type !== 'thrust' && this.meleePending > 0.06) { const d = Math.min(0.05, this.meleeT * 0.06); this.meleeSl = { i: 0, d, seen: new Set(), any: false, n: 0 }; this.meleePending -= d; } }
@@ -830,6 +832,21 @@ export class LocalPlayer {
     return zoneOf({ ...t, y: t.y }, Math.min(t.y + t.h, Math.max(t.y, y)), 0);
   }
 
+  /* First person (critic review 16): where the blade meets the body in the picture. The blade's outer three quarters and the body's middle line (hips to head) are
+     projected; at the closest pair the blade's point on screen is carried out to the body's depth and held within its girth. Also the blade's own way on screen, from its
+     tip's last two drawn places, for the spray. Null in third person or with no rig. */
+  bladeContact(t) {
+    const g = this.game, cam = g.camera, rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL, v = t && t.view, b = v && v.rig && v.rig.b; if (!g.fpNow || !tl || !b || !cam) return null;
+    const hb = b.get('Head'), hp = b.get('Hips'); if (!hb || !hp) return null; cam.updateMatrixWorld(); W.updateWorldMatrix(true, false);
+    const A = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), B = tl.clone().applyMatrix4(W.matrixWorld), H = hb.getWorldPosition(new THREE.Vector3()), Q = hp.getWorldPosition(new THREE.Vector3());
+    const P = (w) => { const s = w.clone().project(cam); return [s.x, s.y / (cam.aspect || 1.78)]; }; let best = 1e9, bq = null, bw = null;
+    for (let k = 0; k <= 6; k++) { const bw0 = A.clone().lerp(B, 0.25 + 0.125 * k), q = P(bw0); for (let u = 0; u <= 6; u++) { const w = Q.clone().lerp(H, u / 6), s = P(w), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d < best) { best = d; bq = bw0; bw = w; } } }
+    const cp = cam.getWorldPosition(new THREE.Vector3()), dir = bq.clone().sub(cp).normalize(), depth = bw.distanceTo(cp) - 0.15, at = cp.clone().addScaledVector(dir, depth);
+    const off = at.clone().sub(bw); off.y = 0; if (off.length() > 0.28) off.setLength(0.28); at.set(bw.x + off.x, Math.max(Q.y - 0.3, Math.min(H.y + 0.15, at.y)), bw.z + off.z);
+    let sd = null; const T = this._tipW; if (T) { const m = T[0].clone().sub(T[1]); const L = m.length(); if (L > 1e-3) sd = [m.x / L, m.y / L, m.z / L]; }
+    return { at: [at.x, at.y, at.z], sd };
+  }
+
   meleeHit() {
     const g = this.game, wp = this.weapon;
     const rm = wp.kind === 'melee' ? this.stats.reach : 1; // Reaper's Reach: wider swing and longer reach while a melee weapon is in hand
@@ -853,14 +870,14 @@ export class LocalPlayer {
       if (Math.abs(da) > arc && d > 0.6) continue;
       if (SL) { if (SL.seen.has(t)) continue; if (sd) { const sn0 = Math.sin(this.yaw), cs0 = Math.cos(this.yaw), ax0 = sd[0] * cs0 - sd[2] * sn0, dd0 = Math.hypot(dx, dz) || 1, lat = (dx * cs0 - dz * sn0) / dd0 * Math.sign(ax0 || 1), u = d <= 0.6 ? 0 : Math.asin(Math.max(-1, Math.min(1, lat))) / Math.max(0.2, arc); /* -1 where the blade comes from, +1 where it goes */
           if (SL.i === 0 ? u > -1 / 3 : SL.i === 1 ? (u <= -1 / 3 || u > 1 / 3) : u <= 1 / 3) continue; } else if (SL.i !== 1) continue; SL.seen.add(t); }
-      const kb = wp.kb || (wp.id === 'axe' ? 10 : 5);
+      const kb = (wp.kb || (wp.id === 'axe' ? 10 : 5)) * (hs.kb || 1); /* (hs.kb: a move that knocks harder, the haymaker) */
       const dd = Math.hypot(dx, dz) || 1;
       // A wide swing can hit a whole crowd: only the first few hits get numbers, blood and sound.
       // Where the crosshair is on the body picks the hit zone: head = critical, legs = weakest.
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
       const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
-      g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
+      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.

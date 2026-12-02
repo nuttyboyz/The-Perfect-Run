@@ -62,6 +62,13 @@ export const MOVES = {
   // Bare hands: a straight right, then a left hook.
   cross: M('thrust', [[0, -0.1, -0.05, 0.9], [0.24, -0.25, 0, 0.6], [0.42, 0.05, 0.04, 1.45], [0.58, 0.05, 0.02, 1.4], [1, -0.05, -0.05, 0.95]]),
   hookL: M('sweep', [[0, 0.1, -0.05, 0.9], [0.28, 1.05, 0.1, 0.8], [0.52, -0.6, 0.05, 1.1], [0.72, -0.85, 0, 1], [1, -0.1, -0.05, 0.95]]),
+  /* Bare hands (Nutty 2026-12-02: "change the fist to be a 3 move combo, one left jab one right jab then a haymaker that does way more damage"). hand: which fist
+     strikes (0 right, 1 left; characters.js holds the other at the guard). hitK: when in the swing the blow lands. durK: the swing's length against the weapon's own.
+     Jabs: quick, straight, light (0.8 of a punch). The haymaker: the right hand drawn back wide and high from the shoulder, a slow wind-up, then looping in and a
+     little down across the body, the hips turning through it; about three and a half times a jab, and it knocks the body back two and a half times as far. */
+  jabL: M('thrust', [[0, 0.12, -0.05, 0.9], [0.18, 0.16, 0, 0.65], [0.34, -0.02, 0.04, 1.45], [0.5, -0.02, 0.02, 1.38], [1, 0.1, -0.05, 0.95]], { hand: 1, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
+  jabR: M('thrust', [[0, -0.1, -0.05, 0.9], [0.18, -0.16, 0, 0.65], [0.34, 0.02, 0.04, 1.45], [0.5, 0.02, 0.02, 1.38], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
+  haymaker: M('sweep', [[0, -0.1, -0.05, 0.9], [0.4, -1.3, 0.28, 0.78], [0.56, -0.35, 0.12, 1.05], [0.66, 0.3, -0.05, 1.15], [0.8, 0.8, -0.15, 1.05], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 2.8, hitK: 0.62, durK: 1.7, kbK: 2.5 }),
   // Chainsaw, second attack: with the bar buried, rip it across from right to left, motor still biting.
   sawrip: M('sweep', [[0, 0, -0.12, 1], [0.25, -0.75, -0.02, 0.95], [0.5, 0.55, -0.18, 1.2], [0.78, 0.85, -0.24, 1.1], [1, 0.1, -0.12, 1]], { buck: 1 }),
   // Chainsaw, diagonal slash: lifted over the right shoulder and dragged down across the body to the left hip, motor biting all the way.
@@ -142,6 +149,9 @@ const BODY2 = {
   rakeL: [[0, 0, 0, 0, 0], [0.26, 0.7, -0.1, -0.1, -0.1], [0.4, 0.1, 0.14, 0, -0.7], [0.5, -0.45, 0.28, 0.1, -1], [0.7, -0.7, 0.3, 0.14, -0.9], [1, 0, 0.02, 0, 0]],
   cross: [[0, 0, 0, 0, 0], [0.24, -0.45, -0.04, 0.04, 0.1], [0.34, -0.05, 0.08, 0, 0.6], [0.42, 0.55, 0.2, -0.04, 0.9], [0.58, 0.55, 0.2, -0.04, 0.85], [1, 0, 0.02, 0, 0]],
   hookL: [[0, 0, 0, 0, 0], [0.28, 0.6, -0.04, -0.08, -0.1], [0.4, 0.1, 0.08, 0, -0.3], [0.52, -0.65, 0.16, 0.1, -0.55], [0.72, -0.8, 0.16, 0.12, -0.5], [1, 0, 0.02, 0, 0]],
+  jabL: [[0, 0, 0, 0, 0], [0.18, 0.12, -0.02, 0, -0.1], [0.34, -0.2, 0.12, 0, 0.3], [0.5, -0.2, 0.1, 0, 0.25], [1, 0, 0.02, 0, 0]],
+  jabR: [[0, 0, 0, 0, 0], [0.18, -0.12, -0.02, 0, 0.1], [0.34, 0.25, 0.14, 0, 0.45], [0.5, 0.25, 0.12, 0, 0.4], [1, 0, 0.02, 0, 0]],
+  haymaker: [[0, 0, 0, 0, 0], [0.4, -0.85, -0.08, 0.06, 0.1], [0.56, -0.2, 0.12, 0, 0.6], [0.66, 0.55, 0.32, -0.05, 1], [0.8, 0.75, 0.3, -0.06, 0.9], [1, 0, 0.02, 0, 0]],
   lash: [[0, 0, 0, 0, 0], [0.3, -0.3, -0.26, 0.04, 0.1], [0.4, -0.08, 0.08, 0, 0.7], [0.47, 0.1, 0.36, 0, 1], [0.6, 0.12, 0.4, 0, 0.9], [1, 0, 0.02, 0, 0]],
   sidelash: [[0, 0, 0, 0, 0], [0.3, -0.85, -0.08, 0.1, 0.1], [0.42, -0.2, 0.1, 0, 0.7], [0.52, 0.5, 0.2, -0.1, 1], [0.72, 0.8, 0.22, -0.12, 0.9], [1, 0, 0.02, 0, 0]],
   saw: [[0, 0, 0, 0, 0], [0.25, -0.2, -0.08, 0, 0.1], [0.45, 0.1, 0.26, 0, 0.9], [0.8, 0.12, 0.3, 0, 0.9], [1, 0, 0.02, 0, 0]],
@@ -325,7 +335,7 @@ export const WEAPON_MOVES = {
   sledge: ['overhead', 'slashR'], // a demolition slam from overhead, then a heavy diagonal swing
   lucille: ['slashR', 'overhead', 'slashL'], // a bat swung down from over the shoulder, a clubbing overhead, then the backswing
   claws: ['rake', 'rakeL'], // raking slashes: the right arm only, then the left arm only
-  bare: ['cross', 'hookL'], // a straight right, then a left hook
+  bare: ['jabL', 'jabR', 'haymaker'], // a left jab, a right jab, then a right haymaker (Nutty 2026-12-02)
   whip: ['lash', 'sidelash'], // the overhead crack, then the sidearm lash
   fencing: ['lunge', 'slashR'], // the classic lunge, then a diagonal slash
   chainsaw: ['saw', 'sawdiag', 'sawrip'], // three attacks in turn: drive the bar straight in, a diagonal slash down, then a level rip across (hold the attack and it keeps going)
@@ -396,7 +406,7 @@ export function strikeDir(mv) {
 }
 // How a move changes the hit itself.
 export function hitShape(mv, wp) {
-  if (mv.type === 'thrust') return { arc: Math.min(wp.arc, 40) * (mv.arcK || 1), reach: mv.reachK || 1.2, dmg: mv.dmgK || 1.15 };
-  if (mv.type === 'chop') return { arc: wp.arc * 0.6, reach: 1, dmg: 1.15 };
-  return { arc: wp.arc, reach: 1, dmg: 1 };
+  if (mv.type === 'thrust') return { arc: Math.min(wp.arc, 40) * (mv.arcK || 1), reach: mv.reachK || 1.2, dmg: mv.dmgK || 1.15, kb: mv.kbK || 1 };
+  if (mv.type === 'chop') return { arc: wp.arc * 0.6, reach: 1, dmg: 1.15, kb: mv.kbK || 1 };
+  return { arc: wp.arc, reach: 1, dmg: mv.dmgK || 1, kb: mv.kbK || 1 };
 }
