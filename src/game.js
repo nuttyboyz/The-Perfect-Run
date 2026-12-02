@@ -3097,7 +3097,7 @@ export class Game {
       cam.lookAt(cam.position.x + dx * 30, cam.position.y + dy * 30, cam.position.z + dz * 30);
       // Your head goes with a melee swing: the view rolls into the cut and dips with a chop, more for heavier weapons.
       if (p.meleeT > 0 && wpn.kind === 'melee' && !wpn.cane && this.settings.shake !== false) {
-        const dur = Math.max(0.2, wpn.rate / p.stats.rate), ph = Math.min(1, Math.max(0, 1 - p.meleeT / dur));
+        const dur = Math.max(0.2, p.meleeDur || wpn.rate / p.stats.rate), ph = Math.min(1, Math.max(0, 1 - p.meleeT / dur));
         const mvC = moveOf(wpn, p.meleeMove), kk = Math.min(1, Math.max(0.6, wpn.rate / 0.6)); /* (a heavy two-hander no longer swings the head further: Nutty 2026-11-30, the view stays put) */
         if (mvC.cam) { const c = sampleCam(mvC, ph, this._mcam || (this._mcam = {})); cam.rotateY(c.yaw * kk); cam.rotateX(c.pitch * kk); cam.rotateZ(c.roll * kk); } /* the head goes with the cut the way it does in Dying Light: it turns back with the wind-up, then whips round and tips into the swing */
         else { const ps = samplePose(mvC, ph), w = Math.sin(ph * Math.PI); cam.rotateZ(-ps.az * 0.012 * w * kk); cam.rotateX(Math.min(0, ps.el) * 0.02 * w * kk); }

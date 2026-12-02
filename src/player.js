@@ -431,7 +431,7 @@ export class LocalPlayer {
     m.userData.anim({
       speed: this.board ? 0 : this.speedNow, pitch: this.pitch, gun: wp.kind === 'gun', reload: this.reloadT > 0,
       air: !this.onGround && !this.board && !this.climb && !this.swing && !this.jet.on && !this.wing.soar && this.time - (this.landT || -9) > 0.1 && this.pos.y - this.game.world.standY(this.pos.x, this.pos.z, this.pos.y) > 0.35, vy: this.vel.y, land: this.board ? null : this.time - (this.landT ?? -9), landK: this.landK || 0,
-      weapon: true, fpBit: this.fpBit || 0, melee: this.meleeT > 0 ? 1 - this.meleeT / Math.max(0.2, wp.rate / this.stats.rate) : 0, move: this.meleeMove | 0,
+      weapon: true, fpBit: this.fpBit || 0, melee: this.meleeT > 0 ? 1 - this.meleeT / Math.max(0.2, this.meleeDur || wp.rate / this.stats.rate) : 0, move: this.meleeMove | 0,
       cast: this.castT, dead: !this.alive, sprint: this.sprinting && this.recoilT === 0 && this.meleeT <= 0, recoil: this.recoilT, arc: wp.kind === 'melee' ? Math.min(360, wp.arc * this.stats.reach) : wp.arc,
       block: !!this.blocking, parry: this.game.now - (this.parryT ?? -9), swing: this.swing ? this.swing.a : null, ads: this.ads || 0, adsUp: wp.adsUp ?? 0.075, adsBack: wp.adsBack ?? 0.78, scope: !!wp.scope, eyes: !!wp.eyes && this.alive, eyeGlow: this.eyeGlow || 0.45,
     }, dt, this.time); this.fpBit = 0;
@@ -766,7 +766,7 @@ export class LocalPlayer {
       if (this.staffCd > 0) { this.fireCd = 0.25; this.game.ui.toast('Staff recharging ' + Math.ceil(this.staffCd) + ' s', 'bad'); return; }
       this.staffCd = wp.cd * this.stats.cdr * (wp.summon && this.stats.gu ? this.stats.gu.zstaff : 1); // (Grave Pact gear upgrades: a shorter wait)
       this.fireCd = wp.rate / this.stats.rate;
-      this.meleeT = wp.rate / this.stats.rate;
+      this.meleeT = wp.rate / this.stats.rate; this.meleeDur = 0;
       this.meleePending = this.meleeT * (wp.heal ? 0.4 : 0.52); // the Healing Staff fires at the top of its lift
       this.game.audio.play('swing');
       this.game.emitFx(['melee', q10(this.pos.x), q10(this.pos.z), Math.round(this.yaw * 100), wp.id]);
@@ -787,7 +787,7 @@ export class LocalPlayer {
     }
     { const dK = MELEE_V2 ? moveOf(wp, this.meleeMove).durK || 1 : 1; /* (a move may be longer than the weapon's own swing: the fists' haymaker, Nutty 2026-12-02) */
       this.fireCd = wp.rate / this.stats.rate * dK;
-      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); }
+      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); this.meleeDur = this.meleeT; } /* (the pose runs over the whole swing, durK included: the haymaker was posing at its wind-up when the blow landed) */
     { const mvH = MELEE_V2 ? moveOf(wp, this.meleeMove) : null; /* the hit lands as the blade comes through the target: each move says when (a V3 swing's wind-up is longer) */
       const fpV = this.game.settings.view === 'first' || !!this.game.fpNow, hitPh = mvH && fpV && mvH.fpHit && mvH.fpHit[wp.id] != null ? mvH.fpHit[wp.id] : mvH ? mvH.hit : 0; /* (first person only, critic review 6: the blow lands on the frame the blade is seen on the body, which for these weapons is later than the third-person phase; meleemoves.js fpHit, measured at 1.7 m) */
       this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(mvH.hitK ? 0.6 : 0.3, Math.max(0.1, this.meleeT * (mvH.hitK || 0.38))); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
