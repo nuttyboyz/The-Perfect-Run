@@ -1270,7 +1270,7 @@ let _wingGeo = {};
 
 const PARRY_WRIST = globalThis.__parryWrist ?? 0.7;
 const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.36, g0: 0.4, a: 0.05, b: 0.35, R: 1.6, trvMin: 0.5, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
-const SV_BACK = globalThis.__svBack || [0.05, -0.22]; const OHP = globalThis.__ohp ?? 1.4, OHS = globalThis.__ohs || [0.12, 0.08, 0.085]; const SINK_V = 0.28; /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
+const SV_BACK = globalThis.__svBack || [0.05, -0.22]; const OHP = globalThis.__ohp ?? 1.9, OHS = globalThis.__ohs || [0.18, 0.13, 0.085]; const SINK_V = 0.28; /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
 const KNOCK_HOLD = globalThis.__knockHold ?? 0.085, KN_SINK = globalThis.__knSink ?? 0.3, KN_SLT = globalThis.__knSlt ?? 0.12;
 const KILL_SINK = 0.17; /* (critic review 16: as the knees buckle the body drops a fifth of its height, so a killing blow reads as a death within 6 frames; 0.07 before) */
 const RC_FRONT_W = 0; /* (critic review 16: the recorded front flinch at 0.9 threw a body that lived forward at you after a heavy overhead, its face 19% of the view wide) */
