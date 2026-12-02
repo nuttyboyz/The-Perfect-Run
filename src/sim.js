@@ -1210,6 +1210,8 @@ export class HostSim {
     }
     // Separation so packs don't stack.
     const P0 = this.lastPlayers && this.lastPlayers[0];
+    /* (critic review 38: at most two bodies within arm's reach of the player at once; three heads filled the top of the first-person view. The rest wait at the edge of that ring, about 1.9 m, until there is room) */
+    if (P0 && !globalThis.__noRing) { const R = globalThis.__ringR ?? 1.9, near = []; for (const m of list) { if (!m || m.base.fly || (m.base.radius || 0.4) >= 1 || m.hp <= 0) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); } if (near.length > 2) { near.sort((x, y) => x[0] - y[0]); for (let i = 2; i < near.length; i++) { const [d, m] = near[i]; if (d < 1e-3) continue; const k = Math.min(1, dt * 6); const nx = P0.x + (m.x - P0.x) / d * R, nz = P0.z + (m.z - P0.z) / d * R; m.x += (nx - m.x) * k; m.z += (nz - m.z) * k; } } }
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!this.mobs.has(a.id)) continue;
@@ -1220,7 +1222,7 @@ export class HostSim {
         const d2 = dx * dx + dz * dz;
         if (d2 < md * md && d2 > 1e-6 && !(a.wy !== undefined && b.wy !== undefined && Math.abs(a.wy - b.wy) > 1.6)) { // (not the one on the floor above)
           const d = Math.sqrt(d2); let push = (md - d) * 0.5;
-          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.4; b.kz += uz * tr * 1.4; a.kx -= ux * tr * 0.8; a.kz -= uz * tr * 0.8; } push *= 0.2; } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
+          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; const TB = globalThis.__knTr || [2.8, 0.5]; b.kx += ux * tr * TB[0]; b.kz += uz * tr * TB[0]; a.kx -= ux * tr * TB[1]; a.kz -= uz * tr * TB[1]; /* (critic review 38: more of it is handed on, so the second body is driven into the third) */ } push *= 0.2; } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
           let wA = 1, wB = 1; if (!kn && ((a.kT || 9) < 1.5 || (b.kT || 9) < 1.5)) { push = Math.min(push, 0.8 * dt); if ((a.kT || 9) < (b.kT || 9)) { wA = 2; wB = 0; } else { wA = 0; wB = 2; } } /* (after a shove they ease back to their spacing: the one that was struck steps back off the other) */
           a.x -= (dx / d) * push * wA; a.z -= (dz / d) * push * wA;
           b.x += (dx / d) * push * wB; b.z += (dz / d) * push * wB;

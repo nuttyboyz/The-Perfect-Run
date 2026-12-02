@@ -8,7 +8,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const HEAD_SIDE = globalThis.__headSide ?? -3.0; /* (critic review 36: -1.1 left the head on the neck to the eye until hit+3; it must be plainly off by hit+2) */ const V = () => new THREE.Vector3();
+const HEAD_SIDE = globalThis.__headSide ?? -5.5; /* (critic review 38: the head parts over 2-3 frames at 5.5 m/s sideways, not by a 0.36 m jump on the frame it is cut) */ /* (critic review 36: -1.1 left the head on the neck to the eye until hit+3; it must be plainly off by hit+2) */ const V = () => new THREE.Vector3();
 const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
 /* cut codes: 1 head off, 2/3 right/left arm, 4/5 right/left leg, 6 head burst (gib: the head is gone in chunks, a neck stump; older clients ignore 6) */
 export const GORE_BONES = [null, 'Neck', 'RightArm', 'LeftArm', 'RightUpLeg', 'LeftUpLeg', 'Head'];
@@ -217,7 +217,7 @@ export class Gore {
     const lx = code === 1 ? -hz / hl * HEAD_SIDE : 0, lz = code === 1 ? hx / hl * HEAD_SIDE : 0; /* (critic review 21: the head leaves the blade at once, off to one side as well as away) */ const vel = V().set(hx / hl * sp + lx + out.x * (code === 1 ? 0.2 : 0.8), (code === 1 ? (globalThis.__headVy ?? -3.5) : code >= 4 ? -1 : -2) /* (critic review 37: -3.5, from -9: at -9 it fell with the body and never showed apart from it by hit+2) */ /* (critic review 18: a head leaving at 0.5 m/s down hung in the air about 8 frames while the body dropped away under it; it now leaves downward with the body) */ /* (limbs leave downward: thrown up, an arm took a dozen frames to look as if it were falling) */ * (blast && code !== 1 ? 0.8 : 1), hz / hl * sp + lz + out.z * (code === 1 ? 0.2 : 0.8)); /* (a head: 1.5 m/s up, so about 0.12 m of lift) */ /* (a head rises no more than about 0.2 m now, critic round 4) */
     { const cp = this.g.camera.position, cx = cp.x - at.x, cz = cp.z - at.z, cl = Math.hypot(cx, cz) || 1, tw = (vel.x * cx + vel.z * cz) / cl; if (tw > 0) { vel.x -= tw * cx / cl; vel.z -= tw * cz / cl; } } /* (nothing is thrown toward the eye) */
     const spin = V().set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize().multiplyScalar((code === 1 ? 9 : 7) * (blast ? 1.5 : 1));
-    if (code === 1) { const L = Math.hypot(lx, lz) || 1; piece.position.x += lx / L * (globalThis.__headKick ?? 0.36); piece.position.z += lz / L * (globalThis.__headKick ?? 0.36); } /* (critic review 22: the head is knocked clear of the blade on the frame it is cut) */
+    if (code === 1) { const L = Math.hypot(lx, lz) || 1; piece.position.x += lx / L * (globalThis.__headKick ?? 0.06); piece.position.z += lz / L * (globalThis.__headKick ?? 0.06); } /* (critic review 22: the head is knocked clear of the blade on the frame it is cut) */
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone(), code });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
