@@ -2113,7 +2113,7 @@ export class MobRig {
       OL.H = OL.H || arm.map(() => new THREE.Quaternion()); for (let i = 0; i < arm.length; i++) if (arm[i]) OL.H[i].copy(arm[i].quaternion);
       OL.M0 = (OL.M0 || new THREE.Vector3()).setFromMatrixPosition(N.rh.matrixWorld).sub(Sv.setFromMatrixPosition(N.rua.matrixWorld)).normalize(); } /* (M0: the way the weapon arm points in the world on the contact frame) */
     for (let i = 0; i < arm.length; i++) if (arm[i]) arm[i].quaternion.copy(OL.H[i]); piv.updateMatrixWorld(true);
-    const th = 0.8 * ss(T, 0, 0.075); /* (critic review 12, a clash: the arm is thrown back from the parry frame, about 10 degrees by P+2 and 35 by P+5; it had been held on the guard for 2 frames and was still at 0 on P+4) */
+    const th = 0.8 * Math.min(1, Math.max(0, (T - 0.017) / 0.28)); /* (critic review 30: the arm leaves your blade over about 12 frames, not 4) */ /* (critic review 12, a clash: the arm is thrown back from the parry frame, about 10 degrees by P+2 and 35 by P+5; it had been held on the guard for 2 frames and was still at 0 on P+4) */
     { /* the arm is set in the world, not on the trunk: the trunk moves under it, and the blade would leave the guard with it */
       const d = OL.ray.d, want = _dsv[4].copy(OL.M0); TG.set(d.x * 0.35, -1, d.z * 0.35).normalize(); /* (down and a little away: thrown up over his head it read as a fresh wind-up, critic review 12) */ AX.crossVectors(want, TG); if (th > 1e-3 && AX.lengthSq() > 1e-6) want.applyAxisAngle(AX.normalize(), th);
       Sv.setFromMatrixPosition(N.rua.matrixWorld); M.setFromMatrixPosition(N.rh.matrixWorld).sub(Sv).normalize(); AX.crossVectors(M, want); const sn = AX.length(), an = Math.atan2(sn, M.dot(want));
