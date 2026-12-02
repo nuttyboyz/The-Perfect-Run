@@ -2,7 +2,7 @@
 // NPCs, crates, the round clock and phase changes. Only the host runs this;
 // it reads every player's presence and writes the world snapshot `w`.
 import { MobNav } from './mobnav.js';
-const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of an enemy's swing to its blow (mobrig.js times the swing to the same) */
+const KNOCK_MAX = 3.2; const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of an enemy's swing to its blow (mobrig.js times the swing to the same) */
 import { BULLET_TIME, BT_SLOW, BT_IN, BT_OUT, NECRO, LOWGRAV, GRAV_K, THRALL_LIFE, THRALL_MAX, THRALL_RISE, MU_MASK } from './mutators.js';
 import { CONFIG, MOBS, MOB_TYPES, BOSSES, BOSS_HP, BOSS_GROW, BOSS_HP_ROUND, BOSS_DMG_ROUND, bossIdx, BIOMES, STAGE_MOBS, STAGE_ONLY, STAGE_FLY, FLYERS, DEMON, NPCS, NPC_TYPES, stageIdx, SEED_SPACE, SEED_HARD, seedFlags, MINI, ELITE, DUEL, DUEL_BIOMES, GRAV, armedBase, pickArm, MOB_ARM_POOL, MOB_ARMS , HORDE, SEED_HORDE } from './data.js';
 
@@ -450,6 +450,7 @@ export class HostSim {
       m.atk = Math.max(m.atk, m.stag + 0.1);
       const a = this.lastPlayers.find((q) => q.id === from);
       if (a) { const ax = m.x - a.x, az = m.z - a.z, al = Math.hypot(ax, az) || 1, kk = (big ? 0.5 : 2.4) * guard; m.kx += (ax / al) * kk; m.kz += (az / al) * kk; }
+      { const L = Math.hypot(m.kx, m.kz); if (L > KNOCK_MAX && Math.hypot(kx || 0, kz || 0) < 250) { m.kx *= KNOCK_MAX / L; m.kz *= KNOCK_MAX / L; } m.kT = 0; } /* (critic review 20: a heavy blow slid a body that lives 1.85 m by +12; a weapon now knocks it at most KNOCK_MAX m/s, about 0.6 m in all. Powers that hurl (a gale, 30 m/s) are left alone) */
     }
     if (m.hp <= 0) this.killMob(m, from);
   }
@@ -1062,7 +1063,7 @@ export class HostSim {
       }
       m.stag = Math.max(0, m.stag - dt);
       // Knockback decays.
-      m.x += m.kx * dt; m.z += m.kz * dt;
+      m.x += m.kx * dt; m.z += m.kz * dt; if (m.kT !== undefined) m.kT += dt;
       { const kd = Math.max(0, 1 - (m.lvy ? 0.25 : 5) * dt); m.kx *= kd; m.kz *= kd; } // thrown into the air it keeps flying the way it was hit (Airshot); on the ground it skids to a stop
       const t = this.targetsFor(m.x, m.z, players);
       if (m.roam) {
@@ -1214,10 +1215,12 @@ export class HostSim {
       for (let j = i + 1; j < list.length; j++) {
         const b = list[j];
         const dx = b.x - a.x, dz = b.z - a.z;
-        const md = a.base.radius + b.base.radius;
+        const kA = Math.hypot(a.kx, a.kz), kB = Math.hypot(b.kx, b.kz), kn = (kA > 0.8 || kB > 0.8) && !(a.base.radius >= 1 || b.base.radius >= 1), md = (a.base.radius + b.base.radius) * (kn ? 0.5 : 1); /* (critic review 20: a body knocked back closes on the one behind before it shoves it: the shove waits for contact, at half the usual spacing) */
         const d2 = dx * dx + dz * dz;
         if (d2 < md * md && d2 > 1e-6 && !(a.wy !== undefined && b.wy !== undefined && Math.abs(a.wy - b.wy) > 1.6)) { // (not the one on the floor above)
-          const d = Math.sqrt(d2), push = (md - d) * 0.5;
+          const d = Math.sqrt(d2); let push = (md - d) * 0.5;
+          if (kn) { const ux = dx / d, uz = dz / d, va = a.kx * ux + a.kz * uz, vb = b.kx * ux + b.kz * uz; if (va > vb) { const tr = (va - vb) * 0.5; b.kx += ux * tr * 1.0; b.kz += uz * tr * 1.0; a.kx -= ux * tr * 1.2; a.kz -= uz * tr * 1.2; } } /* (a knocked body runs into the next: it hands on part of its speed and is stopped by it) */
+          else if ((a.kT || 9) < 1.5 || (b.kT || 9) < 1.5) push = Math.min(push, 0.8 * dt); /* (after a shove they ease back to their spacing) */
           a.x -= (dx / d) * push; a.z -= (dz / d) * push;
           b.x += (dx / d) * push; b.z += (dz / d) * push;
         }
