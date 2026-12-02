@@ -41,7 +41,7 @@ function hpBar(width, fgMat = barFg) {
 }
 function setBar(bar, frac, camera, always) {
   frac = Math.max(0, Math.min(1, frac || 0)); /* (a body over its listed health, a test dummy or a buffed boss, drew its bar hundreds of metres long: the "red laser lines" of critic round 3) */
-  bar.visible = always || frac < 0.999;
+  bar.visible = frac > 0.001 && (always || frac < 0.999); /* (critic review 12: a body with nothing left, waiting for its death to come back from the sim, showed an empty grey box) */
   if (!bar.visible) return;
   const w = bar.userData.width;
   bar.userData.fg.scale.x = Math.max(0.001, w * frac);
@@ -346,7 +346,7 @@ export class MobView {
     { /* within 4 m the bar rides above the head itself (critic review 8: at 1.5 m a body leaning in to strike had its bar across its chest, the bar standing over its feet); fully so at 2.5 m and nearer */
       const hb = this.rig && this.bar.visible && bd < 4 && this.rig.b && this.rig.b.get('Head'), B = this.bar;
       this._barD = bd;
-      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.62, e[14]);
+      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.4, e[14]); /* (critic review 12: just over the top of the head, centred on it; 0.62 m over the head bone floated it a head higher) */
         { let q = _dgP[1].copy(lp).project(camera); if (q.z < 1 && q.y > 0.86) { /* (the head is up against the top of the view: the bar is brought a little toward the eye, clear of the head, and down inside the view) */
             const dc = lp.distanceTo(camera.position) || 1, pull = Math.min(0.3, dc * 0.4) / dc; lp.x += (camera.position.x - lp.x) * pull; lp.z += (camera.position.z - lp.z) * pull;
             q = _dgP[1].copy(lp).project(camera); const dep = -_dgP[2].copy(lp).applyMatrix4(camera.matrixWorldInverse).z; if (q.y > 0.86 && dep > 0.05) lp.y -= (q.y - 0.86) * dep * Math.tan((camera.fov || 70) * Math.PI / 360); }
