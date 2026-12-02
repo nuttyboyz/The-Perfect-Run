@@ -172,7 +172,9 @@ export class Gore {
   // A kill this machine dealt: decide the cut, show it, tell the others.
   killed(v, id) {
     if (!this.on() || !v || !v.rig || v._gk) return; v._gk = 1; /* (once per body: it is called when the blow lands on a kill, and again when the death comes back from the sim) */
-    const [c, f] = goreCut(v.hdK, v, id); if (!c) return;
+    const [c, f] = goreCut(v.hdK, v, id);
+    { const K = v.hdK || {}, b = v.rig.b, bn = b && (K.zone === 'head' ? b.get('Neck') || b.get('Head') : b.get('Spine2') || b.get('Spine1')); if (K.melee && bn) { const hh = v.hd || [0, 0, 1], H = v.vh || 1.8; bn.getWorldPosition(_t1); this.gib(_t1, hh[0], hh[2], 4 + ((Math.random() * 3) | 0), H * 1.25, 2.2); } } /* (critic review 17: every melee kill throws 4-6 torn gobbets from the wound, the way the blow went; they land by the body and go with it) */
+    if (!c) return;
     const h = v.hd || [0, 0, 1]; this.apply(v, c, h, f);
     this.g.emitFx(['gr', id, c, Math.round(h[0] * 100), Math.round(h[1] * 100), Math.round(h[2] * 100), f ? 1 : 0]); /* (the last field is new: older clients ignore it) */
   }
@@ -309,12 +311,12 @@ export class Gore {
     // chunks: thrown, tumbling, one bounce, then lying where they stopped for a few seconds before they shrink away
     if (this.chunks.visible) { let n = 0;
       for (let i = 0; i < MAX_CHUNKS; i++) { const C = this.C[i]; if (!C.on) continue; C.t += dt;
-        if (C.t > 5) { C.on = false; continue; }
+        if (C.t > 3) { C.on = false; continue; } /* (critic review 17: gone with the body, about 2.5 s after they land) */
         if (!C.rest) { C.v.y -= GORE_G * dt; C.p.addScaledVector(C.v, dt); { const cp = this.g.camera.position, d = C.p.distanceTo(cp); if (d < 1.0) { _t1.subVectors(C.p, cp).normalize(); C.p.copy(cp).addScaledVector(_t1, 1.0); const vn = C.v.dot(_t1); if (vn < 0) C.v.addScaledVector(_t1, -1.6 * vn); } } _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 4 ? Math.max(0.001, 5 - C.t) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0x4e0f0c : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
+        const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex(i % 4 === 0 ? 0x4e0f0c : i % 4 === 1 ? 0x8a1012 : i % 4 === 2 ? 0xa81a16 : 0x6e0c0e)); n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
