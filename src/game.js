@@ -64,7 +64,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
-const TARGET_HOLD = 2; // first person: frames a struck body is held still (the blow's frame and the next, when it shows) before it reacts (critic review 14)
+const TARGET_HOLD = 0; /* (critic review 20: no frame where a struck body stands still; it reacts on the frame of contact. Was 2) */ // first person: frames a struck body is held still (the blow's frame and the next, when it shows) before it reacts (critic review 14)
 const _v1 = new THREE.Vector3(), _v2 = new THREE.Vector3(); const BODY_SEEN = 5; const BODY_MAX = 2; /* (bodies down and not yet sinking within 4.5 m; past that the oldest that has landed goes straight into the ground. A sinking one takes 0.9 s, so about 5 are seen at most) */
 const LIE_MAX = 2; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
