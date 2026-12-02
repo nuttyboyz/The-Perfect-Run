@@ -41,7 +41,7 @@ function hpBar(width, fgMat = barFg) {
 }
 function setBar(bar, frac, camera, always) {
   frac = Math.max(0, Math.min(1, frac || 0)); /* (a body over its listed health, a test dummy or a buffed boss, drew its bar hundreds of metres long: the "red laser lines" of critic round 3) */
-  bar.visible = always || frac < 0.999;
+  bar.visible = frac > 0.001 && (always || frac < 0.999); /* (critic review 12: a body with nothing left, waiting for its death to come back from the sim, showed an empty grey box) */
   if (!bar.visible) return;
   const w = bar.userData.width;
   bar.userData.fg.scale.x = Math.max(0.001, w * frac);
@@ -346,7 +346,7 @@ export class MobView {
     { /* within 4 m the bar rides above the head itself (critic review 8: at 1.5 m a body leaning in to strike had its bar across its chest, the bar standing over its feet); fully so at 2.5 m and nearer */
       const hb = this.rig && this.bar.visible && bd < 4 && this.rig.b && this.rig.b.get('Head'), B = this.bar;
       this._barD = bd;
-      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.62, e[14]);
+      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.4, e[14]); /* (critic review 12: just over the top of the head, centred on it; 0.62 m over the head bone floated it a head higher) */
         { let q = _dgP[1].copy(lp).project(camera); if (q.z < 1 && q.y > 0.86) { /* (the head is up against the top of the view: the bar is brought a little toward the eye, clear of the head, and down inside the view) */
             const dc = lp.distanceTo(camera.position) || 1, pull = Math.min(0.3, dc * 0.4) / dc; lp.x += (camera.position.x - lp.x) * pull; lp.z += (camera.position.z - lp.z) * pull;
             q = _dgP[1].copy(lp).project(camera); const dep = -_dgP[2].copy(lp).applyMatrix4(camera.matrixWorldInverse).z; if (q.y > 0.86 && dep > 0.05) lp.y -= (q.y - 0.86) * dep * Math.tan((camera.fov || 70) * Math.PI / 360); }
@@ -436,7 +436,7 @@ export class MobView {
       const dk = (m) => { if (!m || !m.color || m.userData._isDk) return m; let d = m.userData._dk; if (!d) { d = m.clone(); d.onBeforeCompile = m.onBeforeCompile; d.customProgramCacheKey = m.customProgramCacheKey; d.color.multiplyScalar(0.3); if (d.roughness !== undefined) d.roughness = 1; if (d.metalness !== undefined && d.metalness > 0) d.metalness = 0.001; if (d.envMapIntensity !== undefined) d.envMapIntensity = 0; if (d.specularIntensity !== undefined) d.specularIntensity = 0; if (d.emissive && d.emissiveIntensity !== undefined) d.emissiveIntensity *= 0.3; d.userData = { _isDk: 1 }; m.userData._dk = d; } return d; };
       this.model.traverse((o) => { if (o.isMesh && o.material) o.material = Array.isArray(o.material) ? o.material.map(dk) : dk(o.material); }); }
     /* the pile is kept low (critic reviews 10 and 11): a body lying within 7 m of the player (its middle; 3 m was asked, but bodies flung 5-6 m away stood above the 75%-down line through the eyes) whose head, chest, knees or hands stand more than 0.2 m off the ground is pressed flatter, over about 10 frames (no lower than 0.25 of its height) */
-    if (r.dieT > 0.5) { const pq = g.player && g.player.pos; if (pq && Math.hypot(this.x - pq.x, this.z - pq.z) < 7) { let top = 0; const AB = this._dgAll || (this._dgAll = [...new Set(b.values())].filter((bn) => bn && bn.isBone)); for (const bn of AB) top = Math.max(top, bn.matrixWorld.elements[13] - this.model.position.y); /* (every bone: feet, toes and the gear ropes stood highest in a curled heap, critic review 11) */
+    if (PRESS_FLAT && r.dieT > 0.5) { const pq = g.player && g.player.pos; if (pq && Math.hypot(this.x - pq.x, this.z - pq.z) < 7) { let top = 0; const AB = this._dgAll || (this._dgAll = [...new Set(b.values())].filter((bn) => bn && bn.isBone)); for (const bn of AB) top = Math.max(top, bn.matrixWorld.elements[13] - this.model.position.y); /* (every bone: feet, toes and the gear ropes stood highest in a curled heap, critic review 11) */
       const sy0 = this._sy0 || (this._sy0 = this.model.scale.y), cur = this.model.scale.y / sy0, want = top > 0.2 * cur ? Math.max(0.25, 0.2 * cur / top) : cur; /* (critic review 11: no part of a body at rest more than 0.25 m off the ground within 3 m of the player; was 0.35 m and 0.45 of its height at least) */ if (want < cur - 0.01) this.model.scale.y = sy0 * (cur + (want - cur) * Math.min(1, dt * 8)); } }
     const cp = g.camera.position, pp = g.player && g.player.pos;
     if (r.dieT < 1.0) { let md = 1e9, mx = 0, mz = 0; for (let i = 0; i < n; i++) { const dx = P[i].x - cp.x, dz = P[i].z - cp.z, d = Math.hypot(dx, dz); if (d < md) { md = d; mx = dx; mz = dz; } }
@@ -447,6 +447,7 @@ export class MobView {
 }
 
 // Turn a bone so the line from it to its child points along a world direction (used to aim the Visitor's gun arm).
+const PRESS_FLAT = false; /* (critic review 12: a body pressed flatter in view read as squashed; the pile is kept low by fewer bodies lying at once and dropping where they stand) */
 const DG_BONES = ['Head', 'Hips', 'LeftFoot', 'RightFoot'], _dgP = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 const AIM_V = new THREE.Vector3(), AIM_A = new THREE.Vector3(), AIM_C = new THREE.Vector3(), AIM_Q = new THREE.Quaternion(), AIM_W = new THREE.Quaternion(), AIM_P = new THREE.Quaternion();
 const AXE_CURL = [0.7, 2.0, 3.2], AXE_THUMB = [[0.3, 0.9, 0.3], [0, 0.8, -0.6], [-0.5, 0.3, -0.8]], AXE_A = new THREE.Vector3(), AXE_B = new THREE.Vector3(), AXE_C = new THREE.Vector3();

@@ -520,7 +520,7 @@ export class LocalPlayer {
     const hits = g.rayHit(origin, dir, reach, wp.pierce || 1);
     const end = g.groundRay(origin, dir, reach);
     for (const h of hits) {
-      const dmg = wp.dmg * this.wd(wp) * (ZONE_K[h.zone] || 1);
+      const dmg = wp.dmg * this.wd(wp) * (ZONE_K[h.zone] || 1) * (this.stats.gu ? this.stats.gu.laser : 1);
       this.mgAcc = (this.mgAcc || 0) + dmg;
       const show = n % 3 === 0;
       g.damage(h.t, dmg, { at: h.point, zone: h.zone, head: h.head, silent: !show, silentNum: !show, shown: this.mgAcc, wf: this.wf });
@@ -632,7 +632,7 @@ export class LocalPlayer {
   gravShot(at) {
     const g = this.game, y = Math.max(at.y, g.world.heightAt(at.x, at.z)), c = [at.x, y, at.z];
     g.gravWell(c, g.party.myId);
-    g.request('gv', [...c.map(q10), Math.round(this.stats.dmg * (this.wf ? FLAME.dmg : 1) * 100)]);
+    g.request('gv', [...c.map(q10), Math.round(this.stats.dmg * (this.wf ? FLAME.dmg : 1) * (this.stats.gu ? this.stats.gu.grav : 1) * 100)]);
     g.emitFx(['gv', ...c.map(q10)]);
   }
 
@@ -763,7 +763,7 @@ export class LocalPlayer {
     this.wear(wp);
     if (wp.summon || wp.heal) { // Zombie Staff: lift it overhead, slam the butt into the ground, five zombies claw out. Healing Staff: the same lift, then the beams
       if (this.staffCd > 0) { this.fireCd = 0.25; this.game.ui.toast('Staff recharging ' + Math.ceil(this.staffCd) + ' s', 'bad'); return; }
-      this.staffCd = wp.cd * this.stats.cdr;
+      this.staffCd = wp.cd * this.stats.cdr * (wp.summon && this.stats.gu ? this.stats.gu.zstaff : 1); // (Grave Pact gear upgrades: a shorter wait)
       this.fireCd = wp.rate / this.stats.rate;
       this.meleeT = wp.rate / this.stats.rate;
       this.meleePending = this.meleeT * (wp.heal ? 0.4 : 0.52); // the Healing Staff fires at the top of its lift
@@ -814,9 +814,9 @@ export class LocalPlayer {
     const ids = g.duel ? [] : [...g.views.players].filter(([, v]) => v.alive).map(([id]) => id);
     this.heal(this.stats.maxHp * HEAL.self);
     g.el.holyBurst([this.pos.x, this.pos.y, this.pos.z], 0.5); // solo or not, you glow too
-    g.healStaffFx(() => this.muzzleWorld().toArray(), ids, Math.round(wp.heal * 100), g.party.myId);
+    g.healStaffFx(() => this.muzzleWorld().toArray(), ids, Math.round(wp.heal * (this.stats.gu ? this.stats.gu.hstaff : 1) * 100), g.party.myId);
     g.shake(0.12);
-    g.emitFx(['hs', Math.round(wp.heal * 100), ...ids]);
+    g.emitFx(['hs', Math.round(wp.heal * (this.stats.gu ? this.stats.gu.hstaff : 1) * 100), ...ids]);
   }
 
   // The height the crosshair points at, at this target's distance, mapped to a hit zone (body when aimed off the target).
@@ -1118,7 +1118,7 @@ export class LocalPlayer {
       J.idle = 0;
     } else {
       J.idle += dt;
-      if (J.idle > JET.regenDelay && J.fuel < JET.fuel) J.fuel = Math.min(JET.fuel, J.fuel + JET.regen * (this.onGround ? 1 : 0.3) * dt);
+      { const U = this.stats.gu ? this.stats.gu.jet : 1, F = JET.fuel * U; /* gear upgrades: a bigger tank that refills faster */ if (J.idle > JET.regenDelay && J.fuel < F) J.fuel = Math.min(F, J.fuel + JET.regen * Math.pow(U, 0.85) * (this.onGround ? 1 : 0.3) * dt); }
     }
     J.level += (level - J.level) * Math.min(1, dt * 10);
     this.pack.visible = eq && this.alive;
@@ -1158,7 +1158,7 @@ export class LocalPlayer {
       if (this.pos.y > ceil) { this.pos.y = ceil; this.vel.y = Math.min(0, this.vel.y); }
       if (W.stam <= 0) { W.stam = 0; W.soar = false; g.ui.toast('Wings out of stamina', 'bad'); }
     } else {
-      W.stam = Math.min(WING.stam, W.stam + (this.onGround ? WING.regenGround : WING.regenAir) * dt);
+      { const U = this.stats.gu ? this.stats.gu.wing : 1; W.stam = Math.min(WING.stam * U, W.stam + (this.onGround ? WING.regenGround : WING.regenAir) * Math.pow(U, 0.85) * dt); } /* gear upgrades: more stamina, quicker back */
     }
     // Look: folded on the back, a quick beat after a flap, spread level while soaring.
     const beating = g.now - W.flapT < 0.45;
@@ -1241,7 +1241,8 @@ export class LocalPlayer {
   swingConstrain(dt) {
     const S = this.swing;
     S.t += dt;
-    S.L = Math.max(S.Lmin, S.L - 7 * dt);
+    const U = this.stats.gu ? this.stats.gu.swing : 1; /* gear upgrades: a quicker swing and a faster reel */
+    S.L = Math.max(S.Lmin, S.L - 7 * U * U * dt);
     const d = tmp.copy(this.pos).sub(S.a), dist = d.length();
     if (dist > S.L) {
       d.multiplyScalar(S.L / dist);
@@ -1250,7 +1251,7 @@ export class LocalPlayer {
       if (vr > 0) this.vel.addScaledVector(n, -vr); // nothing moves away from the anchor along the line
     }
     const sp = this.vel.length();
-    if (sp > 32) this.vel.multiplyScalar(32 / sp);
+    if (sp > 32 * U) this.vel.multiplyScalar(32 * U / sp);
   }
 
   // ---------- tree climbing ----------

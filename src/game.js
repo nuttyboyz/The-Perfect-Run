@@ -63,7 +63,7 @@ const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
 const SPEED = { n: 1 };
 const SPLIT_SCALE = 0.8; // starting resolution scale for each couch seat
-const LIE_MAX = 3; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
+const LIE_MAX = 2; // bodies lying still near the player at once (critic review 11), the longest-lying sinks first
 const q10 = (v) => Math.round(v * 10);
 // Settings are shared by the device; everything else (records, skins, last loadout) belongs to the signed-in profile.
 const devKey = (k) => /settings$/.test(k);
@@ -1426,7 +1426,7 @@ export class Game {
     this.pickShadows();
     for (const v of this.views.mobs.values()) v.update(vdt, this.world, this.camera, this.fx);
     this.views.dying = this.views.dying.filter((v) => { if (v.dying(vdt)) return true; v.dispose(); return false; });
-    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 1.3 && r._sinkT == null && Math.abs(v.x - pp.x) < 9 && Math.abs(v.z - pp.z) < 9) (L || (L = [])).push(v); }
+    { const pp = this.player && this.player.pos, D = this.views.dying; if (pp && D.length > LIE_MAX) { let L = null; for (const v of D) { const r = v.rig; if (r && r.dieT > 0.9 && r._sinkT == null && Math.hypot(v.x - pp.x, v.z - pp.z) < 5) (L || (L = [])).push(v); }
       if (L && L.length > LIE_MAX) { L.sort((a, b) => b.rig.dieT - a.rig.dieT); for (let i = 0; i < L.length - LIE_MAX; i++) L[i].rig._sinkT = L[i].rig.dieT; } } } /* (critic review 11: the pile at your feet took over a quarter of the view in a Lucille fight, 14-16 bodies down at once. At most LIE_MAX bodies lie still within 9 m of the player; past that the longest-lying goes into the ground now) */
     if (this.gore) this.gore.update(vdt);
     for (const v of this.views.npcs.values()) v.update(vdt, this.world, this.camera, this.fx);
@@ -1706,10 +1706,10 @@ export class Game {
     if (!this._wmG) { this._wmG = new THREE.PlaneGeometry(1, 1); const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(70,2,4,0)'); g.addColorStop(0.15, 'rgba(96,4,6,0.95)'); g.addColorStop(0.5, 'rgba(150,10,10,1)'); g.addColorStop(0.85, 'rgba(96,4,6,0.95)'); g.addColorStop(1, 'rgba(70,2,4,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(64, 8, 64, 5, 0, 0, 6.3); x.fill(); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; this._wmM = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide }); }
     if (v._wm && v._wm.parent) v._wm.parent.remove(v._wm);
     const cam = this.camera, cp = cam.getWorldPosition(new THREE.Vector3()), bp = bone.getWorldPosition(new THREE.Vector3()), to = cp.clone().sub(bp); to.y = 0; const tl = to.length() || 1; to.multiplyScalar(1 / tl);
-    const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM); m.position.copy(bp).addScaledVector(to, r); m.position.y = Math.max(bp.y - 0.25, Math.min(bp.y + 0.2, at[1]));
+    const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM), rt = new THREE.Vector3(-to.z, 0, to.x), lat = Math.max(-r, Math.min(r, (at[0] - bp.x) * rt.x + (at[2] - bp.z) * rt.z)); m.position.copy(bp).addScaledVector(to, r).addScaledVector(rt, lat); m.position.y = Math.max(bp.y - 0.45, Math.min(bp.y + 0.55, at[1])); /* (critic review 12: centred where the weapon landed, across and up the body, head included; it sat on the chest whatever was struck) */
     /* faces the eye, turned to the cut's own slant as the eye sees it */
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), to).normalize(), sx = sd[0] * right.x + sd[2] * right.z, ang = Math.atan2(sd[1], sx);
-    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.44, 0.06, 1); /* (critic review 9: a slash that reads on the body, 0.44 m long; it was 0.26 by 0.03) */ m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
+    m.lookAt(m.position.clone().add(to)); m.rotateZ(ang); m.scale.set(0.2, 0.07, 1); /* (critic review 12: a wound where the weapon landed, 0.2 m; the 0.44 m slash read as one stripe from neck to belt on every overhead) */ m.renderOrder = 2; this.scene.add(m); bone.attach(m); v._wm = m;
   }
 
   /* A kill within arm's reach in first person: 1-3 small spatters of blood in an outer corner of the view, gone in 0.6 s (critic round 4). */
@@ -2792,7 +2792,8 @@ export class Game {
         K.hv = !!o.sd && !!wp && wp.kind === 'melee' && (wp.twoHanded || wp.dmg >= 100); /* a heavy blade, for gore.js */ K.w = o.dw || (shot ? (wp.proj || wp.pellets > 1 ? 2 : wp.dmg >= 70 ? 1.6 : 0.9) : o.sd ? (wp && wp.twoHanded ? 1.6 : wp && wp.fist ? 0.7 : 1) : o.chain || o.silent ? 0.8 : 1.3); K.zone = v.hdZ;
         /* Left 4 Dead 2-style gore and deaths (gore.js pickCut / deathKind): what kind of weapon, how far, and which side of the body the shot landed on */
         const wid = wp && wp.id || '', mel = !!o.sd && !!wp && wp.kind === 'melee'; K.saw = mel && wid === 'chainsaw'; K.bl = mel && (!!wp.blunt || /^(warhammer|lucille|sledge|bat|baton|pipe|wrench|crowbar|mace|club|maul|hammer|bare|healstaff|zombiestaff)$/.test(wid));
-        K.lt = mel && !K.saw && (!!wp.fist || wid === 'knife' || wid === 'whip' || wp.dmg < 40); K.pel = shot && wp.pellets > 1 ? 1 : 0; K.proj = shot && !!wp.proj; K.dist = Math.hypot(t.x - p.pos.x, t.z - p.pos.z); K.awx = (t.x - p.pos.x) / (K.dist || 1); K.awz = (t.z - p.pos.z) / (K.dist || 1); /* away from the killer, so the body is never thrown back onto them (mobrig.js die) */
+        K.lt = mel && !K.saw && (!!wp.fist || wid === 'knife' || wid === 'whip' || wp.dmg < 40); K.axe = mel && /axe/.test(wid); K.oh = mel && o.sd[1] < -0.6;
+        if (mel && (K.bl || K.axe)) { const py = pos.isVector3 ? pos.y : pos[1], hh = (py - (t.y || 0)) / (t.h || 1.8); if (hh > 0.78 || K.oh) K.zone = 'head'; } /* (critic review 12: a bat or an axe that lands on the head, or comes straight down, takes the head; the aim alone had called these body blows) */ K.pel = shot && wp.pellets > 1 ? 1 : 0; K.proj = shot && !!wp.proj; K.dist = Math.hypot(t.x - p.pos.x, t.z - p.pos.z); K.awx = (t.x - p.pos.x) / (K.dist || 1); K.awz = (t.z - p.pos.z) / (K.dist || 1); /* away from the killer, so the body is never thrown back onto them (mobrig.js die) */
         { const sn = Math.sin(v.yaw || 0), cs = Math.cos(v.yaw || 0); const px = pos.isVector3 ? pos.x : pos[0], pz = pos.isVector3 ? pos.z : pos[2]; K.ax = ((px - t.x) * cs - (pz - t.z) * sn) || 0; } } }
     // Physical power-ups: Killer Instinct crits, Executioner finishes the wounded, Heavy Rounds shove.
     if (!o.chain) { // the other duelist is an enemy like any other: crits, executes and shoves land on them too (Nutty 2026-11-11)
@@ -3056,7 +3057,7 @@ export class Game {
         px = v.pos.x; py = v.pos.y; pz = v.pos.z; yaw = v.yaw; pitch = Math.max(-0.5, Math.min(0.9, (v.pitch || 0) + 0.12));
       } else this.spec = null;
     } else if (this.spec) this.spec = null;
-    if (this.fpNow && this._parryAt != null && this.settings.shake !== false) { const kt = this.now - this._parryAt; if (kt >= 0 && kt < 0.25) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.2)); pitch += 0.0105 * (kt < 0.025 ? 0.6 : 1 - x * x * (3 - 2 * x)); /* (0.6 degrees, critic review 11; was 1.4) */ } } /* a perfect parry kicks the view 1.4 degrees down, peaking on its 2nd frame and back over 12 more; no yaw, no roll (critic review 7) */
+    if (this.fpNow && this._parryAt != null && this.settings.shake !== false) { const kt = this.now - this._parryAt; if (kt >= 0 && kt < 0.25) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.07)); pitch += 0.02 * (kt < 0.012 ? 0.7 : 1 - x * x * (3 - 2 * x)); /* (critic review 12: 1.15 degrees, about 1.6% of the view, settled 6 frames after the parry; it was 0.6 degrees over 13 frames) */ } } /* a perfect parry kicks the view 1.4 degrees down, peaking on its 2nd frame and back over 12 more; no yaw, no roll (critic review 7) */
     this._punch = 0; if (this.fpNow && this._kickAt != null) { const kt = this.now - this._kickAt; if (kt >= 0 && kt < 0.19) { const x = Math.max(0, Math.min(1, (kt - 0.0334) / 0.15)); this._punch = kt < 0.025 ? 0.55 : 1 - x * x * (3 - 2 * x); /* (0.55 on the first hold frame, full on the second) */ pitch += 0.022 * this._punch; } } /* (critic review 6: the punch peaks on its 2nd frame, 1.26 degrees down, and eases back over 9 more; the camera also pushes 2.5 cm into the blow, below) */ /* hit weight (critic round 4): the view dips 1.25 degrees on the frame a blow lands and is back within 6 frames; no yaw, no roll */
     const cp = Math.cos(pitch), sp = Math.sin(pitch);
     const dx = Math.sin(yaw) * cp, dy = -sp, dz = Math.cos(yaw) * cp;

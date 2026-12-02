@@ -154,6 +154,7 @@ const SWIPE_LIFE = 0.24, SWIPE_MAX = 40, BEAM_N = 12;
 const _WHITE = [1, 1, 1];
 const _sw1 = new THREE.Vector3(), _sw2 = new THREE.Vector3(), _sw3 = new THREE.Vector3(), _sw4 = new THREE.Vector3(), _sw5 = new THREE.Vector3(); /* swipe trail scratch vectors */
 
+const PARRY_FLASH = globalThis.__parryFlash ?? 0.45;
 export class FX {
   constructor(scene, camera, quality) {
     this.scene = scene;
@@ -174,7 +175,7 @@ export class FX {
        two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
     this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
     this.gdrop = new ParticleSystem(scene, { texture: TX.debrisSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] });
-    this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.3, 0.9] });
+    this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.12, 0.3] }); /* (critic review 12: a parry's crossing point is 0.7-1 m from the eye, where the old fade had already dimmed its flash) */
     this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 
     // Fixed light pool: a constant light count avoids shader recompiles.
@@ -818,11 +819,13 @@ export class FX {
     /* (gspark: the plain spark system fades out within 4 m of the eye, so half a metre off it drew nothing. Each spark is 6 points laid back along its own flight: a streak) */
     for (let i = 0; i < this.n(16); i++) { const sgn = i % 3 === 0 ? -1 : 1, sp = rnd(4, 10), v = rv(1.6); v[0] += dx * sp * sgn; v[1] += dy * sp * 0.5 + rnd(0.3, 3.5); v[2] += dz * sp * sgn; const life = rnd(0.12, 0.26), s0 = rnd(0.035, 0.06);
       for (let j = 0; j < 6; j++) { const u = j * 0.003; this.gspark.emit({ p: [p[0] - v[0] * u, p[1] - v[1] * u, p[2] - v[2] * u], v, life: life * (1 - j * 0.08), s0: s0 * (1 - j * 0.13), s1: 0.008, c0: [1, 0.98, 0.82, 1 - j * 0.14], c1: [1, 0.82, 0.25, 0], g: 12, drag: 1.2 }); } }
-    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.085, s0: 0.3, s1: 0.06, c0: [1, 0.97, 0.85, 0.9], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross) */
+    this.gspark.emit({ p: [...p], v: [0, 0, 0], life: 0.085, s0: PARRY_FLASH, s1: PARRY_FLASH * 0.4, c0: [1, 0.97, 0.85, 1], c1: [1, 0.9, 0.5, 0] }); /* (the flash itself, where the weapons cross: 5 frames) */
     this.flash(p, 0xfff2c8, 1.6, 0.06, 1.5);
   }
   meleeHit(p, dir, k = 1, mat = 'flesh', col = null, blunt = false) {
-    const dx = dir[0], dy = dir[1], dz = dir[2];
+    let dx = dir[0], dy = dir[1], dz = dir[2];
+    if (dy < -0.6 && this.camera && mat === 'flesh') { /* (critic review 12: a blow brought straight down strung its blood down the body from neck to belt. It spurts out of the wound instead, an arc to one side and up) */
+      const cf = this.camera.getWorldDirection(_sw5), rx = -cf.z, rz = cf.x, rl = Math.hypot(rx, rz) || 1, sg = Math.random() < 0.5 ? -1 : 1; dx = sg * 0.78 * rx / rl - cf.x * 0.25; dy = 0.55; dz = sg * 0.78 * rz / rl - cf.z * 0.25; }
     if (mat === 'ghost') {
       const c = col || [0.6, 0.85, 1];
       for (let i = 0; i < this.n(5); i++) this.smoke.emit({ p: [p[0] + rnd(-0.2, 0.2), p[1] + rnd(-0.3, 0.3), p[2] + rnd(-0.2, 0.2)], v: [dx * rnd(1.5, 4) + rnd(-0.6, 0.6), rnd(0.2, 1.2), dz * rnd(1.5, 4) + rnd(-0.6, 0.6)], life: rnd(0.35, 0.7), s0: 0.35, s1: 1.5, c0: [c[0], c[1], c[2], 0.4], c1: [c[0], c[1], c[2], 0] });
