@@ -1688,7 +1688,7 @@ export class Game {
         if (root === r.weapon) { /* blood on the blade (critic round 4): the outer 60% of it darkens to dried red after the first flesh hit, fading over 20 s or gone with a weapon switch; built in from the start so the first hit compiles nothing */
           c.onBeforeCompile = (sh) => { sh.uniforms.uBB = BB.b; sh.uniforms.uBZ0 = BB.z0; sh.uniforms.uBZ1 = BB.z1;
             sh.vertexShader = 'varying float vBZ;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vBZ = position.z;');
-            sh.fragmentShader = 'uniform float uBB; uniform float uBZ0; uniform float uBZ1; varying float vBZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float bk = uBB * smoothstep(uBZ0, uBZ0 + 0.04, vBZ) * (0.75 + 0.25 * fract(sin(vBZ * 91.7) * 437.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.012, 0.01), bk * 0.85); }'); };
+            sh.fragmentShader = 'uniform float uBB; uniform float uBZ0; uniform float uBZ1; varying float vBZ;\n' + sh.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\n { float bk = uBB * smoothstep(uBZ0, uBZ0 + 0.04, vBZ) * (0.75 + 0.25 * fract(sin(vBZ * 91.7) * 437.5)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.055, 0.016, 0.012), bk * 0.85); }'); }; /* (critic review 36: darker, older blood, so a bloody blade raised over the heads does not read as fresh red spray) */
           c.customProgramCacheKey = () => 'bladeBlood'; }
         return c; }; o.material = Array.isArray(o.material) ? o.material.map(one) : one(o.material); });
     }
