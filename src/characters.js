@@ -534,7 +534,7 @@ export class CharacterRig {
     let mvPose = null, mvDir = null, fistGuard = null; let lungeK = 0, sth = 0, bod = null, hipYaw = 0; let mvCur = null;
     if (MELEE_V2 && melee > 0 && wd && wd.kind === 'melee' && !wd.cane && !wd.reaper) {
       const mv = moveOf({ id: wd.id, shield: !!wd.shield, fist: !!wd.fist }, st.move);
-      mvPose = samplePose(mv, melee); mvDir = strikeDir(mv); mvCur = mv; this._fpChop = mv.type === "chop";
+      mvPose = samplePose(mv, melee); mvDir = strikeDir(mv); mvCur = mv; this._fpChop = mv.type === "chop" || mv.nm === "haymaker"; /* (critic review 37: the haymaker does not hang on the face either: its forearm is off the face by HIT+3) */
       if (wd.shield && mv.lunge) sth = 1; /* the thrust from behind the shield */
       twist = mvPose.az * (mv.type === 'chop' ? 0.15 : 0.45);
       if (mv.b) { /* the whole body swings (Nutty 2026-11-24): the hips lead, the chest follows, the head stays on the target */

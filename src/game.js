@@ -1743,15 +1743,23 @@ export class Game {
     const [k, step] = q[0];
     try {
       if (step === 0) {
-        const r = this._warmR = makeMobRig(k);
-        if (r) {
-          hold.add(r.root);
-          const prev = this.renderer.getRenderTarget();
-          this.renderer.setRenderTarget(this.composer ? this.composer.readBuffer : null); // the same target as the real frame, so the programs match
-          this.renderer.compile(hold, this.camera, this.scene); // the real scene's lights, so the programs are the ones the game will use
-          this.renderer.setRenderTarget(prev);
-          hold.remove(r.root);
+        /* (critic review 36: a fight opened at 17-49 fps for 0.6 s while a body was built and its programs linked here in one go. The build and the
+           compile are now separate frames, and the programs link in the background (compileAsync, parallel shader compile): the queue waits for them) */
+        if (this._warmP) { if (!this._warmP.done) { this._wlast = 0; return; } this._warmP = null; hold.remove(this._warmR.root); }
+        else if (!this._warmR || this._warmK !== k) { this._warmR = makeMobRig(k); this._warmK = k; this._wlast = performance.now() - t0; return; }
+        else {
+          const r = this._warmR;
+          if (r) {
+            hold.add(r.root);
+            const prev = this.renderer.getRenderTarget();
+            this.renderer.setRenderTarget(this.composer ? this.composer.readBuffer : null); // the same target as the real frame, so the programs match
+            if (this.renderer.compileAsync) { const P = { done: false }; this._warmP = P; this.renderer.compileAsync(hold, this.camera, this.scene).then(() => { P.done = true; }, () => { P.done = true; }); }
+            else { this.renderer.compile(hold, this.camera, this.scene); hold.remove(r.root); } // the real scene's lights, so the programs are the ones the game will use
+            this.renderer.setRenderTarget(prev);
+            if (this._warmP) { this._wlast = performance.now() - t0; return; }
+          }
         }
+        this._warmK = null;
       } else if (step === 1 && this._warmR && this._warmR.full) {
         /* the lighter body copies are built a slice at a time, about 3 ms a frame (one whole build in one frame was a 20-70 ms hitch) */
         const it = this._warmIt || (this._warmIt = (function* (gs) { for (const g of gs) yield* lodWarm(g); })(this._warmR.full));
