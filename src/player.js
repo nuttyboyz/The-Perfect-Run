@@ -25,7 +25,7 @@ import { moveOf, movesFor, hitShape, MELEE_V2 } from './meleemoves.js';
 const TAP_MIN = 0.06; // fastest a handgun can be fired by tapping the trigger
 const BT_AIR = 0.2; // Bullet Time: how fast your own jump plays while you hold aim in the air
 const PISTOL_AIM = { pistol: 1, revolver: 1, hpistol: 1, magnum: 1, alienblaster: 1 };
-const PARRY = { window: 0.22, mul: 1, stun: 1.0, stunBig: 0.5, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
+const PARRY = { window: 0.22, mul: 1, stun: 1.3, stunBig: 0.6, vuln: 1.5, chain: 0.6 }; /* (Nutty 2026-11-30: every melee weapon guards; a parry throws the attacker open, stunned and taking vuln x damage, and you may strike at once) */ // seconds after raising the shield that a hit is parried; the attacker takes the hit's damage times mul
 const q10 = (v) => Math.round(v * 10);
 const rnd = (a, b) => a + Math.random() * (b - a);
 const v3 = () => new THREE.Vector3();
@@ -431,7 +431,7 @@ export class LocalPlayer {
     m.userData.anim({
       speed: this.board ? 0 : this.speedNow, pitch: this.pitch, gun: wp.kind === 'gun', reload: this.reloadT > 0,
       air: !this.onGround && !this.board && !this.climb && !this.swing && !this.jet.on && !this.wing.soar && this.time - (this.landT || -9) > 0.1 && this.pos.y - this.game.world.standY(this.pos.x, this.pos.z, this.pos.y) > 0.35, vy: this.vel.y, land: this.board ? null : this.time - (this.landT ?? -9), landK: this.landK || 0,
-      weapon: true, fpBit: this.fpBit || 0, melee: this.meleeT > 0 ? 1 - this.meleeT / Math.max(0.2, wp.rate / this.stats.rate) : 0, move: this.meleeMove | 0,
+      weapon: true, fpBit: this.fpBit || 0, melee: this.meleeT > 0 ? 1 - this.meleeT / Math.max(0.2, this.meleeDur || wp.rate / this.stats.rate) : 0, move: this.meleeMove | 0,
       cast: this.castT, dead: !this.alive, sprint: this.sprinting && this.recoilT === 0 && this.meleeT <= 0, recoil: this.recoilT, arc: wp.kind === 'melee' ? Math.min(360, wp.arc * this.stats.reach) : wp.arc,
       block: !!this.blocking, parry: this.game.now - (this.parryT ?? -9), swing: this.swing ? this.swing.a : null, ads: this.ads || 0, adsUp: wp.adsUp ?? 0.075, adsBack: wp.adsBack ?? 0.78, scope: !!wp.scope, eyes: !!wp.eyes && this.alive, eyeGlow: this.eyeGlow || 0.45,
     }, dt, this.time); this.fpBit = 0;
@@ -766,7 +766,7 @@ export class LocalPlayer {
       if (this.staffCd > 0) { this.fireCd = 0.25; this.game.ui.toast('Staff recharging ' + Math.ceil(this.staffCd) + ' s', 'bad'); return; }
       this.staffCd = wp.cd * this.stats.cdr * (wp.summon && this.stats.gu ? this.stats.gu.zstaff : 1); // (Grave Pact gear upgrades: a shorter wait)
       this.fireCd = wp.rate / this.stats.rate;
-      this.meleeT = wp.rate / this.stats.rate;
+      this.meleeT = wp.rate / this.stats.rate; this.meleeDur = 0;
       this.meleePending = this.meleeT * (wp.heal ? 0.4 : 0.52); // the Healing Staff fires at the top of its lift
       this.game.audio.play('swing');
       this.game.emitFx(['melee', q10(this.pos.x), q10(this.pos.z), Math.round(this.yaw * 100), wp.id]);
@@ -787,7 +787,7 @@ export class LocalPlayer {
     }
     { const dK = MELEE_V2 ? moveOf(wp, this.meleeMove).durK || 1 : 1; /* (a move may be longer than the weapon's own swing: the fists' haymaker, Nutty 2026-12-02) */
       this.fireCd = wp.rate / this.stats.rate * dK;
-      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); }
+      this.meleeT = Math.max(0.2, wp.rate / this.stats.rate * dK); this.meleeDur = this.meleeT; } /* (the pose runs over the whole swing, durK included: the haymaker was posing at its wind-up when the blow landed) */
     { const mvH = MELEE_V2 ? moveOf(wp, this.meleeMove) : null; /* the hit lands as the blade comes through the target: each move says when (a V3 swing's wind-up is longer) */
       const fpV = this.game.settings.view === 'first' || !!this.game.fpNow, hitPh = mvH && fpV && mvH.fpHit && mvH.fpHit[wp.id] != null ? mvH.fpHit[wp.id] : mvH ? mvH.hit : 0; /* (first person only, critic review 6: the blow lands on the frame the blade is seen on the body, which for these weapons is later than the third-person phase; meleemoves.js fpHit, measured at 1.7 m) */
       this.meleeHitPh = hitPh; this.meleePending = !mvH ? 0.1 : mvH.v3 ? Math.min(fpV && hitPh !== mvH.hit ? 0.65 : 0.42, Math.max(0.12, this.meleeT * hitPh)) : Math.min(mvH.hitK ? 0.6 : 0.3, Math.max(0.1, this.meleeT * (mvH.hitK || 0.38))); } /* (a first-person phase of its own may land later than the old 0.42 s cap: the slow hammers' overheads) */
@@ -840,7 +840,7 @@ export class LocalPlayer {
     const hb = b.get('Head'), hp = b.get('Hips'); if (!hb || !hp) return null; cam.updateMatrixWorld(); W.updateWorldMatrix(true, false);
     const A = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), B = tl.clone().applyMatrix4(W.matrixWorld), H = hb.getWorldPosition(new THREE.Vector3()), Q = hp.getWorldPosition(new THREE.Vector3());
     const P = (w) => { const s = w.clone().project(cam); return [s.x, s.y / (cam.aspect || 1.78)]; }; let best = 1e9, bq = null, bw = null;
-    for (let k = 0; k <= 6; k++) { const bw0 = A.clone().lerp(B, 0.25 + 0.125 * k), q = P(bw0); for (let u = 0; u <= 6; u++) { const w = Q.clone().lerp(H, u / 6), s = P(w), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d < best) { best = d; bq = bw0; bw = w; } } }
+    const bp = (n) => { const o = b.get(n); return o ? o.getWorldPosition(new THREE.Vector3()) : null; }, S2 = bp('Spine2') || Q.clone().lerp(H, 0.6), NK = bp('Neck') || S2.clone().lerp(H, 0.5), LA = bp('LeftArm'), RA = bp('RightArm'); const SG = [[Q, S2], [S2, NK], [NK, H]]; if (LA) SG.push([NK, LA]); if (RA) SG.push([NK, RA]); /* (critic review 18: the trunk line alone put the blood of a shoulder blow on the head; the shoulders are on the body too) */ for (let k = 0; k <= 6; k++) { const bw0 = A.clone().lerp(B, 0.25 + 0.125 * k), q = P(bw0); for (const [s0, s1] of SG) for (let u = 0; u <= 6; u++) { const w = s0.clone().lerp(s1, u / 6), s = P(w), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d < best) { best = d; bq = bw0; bw = w; } } }
     const cp = cam.getWorldPosition(new THREE.Vector3()), dir = bq.clone().sub(cp).normalize(), depth = bw.distanceTo(cp) - 0.15, at = cp.clone().addScaledVector(dir, depth);
     const off = at.clone().sub(bw); off.y = 0; if (off.length() > 0.28) off.setLength(0.28); at.set(bw.x + off.x, Math.max(Q.y - 0.3, Math.min(H.y + 0.15, at.y)), bw.z + off.z);
     let sd = null; const T = this._tipW; if (T) { const m = T[0].clone().sub(T[1]); const L = m.length(); if (L > 1e-3) sd = [m.x / L, m.y / L, m.z / L]; }

@@ -66,9 +66,9 @@ export const MOVES = {
      strikes (0 right, 1 left; characters.js holds the other at the guard). hitK: when in the swing the blow lands. durK: the swing's length against the weapon's own.
      Jabs: quick, straight, light (0.8 of a punch). The haymaker: the right hand drawn back wide and high from the shoulder, a slow wind-up, then looping in and a
      little down across the body, the hips turning through it; about three and a half times a jab, and it knocks the body back two and a half times as far. */
-  jabL: M('thrust', [[0, 0.12, -0.05, 0.9], [0.18, 0.16, 0, 0.65], [0.34, -0.02, 0.04, 1.45], [0.5, -0.02, 0.02, 1.38], [1, 0.1, -0.05, 0.95]], { hand: 1, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
-  jabR: M('thrust', [[0, -0.1, -0.05, 0.9], [0.18, -0.16, 0, 0.65], [0.34, 0.02, 0.04, 1.45], [0.5, 0.02, 0.02, 1.38], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
-  haymaker: M('sweep', [[0, -0.1, -0.05, 0.9], [0.4, -1.3, 0.28, 0.78], [0.56, -0.35, 0.12, 1.05], [0.66, 0.3, -0.05, 1.15], [0.8, 0.8, -0.15, 1.05], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 2.8, hitK: 0.62, durK: 1.7, kbK: 2.5 }),
+  jabL: M('thrust', [[0, 0.12, -0.05, 0.9], [0.14, 0.12, 0.1, 0.7], [0.3, -0.45, 0.85, 1.5], [0.5, -0.45, 0.8, 1.42], [1, 0.1, -0.05, 0.95]], { hand: 1, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
+  jabR: M('thrust', [[0, -0.1, -0.05, 0.9], [0.14, -0.12, 0.1, 0.7], [0.3, 0.85, 0.85, 1.5], [0.5, 0.85, 0.8, 1.42], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 0.8, hitK: 0.34, arcK: 1 }),
+  haymaker: M('sweep', [[0, -0.1, -0.05, 0.9], [0.4, 0.12, 1.35, 0.85], [0.56, 0.6, 1.55, 1.1], [0.66, 1.0, 1.45, 1.2], [0.8, 1.25, 0.7, 1.05], [1, -0.1, -0.05, 0.95]], { hand: 0, dmgK: 2.8, hitK: 0.67, durK: 1.7, kbK: 2.5, guardIn: 1, cam: [[0, 0, 0, 0], [0.4, -0.016, 0.008, 0], [0.62, 0.014, -0.016, -0.012], [0.72, 0.04, -0.035, -0.03], [0.85, 0.028, -0.02, -0.016], [1, 0, 0, 0]] }),
   // Chainsaw, second attack: with the bar buried, rip it across from right to left, motor still biting.
   sawrip: M('sweep', [[0, 0, -0.12, 1], [0.25, -0.75, -0.02, 0.95], [0.5, 0.55, -0.18, 1.2], [0.78, 0.85, -0.24, 1.1], [1, 0.1, -0.12, 1]], { buck: 1 }),
   // Chainsaw, diagonal slash: lifted over the right shoulder and dragged down across the body to the left hip, motor biting all the way.
@@ -234,9 +234,9 @@ MOVES.overhead.fpH = [[0,0.25,-0.34,0.42,-0.2,0.8,0.56], [0.1,0.23,0.028,0.61,-0
    (tools: holdkick.js ghost). Only the first-person view uses these (player.js); third person keeps each move's own hit. */
 /* (measured after the slashes were lowered and the overheads re-keyed: the middle of the stretch where the blade is within 6% of the view's width of the body's head-to-chest line) */
 /* (critic review 14: with the struck body now held still through the hold, the hit is moved to the frame the blade crosses the body in the picture: 1-3 frames earlier on 9 of 14 attacks, measured at 1.7 m) */
-MOVES.slashR.fpHit = { sword: 0.383, katana: 0.43, machete: 0.43, knife: 0.5, lucille: 0.368, fireaxe: 0.373, warhammer: 0.35, sledge: 0.31 };
-MOVES.slashL.fpHit = { sword: 0.415, katana: 0.39, machete: 0.4, knife: 0.5, lucille: 0.408 };
-MOVES.overhead.fpHit = { sword: 0.6, katana: 0.48, machete: 0.58, lucille: 0.446, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
+MOVES.slashR.fpHit = { sword: 0.383, katana: 0.405, machete: 0.43, knife: 0.5, lucille: 0.368, fireaxe: 0.373, warhammer: 0.35, sledge: 0.31 };
+MOVES.slashL.fpHit = { sword: 0.415, katana: 0.43, machete: 0.4, knife: 0.5, lucille: 0.408 };
+MOVES.overhead.fpHit = { sword: 0.57, katana: 0.48, machete: 0.58, lucille: 0.446, fireaxe: 0.43, warhammer: 0.44, sledge: 0.45 };
 /* Critic review 7 (Left 4 Dead 2 bar, 3.0/5): first-person paths drawn on the screen and fitted in the running game (target 1.8 m off, head about 50%w 30%h,
    chest 50%w 56%h). Each weapon's swing now winds up off screen (slashR: the tip past the right edge near the top, the hands up; overhead: the head above the
    top edge, the hands at about 40% of the height), crosses the view in 4-5 frames onto the body at the hit, is held there the 2 hold frames, then is gone:
@@ -288,6 +288,9 @@ MOVES.overhead.fpHit = { sword: 0.6, katana: 0.48, machete: 0.58, lucille: 0.446
   const reach = (K, dz, dy, a0, a1, b0, b1) => K.map((r, i) => { if (!i || i === K.length - 1) return r; const w = sm(r[0], a0, a1) * (1 - sm(r[0], b0, b1)); return [r[0], r[1], +(r[2] + dy * w).toFixed(4), +(r[3] + dz * w).toFixed(4), ...r.slice(4)]; });
   const RW = globalThis.__reach || { katana: [0.2, 0.02, 0.44, 0.53, 0.6, 0.7], machete: [0.12, 0.11, 0.48, 0.57, 0.64, 0.74], lucille: [0.2, 0.08, 0.4, 0.47, 0.62, 0.72] };
   for (const w of ['katana', 'machete', 'lucille']) MOVES.overhead.fpw[w] = reach(MOVES.overhead.fpw[w], ...RW[w]);
+  /* Critic review 18: the katana slashR stopped about 2% of the view short of the body on HIT. Round the blow the grip is carried dx further left, onto the shoulder. */
+  { const KX = globalThis.__kaX || [-0.08, 0.34, 0.4, 0.5, 0.56]; MOVES.slashR.fpw.katana = MOVES.slashR.fpw.katana.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + KX[0] * sm(r[0], KX[1], KX[2]) * (1 - sm(r[0], KX[3], KX[4]))).toFixed(4), ...r.slice(2)]); }
+  { const LX = globalThis.__luX || [-0.05, 0.28, 0.34, 0.42, 0.48]; MOVES.slashR.fpw.lucille = MOVES.slashR.fpw.lucille.map((r, i, K) => (!i || i === K.length - 1) ? r : [r[0], +(r[1] + LX[0] * sm(r[0], LX[1], LX[2]) * (1 - sm(r[0], LX[3], LX[4]))).toFixed(4), ...r.slice(2)]); } /* (the same for Lucille's slashR, 2.1% short on HIT) */
   /* Critic review 9: in the Lucille slashL wind-up (f12-18) both forearms lay over the enemy's chest. The grip waits further left and lower, and is back on the cut's path as it lands. */
   { const LW = globalThis.__lucL || [-0.18, 0.05, 0.36, 0.43, -0.09]; MOVES.slashL.fpw.lucille = reach(out(MOVES.slashL.fpw.lucille, LW[0], LW[1], LW[2], LW[3]), 0, LW[4], 0.2, 0.25, LW[2], LW[3]); }
   /* Critic review 9: on the fire axe slashR the head went behind the enemy as it landed. Round the blow the grip is held nearer the eye, so the head comes across in front of the body. */
