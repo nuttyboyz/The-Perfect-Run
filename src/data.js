@@ -728,6 +728,20 @@ export const ELEMENTS = [
 export const CHEST_ONLY = new Set(['orbit', 'aura', 'burst', 'magnet', 'reach', 'rr_twinblades', 'rr_embers', 'rr_deathpop']);
 export const LEVELUPS = POWERUPS.filter((p) => p.lv !== false && p.id !== 'extra' && !CHEST_ONLY.has(p.id)); // stats, masteries, and the blades/aura/burst/magnet family
 // What a special crate can hold: every special above plus the five elements.
+/* Gear upgrades (Nutty 2026-12-01: "add gear upgrades to level up's selection"). One card per piece of gear; it only shows up on a
+   level-up while you carry that gear, and every pick stacks. gid: the weapon id it belongs to. Multipliers live in stats.gu. */
+const gu = (gid, id, icon, name, desc, fn) => ({ id: 'gu_' + id, gid, kind: 'special', lv: false, icon, name, desc: desc + ' (stacks)', apply: (s) => fn(s.gu) });
+export const GEAR_PUS = [
+  gu('jetpack', 'jet', '🜂', 'Bigger Fuel Tanks', 'Jetpack: 30% more fuel and it refills 25% faster', (u) => (u.jet *= 1.3)),
+  gu('wings', 'wing', '🪶', 'Stronger Wings', 'Wings: 30% more stamina and it recovers 25% faster', (u) => (u.wing *= 1.3)),
+  gu('webswing', 'swing', '🕸', 'Tighter Web', 'Web Swing: 15% higher top speed on the line and it reels in 30% quicker', (u) => (u.swing *= 1.15)),
+  gu('drone', 'drone', '✈', 'Drone Overclock', 'Guardian Drone: 25% more damage', (u) => (u.drone *= 1.25)),
+  gu('turret', 'turret', '⛫', 'Heavy Turret', 'Turret Pack: 25% more damage and it stands 25% longer', (u) => (u.turret *= 1.25)),
+  gu('zombiestaff', 'zstaff', '☠', 'Grave Pact', 'Zombie Staff: recharges 15% faster', (u) => (u.zstaff *= 0.85)),
+  gu('healstaff', 'hstaff', '✚', 'Blessed Staff', 'Healing Staff: heals 20% more', (u) => (u.hstaff *= 1.2)),
+  gu('gravgun', 'grav', '◉', 'Singularity', 'Gravity Gun: the blast hits 25% harder', (u) => (u.grav *= 1.25)),
+  gu('laser', 'laser', '◎', 'Focused Beams', 'Laser Vision: 20% more damage', (u) => (u.laser *= 1.2)),
+];
 export const CRATE_POOL = [...POWERUPS.filter((p) => p.kind === 'special' || CHEST_ONLY.has(p.id)), ...ELEMENTS.map((e) => ({ ...e, crate: 1.2 })), ...GUN_PUS, ...FORGE_PUS];
 
 /* Chest rarity (Nutty 2026-11-28): the chest's colour and the colour of its light tell you what it is; a rarer chest costs more and
@@ -876,7 +890,7 @@ function abPu(cls, ab) {
 }
 export const AB_PUS = CLASSES.flatMap((c) => [c.q, c.r, c.e, ...(c.more || [])].map((ab) => abPu(c, ab)));
 export const AB_PU_BY_AB = Object.fromEntries(AB_PUS.map((p) => [p.ab, p]));
-export const POWERUP_BY_ID = Object.fromEntries([...POWERUPS, ...ELEMENTS, ...DUEL_PICKS, ...AB_PUS, ...GUN_PUS, ...FORGE_PUS].map((p) => [p.id, p]));
+export const POWERUP_BY_ID = Object.fromEntries([...POWERUPS, ...ELEMENTS, ...DUEL_PICKS, ...AB_PUS, ...GUN_PUS, ...FORGE_PUS, ...GEAR_PUS].map((p) => [p.id, p]));
 
 // (Before v145) every level-up offered ten cards: six fixed picks, a random physical attack power-up, a random element,
 // a random utility stat and a random power mastery.
@@ -932,6 +946,7 @@ export function levelOffer(cls, own, who) {
   /* the element's own level card while it is below level 10, and two gun cards while a gun is carried (who = { elv, guns }) */
   if (who && who.elv < 9 && cls && ['q', 'r', 'e'].some((k) => cls[k])) el.push(POWERUP_BY_ID.ellv);
   if (who && who.guns) el.push(...shuffle(GUN_PUS).slice(0, 2));
+  { const gear = who && who.kit ? shuffle(GEAR_PUS.filter((u) => who.kit.includes(u.gid))) : []; el.push(...gear.slice(0, 2)); } // one upgrade card for each piece of gear you carry, up to two (Nutty 2026-12-01)
   return shuffle([...el, ...pool.slice(0, OFFER_N - el.length).map(rarify)]);
 }
 
@@ -955,7 +970,7 @@ export function freshStats() {
     xpGain: 1, elem: { fire: 0, frost: 0, storm: 0, earth: 0, wind: 0 }, orbit: 0, aura: 0, burst: 0, magnet: 0, phoenix: 0, greed: 1,
     jump: 1, extra: 0, reach: 1, crit: 0, execute: 0, mag: 1, reload: 1, kb: 0,
     mast: { q: { dmg: 1, cd: 1 }, r: { dmg: 1, cd: 1 }, e: { dmg: 1, cd: 1 }, d: { dmg: 1, cd: 1 } },
-    elv: 0, wr: {}, g: { pierce: 0, spread: 1, recoil: 1, head: 1, last: 0, first: 0, free: 0, killload: 0, pellets: 0, solo: 1, near: 0, far: 0 }, // element level (0 = level 1), weapon rarity by weapon id, gun-only perks
+    elv: 0, gu: { jet: 1, wing: 1, swing: 1, drone: 1, turret: 1, zstaff: 1, hstaff: 1, grav: 1, laser: 1 }, wr: {}, g: { pierce: 0, spread: 1, recoil: 1, head: 1, last: 0, first: 0, free: 0, killload: 0, pellets: 0, solo: 1, near: 0, far: 0 }, // element level (0 = level 1), weapon rarity by weapon id, gun-only perks
     ab: {}, wild: 0, castHeal: 0, castHaste: 0, castNova: 0, // elemental chest power-ups (AB_PUS): per-cooldown perks by ability id, and the wild ones that fire on every cast
   };
 }

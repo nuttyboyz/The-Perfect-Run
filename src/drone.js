@@ -193,7 +193,7 @@ class Sentry {
     if (!hit) return;
     if (n % 2 === 0) fx.blood(aim, t.kind === 'boss' ? [0.3, 0.2, 0.05] : [0.35, 0.05, 0.08]);
     if (!this.shooter) return;
-    const p = g.player, dmg = P.dmg * (p ? p.stats.dmg : 1);
+    const p = g.player, U = p && p.stats.gu ? (this.src === 'turret' ? p.stats.gu.turret : p.stats.gu.drone) : 1, dmg = P.dmg * (p ? p.stats.dmg : 1) * U; /* gear upgrades */
     this.acc += dmg;
     const show = n % 4 === 0;
     g.damage(t, dmg, { at: aim, silent: true, silentNum: !show, shown: show ? this.acc : undefined, src: this.src, wf: g.player ? g.player.wf : 0 });
@@ -248,7 +248,7 @@ export class Turret extends Sentry {
     this.src = 'turret'; // kills it lands count toward the Guardian Drone unlock
     this.eyeY = TURRET.size * 0.96; // gun height, for the line-of-sight test
     this.obj.position.set(x, y, z); this.obj.rotation.y = yaw;
-    this.yaw = yaw; this.life = TURRET.life; this.t = 0;
+    this.yaw = yaw; this.life = TURRET.life * (shooter && game.player && game.player.stats.gu ? game.player.stats.gu.turret : 1); this.t = 0; /* Heavy Turret gear upgrades: it stands longer */
     this.G.fx.dustBurst([x, y, z], 0.7);
   }
 
