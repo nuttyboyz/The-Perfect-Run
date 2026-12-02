@@ -395,6 +395,7 @@ export class LocalPlayer {
   }
 
   animate(dt) {
+    { const rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL; if (tl && this.game.fpNow) { W.updateWorldMatrix(false, false); const T = this._tipW || (this._tipW = [new THREE.Vector3(), new THREE.Vector3()]); T[1].copy(T[0]); T[0].copy(tl).applyMatrix4(W.matrixWorld); } } /* (the blade's tip as last drawn and the frame before: where and which way it is moving, for the wound, critic review 16) */
     const m = this.model;
     setCharacterScale(m, this.game.duel ? DUEL.size : 1); // duel fighters stand half as big again
     m.position.copy(this.pos);
@@ -830,6 +831,21 @@ export class LocalPlayer {
     return zoneOf({ ...t, y: t.y }, Math.min(t.y + t.h, Math.max(t.y, y)), 0);
   }
 
+  /* First person (critic review 16): where the blade meets the body in the picture. The blade's outer three quarters and the body's middle line (hips to head) are
+     projected; at the closest pair the blade's point on screen is carried out to the body's depth and held within its girth. Also the blade's own way on screen, from its
+     tip's last two drawn places, for the spray. Null in third person or with no rig. */
+  bladeContact(t) {
+    const g = this.game, cam = g.camera, rg = this.model.userData.rig, W = rg && rg.weapon, tl = W && W.userData._tipL, v = t && t.view, b = v && v.rig && v.rig.b; if (!g.fpNow || !tl || !b || !cam) return null;
+    const hb = b.get('Head'), hp = b.get('Hips'); if (!hb || !hp) return null; cam.updateMatrixWorld(); W.updateWorldMatrix(true, false);
+    const A = new THREE.Vector3().setFromMatrixPosition(W.matrixWorld), B = tl.clone().applyMatrix4(W.matrixWorld), H = hb.getWorldPosition(new THREE.Vector3()), Q = hp.getWorldPosition(new THREE.Vector3());
+    const P = (w) => { const s = w.clone().project(cam); return [s.x, s.y / (cam.aspect || 1.78)]; }; let best = 1e9, bq = null, bw = null;
+    for (let k = 0; k <= 6; k++) { const bw0 = A.clone().lerp(B, 0.25 + 0.125 * k), q = P(bw0); for (let u = 0; u <= 6; u++) { const w = Q.clone().lerp(H, u / 6), s = P(w), d = Math.hypot(q[0] - s[0], q[1] - s[1]); if (d < best) { best = d; bq = bw0; bw = w; } } }
+    const cp = cam.getWorldPosition(new THREE.Vector3()), dir = bq.clone().sub(cp).normalize(), depth = bw.distanceTo(cp) - 0.15, at = cp.clone().addScaledVector(dir, depth);
+    const off = at.clone().sub(bw); off.y = 0; if (off.length() > 0.28) off.setLength(0.28); at.set(bw.x + off.x, Math.max(Q.y - 0.3, Math.min(H.y + 0.15, at.y)), bw.z + off.z);
+    let sd = null; const T = this._tipW; if (T) { const m = T[0].clone().sub(T[1]); const L = m.length(); if (L > 1e-3) sd = [m.x / L, m.y / L, m.z / L]; }
+    return { at: [at.x, at.y, at.z], sd };
+  }
+
   meleeHit() {
     const g = this.game, wp = this.weapon;
     const rm = wp.kind === 'melee' ? this.stats.reach : 1; // Reaper's Reach: wider swing and longer reach while a melee weapon is in hand
@@ -860,7 +876,7 @@ export class LocalPlayer {
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
       const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
-      g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: [t.x, zy, t.z], zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
+      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
