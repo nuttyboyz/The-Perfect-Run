@@ -139,6 +139,8 @@ export const AB_ICONS = {
   cyclone: '<svg viewBox="0 0 24 24"><path d="M3 5h18M5 9h14M7 13h10M9 17h6M11 21h2" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
 };
 
+/* Restart a CSS animation without a forced page layout (critic review 15, kill hitches: reading offsetWidth after the HUD changed cost 20 ms on a kill's coin pop). With the class already on, the running animation is rewound and played again. */
+function replay(el, cls) { if (!el) return; if (!el.classList.contains(cls)) { el.classList.add(cls); return; } el.classList.remove(cls); requestAnimationFrame(() => el.classList.add(cls)); } /* (off now, on again next frame: no style or layout is read here) */
 export class UI {
   constructor(game) {
     this.game = game;
@@ -1669,7 +1671,7 @@ export class UI {
     this.setT('#xp-pct', hold ? 'LEVEL UP!' : '');
     { const xb = this.$('#xpbar'), near = xpf >= 0.85 && !hold; if (xb && xb._near !== near) { xb._near = near; xb.classList.toggle('near', near); } }
     // Each XP gain makes the bar flash and its tip spark.
-    if (this._xpLast !== undefined && p.xp > this._xpLast && !hold) { const xb = this.$('#xpbar'); if (xb) { xb.classList.remove('gain'); void xb.offsetWidth; xb.classList.add('gain'); } }
+    if (this._xpLast !== undefined && p.xp > this._xpLast && !hold) { const xb = this.$('#xpbar'); if (xb) { replay(xb, 'gain'); } }
     this._xpLast = p.xp;
     const pk = p.powerups.length + ':' + p.level;
     if (pk !== this.puKey) {
@@ -2181,8 +2183,8 @@ export class UI {
     let el = this.$('#levelup');
     if (!el) { el = document.createElement('div'); el.id = 'levelup'; this.$('#hud').appendChild(el); }
     el.innerHTML = `<b>LEVEL ${lv + 1}</b><span>${pu ? esc((pu.icon || '') + ' ' + info.name) + ' · ' + esc(info.desc) : 'Choose one of ten power-ups'}</span>`;
-    el.classList.remove('show'); void el.offsetWidth; el.classList.add('show');
-    const x = this.$('#xpbar'); x.classList.remove('pop'); void x.offsetWidth; x.classList.add('pop');
+    replay(el, 'show');
+    const x = this.$('#xpbar'); replay(x, 'pop');
   }
 
   banner(title, sub) {
@@ -2329,13 +2331,13 @@ export class UI {
     if (!kill && now - (this._hmT || 0) < 60) return; // restarting the animation forces a layout; once per few frames is plenty
     this._hmT = now;
     const h = this.$('#hitmarker');
-    h.className = ''; void h.offsetWidth; h.className = head ? 'on head' : kill ? 'on kill' : 'on';
+    const cn = head ? 'on head' : kill ? 'on kill' : 'on'; if (!h.className) h.className = cn; else { h.className = ''; requestAnimationFrame(() => { h.className = cn; }); } /* (critic review 15, kill hitches: no forced layout; it cost 31 ms on a kill) */
   }
 
   coinPop(n) {
     const c = this.$('#coinpop');
     c.textContent = '+' + n;
-    c.classList.remove('on'); void c.offsetWidth; c.classList.add('on');
+    replay(c, 'on');
   }
 
   damageNumber(pos, val, kind) {

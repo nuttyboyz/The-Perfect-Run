@@ -1604,7 +1604,7 @@ export class Game {
       seen.add(row[0]);
       let v = this.views.mobs.get(row[0]);
       if (!v && made >= 6) continue; // (its id stays in `seen`, so nothing is removed and it is built next frame)
-      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (!this._fxWarm && this.fx && this.player) { this._fxWarm = 1; const P0 = this.player.pos, q = [P0.x, this.world.heightAt(P0.x, P0.z) - 4, P0.z]; try { this.fx.shockwave(q, 3.4, 0xfff2c0, 0.32); this.fx.impact(q, [1, 1, 1]); this.fx.meleeHit(q, [0, 0, 1], 1, 'metal'); this.fx.meleeHit(q, [0, 0, 1], 1, 'flesh'); this.fx.warmTextures(this.renderer); } catch (e) {} } /* (the parry's and the first hit's effects built once, under the ground, at the start: the first parry froze 0.6 s on the laptop film) */ if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
+      if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (!this._fxWarm && this.fx && this.player) { this._fxWarm = 1; const P0 = this.player.pos, q = [P0.x, this.world.heightAt(P0.x, P0.z) - 4, P0.z]; try { this.fx.shockwave(q, 3.4, 0xfff2c0, 0.32); this.fx.impact(q, [1, 1, 1]); this.fx.meleeHit(q, [0, 0, 1], 1, 'metal'); this.fx.meleeHit(q, [0, 0, 1], 1, 'flesh'); this.fx.warmTextures(this.renderer); if (this.fx.bloodFan) this.fx.bloodFan(q, [0, 0, 1], 1); this._warmMarks(q); } catch (e) {} } /* (the parry's and the first hit's effects built once, under the ground, at the start: the first parry froze 0.6 s on the laptop film) */ if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
       v.apply(row);
     }
     this.mobHiOk = true;
@@ -1651,6 +1651,7 @@ export class Game {
   warmBudget(dt) {
     const b = this._wb ?? 3;
     this._wb = Math.max(0.5, Math.min(4.5, b + (dt < 1 / 70 ? 0.6 : dt > 1 / 45 ? -2 : -0.2)));
+    { const p = this.player; if (p && p.pos) for (const v of this.views.mobs.values()) { const dx = v.x - p.pos.x, dz = v.z - p.pos.z; if (dx * dx + dz * dz < 1225) return 0; } } /* (critic review 15, kill hitches: not while a fight is on. Measuring one piece of the map's solids can take 30 ms, and the budget let one through mid-fight) */
     return this._wb;
   }
 
@@ -1702,9 +1703,12 @@ export class Game {
 
   /* A cut left on the body where a blade landed (critic review 6: a slash mark instead of the whole body going red): a thin dark-red stroke on the
      side of the body facing the eye, laid along the cut, riding the chest as the body falls. One per body, gone with it. */
+  _wmMake() { if (!this._wmG) { this._wmG = new THREE.PlaneGeometry(1, 1); const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(70,2,4,0)'); g.addColorStop(0.15, 'rgba(96,4,6,0.95)'); g.addColorStop(0.5, 'rgba(150,10,10,1)'); g.addColorStop(0.85, 'rgba(96,4,6,0.95)'); g.addColorStop(1, 'rgba(70,2,4,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(64, 8, 64, 5, 0, 0, 6.3); x.fill(); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; this._wmM = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide }); } }
+  /* (critic review 15, kill hitches: the first blow of a session built the wound mark's, the blade smear's and the blood fan's shader programs while the frame waited, 35-58 ms. They are built once, under the ground, with the first enemy) */
+  _warmMarks(q) { this._wmMake(); const sc = new THREE.Scene(), w = new THREE.Mesh(this._wmG, this._wmM), sm = new THREE.Mesh(this._wmG, new THREE.MeshBasicMaterial({ color: 0x5a0508, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })); w.position.set(q[0], q[1], q[2]); sm.position.set(q[0], q[1], q[2]); sc.add(w, sm); try { const prev = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer ? this.composer.readBuffer : null); /* (the same target as the real frame, so the programs match) */ this.renderer.compile(sc, this.camera, this.scene); this.renderer.setRenderTarget(prev); } catch (e) {} }
   woundMark(v, at, sd) {
     const rig = v && v.rig, bone = rig && rig.b && (rig.b.get('Spine2') || rig.b.get('Spine1')); if (!bone || this.settings.gore === false) return;
-    if (!this._wmG) { this._wmG = new THREE.PlaneGeometry(1, 1); const c = document.createElement('canvas'); c.width = 128; c.height = 16; const x = c.getContext('2d'), g = x.createLinearGradient(0, 0, 128, 0); g.addColorStop(0, 'rgba(70,2,4,0)'); g.addColorStop(0.15, 'rgba(96,4,6,0.95)'); g.addColorStop(0.5, 'rgba(150,10,10,1)'); g.addColorStop(0.85, 'rgba(96,4,6,0.95)'); g.addColorStop(1, 'rgba(70,2,4,0)'); x.fillStyle = g; x.beginPath(); x.ellipse(64, 8, 64, 5, 0, 0, 6.3); x.fill(); const tx = new THREE.CanvasTexture(c); tx.colorSpace = THREE.SRGBColorSpace; this._wmM = new THREE.MeshBasicMaterial({ map: tx, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4, side: THREE.DoubleSide }); }
+    this._wmMake();
     if (v._wm && v._wm.parent) v._wm.parent.remove(v._wm);
     const cam = this.camera, cp = cam.getWorldPosition(new THREE.Vector3()), bp = bone.getWorldPosition(new THREE.Vector3()), to = cp.clone().sub(bp); to.y = 0; const tl = to.length() || 1; to.multiplyScalar(1 / tl);
     const r = (v.base && v.base.radius ? v.base.radius : 0.4) * 0.52, m = new THREE.Mesh(this._wmG, this._wmM), rt = new THREE.Vector3(-to.z, 0, to.x), lat = Math.max(-r, Math.min(r, (at[0] - bp.x) * rt.x + (at[2] - bp.z) * rt.z)); m.position.copy(bp).addScaledVector(to, r).addScaledVector(rt, lat); m.position.y = Math.max(bp.y - 0.45, Math.min(bp.y + 0.55, at[1])); /* (critic review 12: centred where the weapon landed, across and up the body, head included; it sat on the chest whatever was struck) */
@@ -3159,7 +3163,8 @@ export class Game {
        fists in hand nothing reads it but abilities, so it reaches 60 m and is cast every other frame: about 0.14 ms a frame) */
     const pl = this.player, w = pl && pl.weapon, melee = !!(pl && (pl.fists || (w && w.kind === 'melee')));
     if (melee && (this._aimOdd = !this._aimOdd) && this.aim.point.lengthSq() > 0) return;
-    const R = melee ? 60 : 150;
+    if (melee) { const st = o.clone().addScaledVector(d, (this.camBack || 3.7) + 0.5); this.aim.point.copy(this.terrainRay(st, d, 25)); this.aim.target = null; return; } /* (critic review 15, kill hitches: with a melee weapon only the ground is looked for. The props and solids along the ray were measured on demand, and one look at ground not yet measured cost 27-56 ms in a fight) */
+    const R = melee ? 25 : 150; /* (critic review 15: at 60 m the ray reached ground whose prop lookup had not been built yet and built it there and then, 27 ms) */
     // Start the ray at the player so things behind them aren't targeted.
     const start = o.clone().addScaledVector(d, (this.camBack || 3.7) + 0.5);
     const hits = this.rayHit(start, d, R, 1);
