@@ -223,7 +223,7 @@ export class Gore {
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
     this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: 0.5, R, acc: 0 }); /* (a half-second spurt) */
     for (let i = 0; i < (blast ? 28 : 14); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H, i < 7 ? 1 : 0);
-    this.mist(at, hx / hl, hz / hl, H); { const gx = at.x + hx / hl * H * 0.3, gz = at.z + hz / hl * H * 0.3; for (let i = 0; i < 4; i++) { const u = 0.3 + i * 0.5, sx = gx + hx / hl * u * 0.4 + (Math.random() - 0.5) * 0.3, sz = gz + hz / hl * u * 0.4 + (Math.random() - 0.5) * 0.3; this.splat(sx, this.ground(sx, sz), sz, H * (0.03 + 0.03 * Math.random())); } } /* (mist and splats on the ground at once, critic round 5) */
+    if (code !== 1) this.mist(at, hx / hl, hz / hl, H); /* (critic review 32: no puff of mist at the neck of a cut-off head; it hung above the cap) */ { const gx = at.x + hx / hl * H * 0.3, gz = at.z + hz / hl * H * 0.3; for (let i = 0; i < 4; i++) { const u = 0.3 + i * 0.5, sx = gx + hx / hl * u * 0.4 + (Math.random() - 0.5) * 0.3, sz = gz + hz / hl * u * 0.4 + (Math.random() - 0.5) * 0.3; this.splat(sx, this.ground(sx, sz), sz, H * (0.03 + 0.03 * Math.random())); } } /* (mist and splats on the ground at once, critic round 5) */
     if (blast) this.gib(at, hx / hl, hz / hl, 6, H, 3);
     this.pool(v, at, H * (code >= 4 ? 0.2 : 0.15), stump);
     if (code === 1) this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.6 * this.g.distVol(at.x, at.z));
@@ -234,7 +234,7 @@ export class Gore {
     if (v._gore) return;
     const rig = v.rig, bone = rig.b.get('Head'); if (!bone || !bone.parent) return; v._gore = 6; rig.gore = 6;
     rig.root.updateMatrixWorld(true);
-    const H = v.vh || 2, at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), mid = kid ? kid.getWorldPosition(V()).add(at).multiplyScalar(0.5) : at.clone().addScaledVector(_up, H * 0.06);
+    const H = v.vh || 2, at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), mid = at.clone().addScaledVector(_up, -H * 0.03); /* (critic review 32: the burst comes from the neck, below the cap, not from the middle of the head) */
     const out = bone.parent.getWorldPosition(_t2); out.subVectors(at, out).normalize(); const o = out.clone();
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true);
     const R = H * 0.03, stump = this.stumpOn(bone, o, R, v); this.pullIn(bone, rig);
@@ -244,7 +244,7 @@ export class Gore {
     this.gib(mid, dx, dz, 4, H, 3.0);
     for (let i = 0; i < 8; i++) this.drop(mid, _t1.set(dx * (3.5 + Math.random() * 3) + (Math.random() - 0.5) * 1.6, 0.4 + Math.random() * 1.8, dz * (3.5 + Math.random() * 3) + (Math.random() - 0.5) * 1.6), H, 1);
     for (let i = 0; i < 16; i++) this.drop(mid, _t1.set(dx * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 2, dz * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4), H * 0.6);
-    this.mist(mid, dx, dz, H);
+    this.mist(mid.clone().addScaledVector(_up, -H * 0.12), dx, dz, H); /* (a burst head: its mist starts at the chest, below the cap) */
     for (let i = 0; i < 6; i++) { const u = 0.25 + i * 0.16 + Math.random() * 0.1, gx = at.x + dx * H * u + (Math.random() - 0.5) * 0.35, gz = at.z + dz * H * u + (Math.random() - 0.5) * 0.35; this.splat(gx, this.ground(gx, gz), gz, H * (0.03 + 0.035 * Math.random())); } /* (a trail of small splats past the body, down at once) */
     this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.5, R, acc: 0 });
     this.pool(v, at, H * 0.17, stump);
@@ -299,7 +299,7 @@ export class Gore {
       { const cp = this.g.camera.position, d = m.position.distanceTo(cp); if (d < 1.1) { _t1.subVectors(m.position, cp); if (_t1.lengthSq() < 1e-6) _t1.set(0, 0, 1); _t1.normalize(); m.position.copy(cp).addScaledVector(_t1, 1.1); const vn = P.vel.dot(_t1); if (vn < 0) P.vel.addScaledVector(_t1, -1.6 * vn); } } /* (nothing thrown comes within a metre of the eye: a severed head's cap filled a tenth of the view, critic round 3) */
       P.vel.y -= GORE_G * dt; m.position.addScaledVector(P.vel, dt);
       _q.setFromAxisAngle(_w.copy(P.spin).normalize(), P.spin.length() * dt); m.quaternion.premultiply(_q);
-      if (P.t < 0.6 && Math.random() < 0.6) this.drop(m.position, _t1.copy(P.vel).multiplyScalar(0.3).add(_t2.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5))), P.H);
+      if (P.t < 0.05 && (P.code !== 1 || (P.trail = (P.trail || 0) + 1) <= 3) && Math.random() < 0.6) this.drop(m.position, _t1.copy(P.vel).multiplyScalar(0.3).add(_t2.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5))), P.H);
       const gy = this.ground(m.position.x, m.position.z) + P.R * 0.9;
       if (m.position.y < gy) { m.position.y = gy;
         if (P.vel.y < -1.5) { P.vel.y *= -0.25; P.vel.x *= 0.5; P.vel.z *= 0.5; P.spin.multiplyScalar(0.4); this.splat(m.position.x, gy - P.R * 0.9, m.position.z, P.H * 0.05); }
