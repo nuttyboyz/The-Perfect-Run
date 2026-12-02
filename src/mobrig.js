@@ -1268,6 +1268,7 @@ export function thumbFit(G, root, sd, meshes, wid) {
 }
 let _wingGeo = {};
 
+const PARRY_WRIST = globalThis.__parryWrist ?? 1.2;
 const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.21, g0: 0.22, a: 0.1, b: 0.5, R: 1.6, trvMin: 0.3, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
 const KNOCK_HOLD = globalThis.__knockHold ?? 0.085, KN_SINK = globalThis.__knSink ?? 0.3, KN_SLT = globalThis.__knSlt ?? 0.12;
 const RC_SIDE_W = globalThis.__rcSideW ?? 0.55, RC_SIDE_SP = globalThis.__rcSideSp ?? 2, RC_SIDE_E = globalThis.__rcSideE ?? 0.75, FR_CAP = globalThis.__frCap ?? 0.3; /* (critic review 11: a body that lived through a katana or machete slashR bent 50-55 degrees sideways, peaking 10 frames after the blow: the recorded side flinch (weighted 0.9) on top of the spring's own 30-degree side bend. The side flinches now play at 0.55, twice as fast, and fade to a quarter between 3 and 9 frames after the blow, so the bend peaks about 3 frames after the blow and is mostly gone by 10; the spring bends at most 0.3 rad at the lower chest) */
@@ -1921,11 +1922,11 @@ export class MobRig {
     if (opA > 0.001 && !opFly) { /* the arms flung wide and up, the weapon hand carried back over the shoulder; then a stumble of a step or two backward */
       /* (critic review 7: the weapon itself must read as knocked back. The first 4 frames are the weapon alone, snapped back about 30 degrees at
          the wrist and the elbow by the blow; the arms then fling open over the next 10 frames instead of in the same 4) */
-      const fl = (st.open || 0) * opS * ss(this.opT || 0, 0.07, 0.24), flA = fl * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.opT || 0) - 0.07) / 0.3))), kb = (st.open || 0) * opS * ss(this.opT || 0, 0, 0.067) * (1 - 0.6 * ss(this.opT || 0, 0.12, 0.4));
-      rv(N.lua, -1.45 * flA, -0.8 * flA, 0); rv(N.rua, -1.6 * flA, 0.8 * flA, 0); rv(N.lfa, -0.35 * flA, 0, 0); rv(N.rfa, -0.4 * flA, 0, 0);
+      const fl = (st.open || 0) * opS * ss(this.opT || 0, 0.07, 0.24), flA = fl * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, Math.max(0, (this.opT || 0) - 0.07) / 0.3))), kb = (st.open || 0) * opS * ss(this.opT || 0, 0, 0.067) * (1 - 0.6 * ss(this.opT || 0, 0.3, 0.6)); /* (critic review 12: the weapon is turned back at the wrist, away from you, about 70 degrees and held there 0.3 s; a long haft had swung down across the lens) */
+      rv(N.lua, -0.45 * flA, -0.9 * flA, 0); rv(N.rua, -0.35 * flA, 0.95 * flA, 0); /* (flung out to the sides and low, the weapon never above his head: critic review 12) */ rv(N.lfa, -0.35 * flA, 0, 0); rv(N.rfa, -0.4 * flA, 0, 0);
       if (kb > 0.002 && N.rh && N.rua && N.rfa && this.wpnAxis()) { chain(N.rua, N.rfa, N.rh); /* the knock itself: the weapon turned at the wrist about 30 degrees back, away from whoever parried it (the body faces its own +z) */
         const q = N.rh.getWorldQuaternion(_dq), d = _dsv[0].copy(this.wpnDir).applyQuaternion(q), e = this.root.matrixWorld.elements, bk = _dsv[1].set(-e[8], -e[9], -e[10]).normalize(), ax = _dsv[2].crossVectors(d, bk);
-        if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = 0.55 * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
+        if (ax.lengthSq() > 1e-6) { ax.normalize(); const an = PARRY_WRIST * kb; rotVec(N.rh, ax.x * an, ax.y * an, ax.z * an); chain(N.rh); } }
       const ph = (this.opT || 0) / 0.26; if (ph < 2 && this.lod < 2) { const n = ph | 0, kk = Math.sin(Math.PI * (ph - n)) * opK, ul = n ? N.lul : N.rul, ll = n ? N.lll : N.rll; rv(ul, 0.45 * kk, 0, 0); rv(ll, 0.75 * kk, 0, 0); } }
     { const tz = st.open > 0 ? 0.3 * this.h * opS * (opFly ? 1.4 : 1) * ss(this.opT || 0, 0, 0.5) : 0, oz = this.opZ || 0; /* (the stumble back; it walks back in to its place as it recovers) */
       this.opZ = oz + (tz - oz) * (1 - Math.exp(-dt * (tz > oz ? 14 : 3.5))); if (this.opZ < 1e-4 && !tz) this.opZ = 0; }
@@ -2097,9 +2098,9 @@ export class MobRig {
       OL.H = OL.H || arm.map(() => new THREE.Quaternion()); for (let i = 0; i < arm.length; i++) if (arm[i]) OL.H[i].copy(arm[i].quaternion);
       OL.M0 = (OL.M0 || new THREE.Vector3()).setFromMatrixPosition(N.rh.matrixWorld).sub(Sv.setFromMatrixPosition(N.rua.matrixWorld)).normalize(); } /* (M0: the way the weapon arm points in the world on the contact frame) */
     for (let i = 0; i < arm.length; i++) if (arm[i]) arm[i].quaternion.copy(OL.H[i]); piv.updateMatrixWorld(true);
-    const th = 0.52 * ss(T, 0.036, 0.136); /* (2 frames held, then 30 degrees over 6) */
+    const th = 0.8 * ss(T, 0, 0.075); /* (critic review 12, a clash: the arm is thrown back from the parry frame, about 10 degrees by P+2 and 35 by P+5; it had been held on the guard for 2 frames and was still at 0 on P+4) */
     { /* the arm is set in the world, not on the trunk: the trunk moves under it, and the blade would leave the guard with it */
-      const d = OL.ray.d, want = _dsv[4].copy(OL.M0); TG.set(d.x, 0.6, d.z).normalize(); AX.crossVectors(want, TG); if (th > 1e-3 && AX.lengthSq() > 1e-6) want.applyAxisAngle(AX.normalize(), th);
+      const d = OL.ray.d, want = _dsv[4].copy(OL.M0); TG.set(d.x * 0.35, -1, d.z * 0.35).normalize(); /* (down and a little away: thrown up over his head it read as a fresh wind-up, critic review 12) */ AX.crossVectors(want, TG); if (th > 1e-3 && AX.lengthSq() > 1e-6) want.applyAxisAngle(AX.normalize(), th);
       Sv.setFromMatrixPosition(N.rua.matrixWorld); M.setFromMatrixPosition(N.rh.matrixWorld).sub(Sv).normalize(); AX.crossVectors(M, want); const sn = AX.length(), an = Math.atan2(sn, M.dot(want));
       if (sn > 1e-5 && an > 1e-3) { AX.multiplyScalar(an / sn); rotVec(N.rua, AX.x, AX.y, AX.z); chain(N.rfa, N.rh); } }
     const w = ss(T, 0.136, 0.3); if (w > 0) { for (const bn of arm) if (bn) bn.quaternion.slerp(C.q[ix(bn)], w); piv.updateMatrixWorld(true); }

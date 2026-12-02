@@ -373,6 +373,8 @@ const SHIELD_MOUNT = { pos: [0, 0.14, 0.03], rot: [0, 0, Math.PI / 2] };
 // twists out of shape (Nutty 2026-11-13: frozen enemies distorted). This makes the next update write every bone again.
 function rewritePose(mixer) { const b = mixer._bindings, n = mixer._nActiveBindings; if (!b || n === undefined) return; const k = mixer._accuIndex | 0; for (let i = 0; i < n; i++) { const pm = b[i]; pm.buffer[k * pm.valueSize + pm.valueSize] = NaN; } }
 
+/* first person, a perfect parry (critic review 12): your guard is knocked at once, held 2 frames, swings back past where it was by about a seventh and settles by P+8 */
+function fpParryK(t) { if (t < 0.035) return 1; const u = Math.min(1, (t - 0.035) / 0.1), sm = (x) => x * x * (3 - 2 * x); return u < 0.72 ? 1 - 1.15 * sm(u / 0.72) : -0.15 * (1 - sm((u - 0.72) / 0.28)); }
 export class CharacterRig {
   constructor(def, opts = {}) {
     this.def = def;
@@ -549,7 +551,7 @@ export class CharacterRig {
        leaning in behind it. st.parry = seconds since the parry landed. */
     if (!(this.firstPerson && st.parry != null && st.parry >= 0 && st.parry < 0.03)) /* (held through the two contact frames of a parry, below) */ this._bk = (this._bk || 0) + ((st.block ? 1 : 0) - (this._bk || 0)) * Math.min(1, (dt || 0.016) * 16);
     const parryT = st.parry != null && st.parry >= 0 ? Math.max(0, st.parry - (this.firstPerson ? 0.03 : 0)) : -1; /* (first person: your guard stays where the blow met it for two frames, the attacker's blade held on it, before it is knocked back; critic review 8) */
-    const parryK = parryT < 0 ? 0 : this.firstPerson ? (st.parry < 0.055 ? 1 : Math.max(0, 1 - (st.parry - 0.055) / 0.133)) /* (critic review 11: through the eyes the blade is jolted at once, held 2 frames and comes back over 8; it had been the same pixels from P-2 to P+9) */ : parryT < 0.36 ? Math.sin(Math.PI * Math.pow(parryT / 0.36, 0.6)) : 0;
+    const parryK = parryT < 0 ? 0 : this.firstPerson ? fpParryK(st.parry) /* (critic review 11: through the eyes the blade is jolted at once, held 2 frames and comes back over 8; it had been the same pixels from P-2 to P+9) */ : parryT < 0.36 ? Math.sin(Math.PI * Math.pow(parryT / 0.36, 0.6)) : 0;
     this._parryK = parryK;
     const spine = ['Spine', 'Spine1', 'Spine2'].map((k) => B.get(k)).filter(Boolean);
     /* Idle breathing (Nutty 2026-11-24): standing still, the chest slowly rises and falls (a slow in-breath, a longer out-breath) and the
@@ -833,7 +835,7 @@ export class CharacterRig {
               gp.lerp(eye.clone().add(V(-G[0] + bobX * 0.3, G[1] + bob * 0.3, G[2]).multiplyScalar(K).applyQuaternion(aimQ)), s);
               const gz = V(-G[3], G[4], G[5]).normalize(), gx = V(-G[6], G[7], G[8]); gx.addScaledVector(gz, -gx.dot(gz)).normalize();
               const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, new THREE.Vector3().crossVectors(gz, gx), gz))); gq.slerp(qg, s);
-              const pk = this._parryK || 0; if (pk > 0.01) { gq.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(aimQ), 0.105 * pk)); gp.add(V(-0.04 * pk, 0.008 * pk, -0.02 * pk).multiplyScalar(K).applyQuaternion(aimQ)); } /* (6 degrees and about 3% of the view toward the right, critic review 11) */ /* a parry knocks your blade back about 7 degrees and two fingers toward you (it was 17 degrees and a hand's width: with the guard fully up the sword swelled across the right of the view, critic review 9) */ }
+              const pk = this._parryK || 0; if (Math.abs(pk) > 0.005) { gq.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(aimQ), 0.16 * pk)); gp.add(V(-0.085 * pk, 0.012 * pk, -0.02 * pk).multiplyScalar(K).applyQuaternion(aimQ)); } /* (6 degrees and about 3% of the view toward the right, critic review 11) */ /* a parry knocks your blade back about 7 degrees and two fingers toward you (it was 17 degrees and a hand's width: with the guard fully up the sword swelled across the right of the view, critic review 9) */ }
             if (st.sprint) { gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.2, 0.5, 'YXZ'))); if (ng) gq.multiply(_edgeFP); }
             }
           }
