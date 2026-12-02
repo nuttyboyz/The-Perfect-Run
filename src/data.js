@@ -910,13 +910,16 @@ const EL_OF = { fire: 'pyre', frost: 'rime', storm: 'tempest', earth: 'bastion',
 const CAST_PUS = new Set(['eldmg', 'extra', 'wildmagic', 'feast', 'momentum', 'resonance', 'rr_echo']);
 const SLOT_PUS = { rr_qover: 'q', rr_fover: 'r', rr_gover: 'e' };
 export function puOk(pu, cls, own) {
+  /* Element cards only for cooldowns you have equipped right now (Nutty 2026-12-01), in every mode: the offer is built the moment it
+     opens, so a cooldown bought at a Horde stall joins the pool at the next level-up. */
   if (pu.id === 'ellv') return !!cls && ['q', 'r', 'e'].some((k) => cls[k]);
-  if (!own) return true;
-  if (pu.kind === 'abpu') return own.has(pu.cls) && ['q', 'r', 'e'].some((k) => cls && cls[k] && cls[k].id === pu.ab);
-  if (pu.kind === 'element') return own.has(EL_OF[pu.el]);
   if (pu.kind === 'ability') return pu.key === 'd' || !!(cls && cls[pu.key]);
   if (SLOT_PUS[pu.id]) return !!(cls && cls[SLOT_PUS[pu.id]]);
   if (CAST_PUS.has(pu.id)) return !!cls && ['q', 'r', 'e'].some((k) => cls[k]);
+  if (pu.gid) return false; // gear cards come only through levelOffer, for gear you carry
+  if (!own) return true;
+  if (pu.kind === 'abpu') return own.has(pu.cls) && ['q', 'r', 'e'].some((k) => cls && cls[k] && cls[k].id === pu.ab);
+  if (pu.kind === 'element') return own.has(EL_OF[pu.el]);
   return true;
 }
 // v145 (roguelite review): cards for a weapon type you aren't carrying are left out,
