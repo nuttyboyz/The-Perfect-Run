@@ -113,7 +113,7 @@ export class ParticleSystem {
   }
 
   update(dt, time) {
-    const P = this.aPos.array, C = this.aCol.array, S = this.aSize.array, R = this.aRot.array;
+    const P = this.aPos.array, C = this.aCol.array, S = this.aSize.array, R = this.aRot.array, AC = this.alignCam; let rx = 0, ry = 0, rz = 0, ux = 0, uy = 0, uz = 0; if (AC) { const e = AC.matrixWorld.elements; rx = e[0]; ry = e[1]; rz = e[2]; ux = e[4]; uy = e[5]; uz = e[6]; }
     for (let i = 0; i < this.count; i++) {
       this.age[i] += dt;
       if (this.age[i] >= this.life[i]) { this.kill(i); i--; continue; }
@@ -134,7 +134,7 @@ export class ParticleSystem {
       for (let k = 0; k < 4; k++) C[i4 + k] = this.c0[i4 + k] + (this.c1[i4 + k] - this.c0[i4 + k]) * t;
       C[i4 + 3] *= fadeIn;
       S[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * t;
-      R[i] = this.rot[i];
+      R[i] = AC ? Math.atan2(-(this.vel[i3] * rx + this.vel[i3 + 1] * ry + this.vel[i3 + 2] * rz), -(this.vel[i3] * ux + this.vel[i3 + 1] * uy + this.vel[i3 + 2] * uz)) : this.rot[i];
     }
     this.geo.setDrawRange(0, this.count);
     this.aPos.needsUpdate = this.aCol.needsUpdate = this.aSize.needsUpdate = this.aRot.needsUpdate = true;
@@ -174,7 +174,7 @@ export class FX {
     /* blood at arm's length (critic round 5: no blood showed on the contact frame, because every particle fades out inside 4 m of the eye):
        two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
     this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
-    this.gdrop = new ParticleSystem(scene, { texture: TX.debrisSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] });
+    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; /* (stretched drops, turned along their flight on screen: critic review 19) */
     this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.12, 0.3] }); /* (critic review 12: a parry's crossing point is 0.7-1 m from the eye, where the old fade had already dimmed its flash) */
     this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 

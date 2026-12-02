@@ -256,6 +256,14 @@ export function streakSprite() {
   });
 }
 
+/* A drop of blood in flight (critic review 19: the round flecks read as hexagons): an ellipse three and a half times as long as it is wide, along v; fx.js turns it along its own flight */
+export function dropSprite() {
+  return sprite('drop', 64, (u, v, o) => {
+    const x = (u - 0.5) * 2 * 3.4, y = (v - 0.5) * 2, r = Math.hypot(x, y * (y > 0 ? 1 : 1.15));
+    o[0] = o[1] = o[2] = 0.62 - 0.12 * y; o[3] = r < 0.92 ? 1 : r < 1 ? (1 - r) / 0.08 : 0;
+  });
+}
+
 export function debrisSprite() {
   const n = makeNoise(19, 4);
   return sprite('debris', 64, (u, v, o) => {
