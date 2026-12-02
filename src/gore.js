@@ -316,7 +316,7 @@ export class Gore {
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
           const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
-        const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex([0xcfc2a6, 0x8a1012, 0xa81a16, 0xb59a74, 0x6e0c0e, 0x4e0f0c][C.n % 6])); /* (critic review 19: two in every six are bone and fat, the rest torn red meat) */ n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
+        const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex([0x9c9282, 0x8a1012, 0xa81a16, 0x8c6f5a, 0x6e0c0e, 0x4e0f0c][C.n % 6])); /* (critic review 19: two in every six are bone and fat, the rest torn red meat) */ n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
     // droplets
     let n = 0;
