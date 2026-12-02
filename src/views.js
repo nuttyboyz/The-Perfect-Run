@@ -346,7 +346,7 @@ export class MobView {
     { /* within 4 m the bar rides above the head itself (critic review 8: at 1.5 m a body leaning in to strike had its bar across its chest, the bar standing over its feet); fully so at 2.5 m and nearer */
       const hb = this.rig && this.bar.visible && bd < 4 && this.rig.b && this.rig.b.get('Head'), B = this.bar;
       this._barD = bd;
-      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.4, e[14]); /* (critic review 12: just over the top of the head, centred on it; 0.62 m over the head bone floated it a head higher) */
+      if (hb) { const k = THREE.MathUtils.smoothstep(4 - bd, 0, 1.5), e = hb.matrixWorld.elements, lp = _dgP[0].set(e[12], e[13] + 0.55, e[14]); /* (critic review 13: the bar's bottom edge 0.15 m or more above the top of a cap; 0.4 m over the head bone touched it, critic review 12 had found 0.62 m a head too high) */
         { let q = _dgP[1].copy(lp).project(camera); if (q.z < 1 && q.y > 0.86) { /* (the head is up against the top of the view: the bar is brought a little toward the eye, clear of the head, and down inside the view) */
             const dc = lp.distanceTo(camera.position) || 1, pull = Math.min(0.3, dc * 0.4) / dc; lp.x += (camera.position.x - lp.x) * pull; lp.z += (camera.position.z - lp.z) * pull;
             q = _dgP[1].copy(lp).project(camera); const dep = -_dgP[2].copy(lp).applyMatrix4(camera.matrixWorldInverse).z; if (q.y > 0.86 && dep > 0.05) lp.y -= (q.y - 0.86) * dep * Math.tan((camera.fov || 70) * Math.PI / 360); }
