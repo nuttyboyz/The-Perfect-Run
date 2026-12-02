@@ -94,7 +94,7 @@ export class ParticleSystem {
     const i3 = i * 3, i4 = i * 4;
     this.pos[i3] = o.p[0]; this.pos[i3 + 1] = o.p[1]; this.pos[i3 + 2] = o.p[2];
     const v = o.v || [0, 0, 0];
-    this.vel[i3] = v[0]; this.vel[i3 + 1] = v[1]; this.vel[i3 + 2] = v[2];
+    this.vel[i3] = v[0]; this.vel[i3 + 1] = this.maxUp != null ? Math.min(v[1], this.maxUp) : v[1]; this.vel[i3 + 2] = v[2];
     const c0 = o.c0 || [1, 1, 1, 1], c1 = o.c1 || [c0[0], c0[1], c0[2], 0];
     for (let k = 0; k < 4; k++) { this.c0[i4 + k] = c0[k]; this.c1[i4 + k] = c1[k]; }
     this.life[i] = o.life || 1; this.age[i] = (o.t0 || 0) * this.life[i]; /* (t0: born part-way through its life, so it is at full strength on its first frame instead of fading in) */
@@ -174,7 +174,7 @@ export class FX {
     /* blood at arm's length (critic round 5: no blood showed on the contact frame, because every particle fades out inside 4 m of the eye):
        two small pools of their own for the burst where a blade lands, drawn right up to 0.9 m from the eye */
     this.gout = new ParticleSystem(scene, { texture: TX.smokeSprite(), max: 160, additive: false, name: 'gout', near: [0.3, 0.9] });
-    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; /* (stretched drops, turned along their flight on screen: critic review 19) */
+    this.gdrop = new ParticleSystem(scene, { texture: TX.dropSprite(), max: 400, additive: false, name: 'gdrop', near: [0.3, 0.9] }); this.gdrop.alignCam = camera; this.gdrop.maxUp = 0.9; this.gout.maxUp = 0.4; /* (critic review 24: blood no longer rises into the sky; at most about 2-4 cm up before it falls) */ /* (stretched drops, turned along their flight on screen: critic review 19) */
     this.gspark = new ParticleSystem(scene, { texture: TX.sparkSprite(), max: 240, additive: true, name: 'gspark', near: [0.12, 0.3] }); /* (critic review 12: a parry's crossing point is 0.7-1 m from the eye, where the old fade had already dimmed its flash) */
     this.systems = [this.smoke, this.debris, this.fire, this.glow, this.spark, this.shard, this.streak, this.plus, this.gout, this.gdrop, this.gspark];
 
