@@ -2,7 +2,7 @@
 // NPCs, crates, the round clock and phase changes. Only the host runs this;
 // it reads every player's presence and writes the world snapshot `w`.
 import { MobNav } from './mobnav.js';
-const KNOCK_MAX = 3.2; const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of an enemy's swing to its blow (mobrig.js times the swing to the same) */
+const KNOCK_MAX = 2.6; const MOB_WIND = 0.36, MOB_WIND_BIG = 0.9; /* seconds from the start of an enemy's swing to its blow (mobrig.js times the swing to the same) */
 import { BULLET_TIME, BT_SLOW, BT_IN, BT_OUT, NECRO, LOWGRAV, GRAV_K, THRALL_LIFE, THRALL_MAX, THRALL_RISE, MU_MASK } from './mutators.js';
 import { CONFIG, MOBS, MOB_TYPES, BOSSES, BOSS_HP, BOSS_GROW, BOSS_HP_ROUND, BOSS_DMG_ROUND, bossIdx, BIOMES, STAGE_MOBS, STAGE_ONLY, STAGE_FLY, FLYERS, DEMON, NPCS, NPC_TYPES, stageIdx, SEED_SPACE, SEED_HARD, seedFlags, MINI, ELITE, DUEL, DUEL_BIOMES, GRAV, armedBase, pickArm, MOB_ARM_POOL, MOB_ARMS , HORDE, SEED_HORDE } from './data.js';
 
