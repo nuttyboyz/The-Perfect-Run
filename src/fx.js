@@ -790,11 +790,11 @@ export class FX {
     const n = this.n(Math.round(22 + 26 * k));
     for (let i = 0; i < n; i++) {
       const v = rv(3.5 + 2.5 * k);
-      v[0] += dir[0] * (3 + 3 * k); v[1] = rnd(1.5, 5.5); v[2] += dir[2] * (3 + 3 * k);
+      v[0] += dir[0] * (2 + 2 * k); v[1] = rnd(-2, 0.2); v[2] += dir[2] * (2 + 2 * k); /* (critic review 29: your own blood, when a zombie hits you, was thrown 1.5-5.5 m/s up and made the fans over the heads in the fights) */
       this.debris.emit({ p: [p[0] + rnd(-0.15, 0.15), p[1] + rnd(-0.3, 0.25), p[2] + rnd(-0.15, 0.15)], v, life: rnd(0.35, 0.85), s0: rnd(0.05, 0.15) * (0.8 + 0.4 * k), s1: 0.03, c0: [col[0] * 1.7, col[1] * 2, col[2] * 2, 1], c1: [col[0] * 0.6, col[1], col[2], 0.9], g: 20, drag: 1.2, rotV: rnd(-7, 7) });
     }
     for (let i = 0; i < this.n(3); i++) {
-      this.smoke.emit({ p: [p[0], p[1] + rnd(-0.2, 0.2), p[2]], v: [dir[0] * 1.6 + rnd(-0.6, 0.6), 0.7, dir[2] * 1.6 + rnd(-0.6, 0.6)], life: rnd(0.4, 0.75), s0: 0.45, s1: 1.5 + k, c0: [col[0] * 0.8, col[1], col[2], 0.55], c1: [col[0] * 0.4, col[1], col[2], 0] });
+      this.smoke.emit({ p: [p[0], p[1] + rnd(-0.2, 0.2), p[2]], v: [dir[0] * 1.2 + rnd(-0.4, 0.4), -0.3, dir[2] * 1.2 + rnd(-0.4, 0.4)], life: rnd(0.3, 0.5), s0: 0.3, s1: 0.8 + k * 0.4, c0: [col[0] * 0.8, col[1], col[2], 0.55], c1: [col[0] * 0.4, col[1], col[2], 0] });
     }
     // The splat lands a step away in the spray direction; a glancing hit does not always leave one.
     if (k > 0.35 || Math.random() < 0.5) {
