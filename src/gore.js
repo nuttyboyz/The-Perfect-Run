@@ -112,6 +112,14 @@ function lump() { /* a torn gobbet: a squashed, dented icosahedron (one shape fo
 
 // Which triangles of a body mesh belong to a limb: worked out once per body type and bone, then reused (the cut itself only poses those vertices).
 const CUTS = new WeakMap();
+function bakePart(G, sm, pt, at) { /* (round 48: one piece of a cut limb, skinned where it is now; a function of its own so the prewarm can run it once on each body and the first cut of a fight runs warmed code) */
+  const P = G.attributes.position, UV = G.attributes.uv; const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
+  const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, BM = sm.skeleton.boneMatrices, Bd = sm.bindMatrix.elements, Po = _fsM.multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse).elements; /* (round 47: skinned by hand from the skeleton's own bone matrices, the same sum applyBoneTransform makes, without two 4x4 products per bone per vertex: the first cut of a fight cost 9-12 ms here) */
+  for (let j = 0; j < n; j++) { const i = pt.verts[j]; const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i); const bx = Bd[0] * x0 + Bd[4] * y0 + Bd[8] * z0 + Bd[12], by = Bd[1] * x0 + Bd[5] * y0 + Bd[9] * z0 + Bd[13], bz = Bd[2] * x0 + Bd[6] * y0 + Bd[10] * z0 + Bd[14]; let sx = 0, sy = 0, sz = 0; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w === 0) continue; const o = SI.getComponent(i, k) * 16; sx += w * (BM[o] * bx + BM[o + 4] * by + BM[o + 8] * bz + BM[o + 12]); sy += w * (BM[o + 1] * bx + BM[o + 5] * by + BM[o + 9] * bz + BM[o + 13]); sz += w * (BM[o + 2] * bx + BM[o + 6] * by + BM[o + 10] * bz + BM[o + 14]); } _v.set(Po[0] * sx + Po[4] * sy + Po[8] * sz + Po[12], Po[1] * sx + Po[5] * sy + Po[9] * sz + Po[13], Po[2] * sx + Po[6] * sy + Po[10] * sz + Po[14]).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
+  return bg;
+}
+
 function cutList(G, skel, set, key) {
   let M = CUTS.get(G); if (!M) CUTS.set(G, (M = new Map())); let L = M.get(key); if (L) return L;
   const idx = new Set(); skel.bones.forEach((b, i) => { if (set.has(b)) idx.add(i); }); L = [];
@@ -166,7 +174,7 @@ export class Gore {
         const prev = R.getRenderTarget(), C = this.g.composer; R.setRenderTarget(C ? C.readBuffer : null);
         try { R.compile(sc, this.g.camera, this.scene); } finally { R.setRenderTarget(prev); } }
       for (let c = 1; c < GORE_BONES.length; c++) { if (c === 6) continue; const bone = rig.b && rig.b.get(GORE_BONES[c]); if (!bone) continue; const set = new Set(); bone.traverse((b) => { if (b.isBone) set.add(b); });
-        rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; cutList(G, sm.skeleton, set, GORE_BONES[c]); }); }
+        rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; const parts = cutList(G, sm.skeleton, set, GORE_BONES[c]); if (parts.length && !this.bakeWarm) { this.bakeWarm = 1; sm.updateMatrixWorld(true); sm.skeleton.update(); bakePart(G, sm, parts[0], _t1.set(0, 0, 0)).dispose(); } }); } /* (round 48: one dry bake, so the first cut of a fight does not run the skinning loop and the normals cold: 5-7 ms against 2-3 ms) */
     } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } });
   }
 
@@ -203,10 +211,7 @@ export class Gore {
       const parts = cutList(G, sm.skeleton, set, GORE_BONES[code]); if (!parts.length) return;
       const P = G.attributes.position, UV = G.attributes.uv, mats = Array.isArray(sm.material) ? sm.material : [sm.material];
       sm.updateMatrixWorld(true); sm.skeleton.update(); const g0 = sm.geometry; sm.geometry = G; /* (applyBoneTransform reads the skin weights of sm.geometry: a body far away wears a lighter LOD mesh, whose vertices do not match the full mesh cut here) */
-      try { for (const pt of parts) { const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
-        const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, BM = sm.skeleton.boneMatrices, Bd = sm.bindMatrix.elements, Po = _fsM.multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse).elements; /* (round 47: skinned by hand from the skeleton's own bone matrices, the same sum applyBoneTransform makes, without two 4x4 products per bone per vertex: the first cut of a fight cost 9-12 ms here) */
-        for (let j = 0; j < n; j++) { const i = pt.verts[j]; const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i); const bx = Bd[0] * x0 + Bd[4] * y0 + Bd[8] * z0 + Bd[12], by = Bd[1] * x0 + Bd[5] * y0 + Bd[9] * z0 + Bd[13], bz = Bd[2] * x0 + Bd[6] * y0 + Bd[10] * z0 + Bd[14]; let sx = 0, sy = 0, sz = 0; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w === 0) continue; const o = SI.getComponent(i, k) * 16; sx += w * (BM[o] * bx + BM[o + 4] * by + BM[o + 8] * bz + BM[o + 12]); sy += w * (BM[o + 1] * bx + BM[o + 5] * by + BM[o + 9] * bz + BM[o + 13]); sz += w * (BM[o + 2] * bx + BM[o + 6] * by + BM[o + 10] * bz + BM[o + 14]); } _v.set(Po[0] * sx + Po[4] * sy + Po[8] * sz + Po[12], Po[1] * sx + Po[5] * sy + Po[9] * sz + Po[13], Po[2] * sx + Po[6] * sy + Po[10] * sz + Po[14]).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
-        const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
+      try { for (const pt of parts) { const bg = bakePart(G, sm, pt, at);
         const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = false; /* (no shadow: a shadow pass would need yet another unskinned depth shader built mid-fight) */ piece.add(m); } } finally { sm.geometry = g0; }
     });
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true); /* (gone from the body; its children go with it) */
@@ -263,7 +268,7 @@ export class Gore {
   }
   gib(p, dx, dz, n, H, sp, down = true) { /* (every gobbet now leaves downward, critic review 19: a burst head threw them into the sky for half a second) */ /* n gobbets from p, thrown mostly the way the blow went */
     this.chunks.visible = true;
-    for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.rest = false; C.t = 0; C.p.copy(p); C.n = this.cN - 1;
+    for (let k = 0; k < n; k++) { const C = this.C[this.cN++ % MAX_CHUNKS]; C.on = true; C.gc = 0; C.rest = false; C.t = 0; C.p.copy(p); C.n = this.cN - 1;
       const hs = down ? Math.min(sp, 1.3) : sp; /* (and lands within about a metre of the body) */ C.v.set(dx * hs * (0.4 + Math.random()) + (Math.random() - 0.5) * hs * 0.9, down ? -7.5 - Math.random() * 2 /* (critic review 41: nothing hangs at the old head height past hit+3: a gobbet leaves at 7.5-9.5 m/s down, gone below the neck in two frames) */ : 1 + Math.random() * sp * 0.8 /* (a melee kill's gobbets drop with the body, critic review 19: they hung in the air at eye height) */, dz * hs * (0.4 + Math.random()) + (Math.random() - 0.5) * hs * 0.9);
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
       C.r = H * (0.013 + 0.012 * Math.random()); { const sh = k % 10; if (sh < 3) C.sc.set(C.r * (0.9 + Math.random() * 0.5), C.r * (0.7 + Math.random() * 0.35), C.r * (0.8 + Math.random() * 0.5)); else if (sh < 7) { C.sc.set(C.r * (1.5 + Math.random() * 0.6), C.r * (0.22 + Math.random() * 0.1), C.r * (1.2 + Math.random() * 0.5)); C.p.x += dx * 0.4 + (Math.random() - 0.5) * 0.6; C.p.z += dz * 0.4 + (Math.random() - 0.5) * 0.6; C.p.y = this.ground(C.p.x, C.p.z) + 0.01; C.v.set(0, 0, 0); C.q.identity(); C.w = 0; C.rest = true; } /* (critic review 22: a flat smear lies on the ground; in the air it read as a floating red card) */ else C.sc.set(C.r * (0.28 + Math.random() * 0.1), C.r * (0.28 + Math.random() * 0.1), C.r * (2.0 + Math.random() * 0.8)); } /* (critic review 21: three in ten are lumps, four flat smears, three strings and splinters; all were the same seed shape) */ /* (solid lumps, critic round 5: flattened ones read as flat dark ovals in the air) */ /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
@@ -279,7 +284,7 @@ export class Gore {
   mist(p, dx, dz, H) { const fx = this.g.fx; if (!fx || !fx.gout) return; const s = (H || 2) * 0.5;
     for (let i = 0; i < 3; i++) { const near = this.g.camera.position.distanceTo(p) < 4, sys = near ? fx.gout : fx.smoke; /* (the ordinary smoke pool fades out inside 4 m of the eye) */
       sys.emit({ p: [p.x + (Math.random() - 0.5) * 0.15 * s, p.y + (Math.random() - 0.5) * 0.15 * s, p.z + (Math.random() - 0.5) * 0.15 * s], v: [dx * (0.6 + Math.random() * 1.6) + (Math.random() - 0.5) * 0.8, -0.4 - Math.random() * 0.4, dz * (0.6 + Math.random() * 1.6) + (Math.random() - 0.5) * 0.8], life: 0.035 + Math.random() * 0.015, t0: 0.02, /* (critic review 42: the gore mist is gone by hit+3) */ s0: 0.1 * s, s1: 0.3 * s, c0: [0.3, 0.012, 0.02, 0.85], c1: [0.2, 0.01, 0.015, 0], rotV: (Math.random() - 0.5) * 2 }); } } /* (critic review 9: a short dark spurt. Six puffs growing to a metre across and bright red for half a second stood over the stump as a glowing red disc) */
-  drop(p, v, H, long) { if (v.y > -6) v.y = -6 - Math.random() * 2; /* (critic review 43: -6 m/s at least, so no speck hangs at the old head height past hit+2) */ /* (critic review 27: drops from a head or neck wound are thrown down, so none hangs above eye level past hit+6) */ /* (critic review 24: nothing climbs above the head) */ const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0012 + 0.0024 * Math.random() * Math.random()) + 0.0025; d.k = long ? 1.8 : 1; if (long) d.r *= 0.8; } /* (long: a streak, three times as stretched along its flight) */ /* (finer: big ones read as red lentils, critic round 4) */
+  drop(p, v, H, long) { if (v.y > -6) v.y = -6 - Math.random() * 2; /* (critic review 43: -6 m/s at least, so no speck hangs at the old head height past hit+2) */ /* (critic review 27: drops from a head or neck wound are thrown down, so none hangs above eye level past hit+6) */ /* (critic review 24: nothing climbs above the head) */ const D = this.D; let d = null; for (let i = 0; i < MAX_DROPS; i++) if (!D[i].on) { d = D[i]; break; } if (!d) return; d.on = true; d.gc = 0; d.p.copy(p); d.v.copy(v); d.r = (H || 2) * (0.0012 + 0.0024 * Math.random() * Math.random()) + 0.0025; d.k = long ? 1.8 : 1; if (long) d.r *= 0.8; } /* (long: a streak, three times as stretched along its flight) */ /* (finer: big ones read as red lentils, critic round 4) */
   splat(x, y, z, r) { const i = this.sN++ % MAX_SPLATS, S = this.S[i] || (this.S[i] = {}); S.x = x; S.y = y; S.z = z; S.r = r; S.a = Math.random() * 6.28; S.t = this.g.now; this.splats.count = Math.min(MAX_SPLATS, this.sN); }
   pool(v, at, R, node) {
     if (this.pools.length >= MAX_POOLS) { const o = this.pools.shift(); this.scene.remove(o.m); o.m.material.dispose(); }
@@ -287,6 +292,8 @@ export class Gore {
     this.pools.push({ m, view: v, R, t: 0, x: at.x, z: at.z, node });
   }
   ground(x, z) { const w = this.g.world; return w && w.heightAt ? w.heightAt(x, z) : 0; }
+  // Ground under something in flight, looked up again only once it has moved 0.3 m sideways or come within 0.6 m of the last height. (fps, round 48: a fresh lookup per drop per frame was the largest source of garbage in a fight.) Landing is always tested against an exact height.
+  groundNear(o, x, z, y) { if (o.gc && Math.abs(x - o.gx) + Math.abs(z - o.gz) < 0.3 && y > o.gy + 0.6) return o.gy; o.gc = 1; o.gx = x; o.gz = z; return (o.gy = this.ground(x, z)); }
 
   update(dt) {
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
@@ -317,7 +324,7 @@ export class Gore {
         if (C.t > 3) { C.on = false; continue; } /* (critic review 17: gone with the body, about 2.5 s after they land) */
         if (!C.rest) { C.v.y -= GORE_G * dt; C.p.addScaledVector(C.v, dt); { const cp = this.g.camera.position, d = C.p.distanceTo(cp); if (d < 1.0) { _t1.subVectors(C.p, cp).normalize(); C.p.copy(cp).addScaledVector(_t1, 1.0); const vn = C.v.dot(_t1); if (vn < 0) C.v.addScaledVector(_t1, -1.6 * vn); } } _q.setFromAxisAngle(C.ax, C.w * dt); C.q.premultiply(_q);
           if (C.t < 0.5 && Math.random() < 0.25) this.drop(C.p, _t1.copy(C.v).multiplyScalar(0.2), 1.2);
-          const gy = this.ground(C.p.x, C.p.z) + C.r * 0.5;
+          const gy = this.groundNear(C, C.p.x, C.p.z, C.p.y - C.r * 0.5) + C.r * 0.5;
           if (C.p.y < gy) { C.p.y = gy; if (C.v.y < -2) { C.v.y *= -0.2; C.v.x *= 0.4; C.v.z *= 0.4; C.w *= 0.4; } else { C.rest = true; if (Math.random() < 0.5) this.splat(C.p.x, gy - C.r * 0.5, C.p.z, C.r * 2.5); } } }
         const f = C.t > 2.4 ? Math.max(0.001, (3 - C.t) / 0.6) : 1; _s.copy(C.sc).multiplyScalar(f); _m.compose(C.p, C.q, _s); this.chunks.setMatrixAt(n, _m); this.chunks.setColorAt(n, _c.setHex([0x9c9282, 0x8a1012, 0xa81a16, 0x8c6f5a, 0x6e0c0e, 0x4e0f0c][C.n % 6])); /* (critic review 19: two in every six are bone and fat, the rest torn red meat) */ n++; } /* (bright red meat and a piece of bone in four, critic review 6: they read as dark stones) */ /* (critic review 11: the bone-coloured one read as a plain white box; it is dark red now) */
       this.chunks.count = n; this.chunks.instanceMatrix.needsUpdate = true; this.chunks.instanceColor.needsUpdate = true; if (!n) this.chunks.visible = false; }
@@ -325,7 +332,7 @@ export class Gore {
     let n = 0;
     for (let i = 0; i < MAX_DROPS; i++) { const d = this.D[i]; if (!d.on) continue;
       d.v.y -= GORE_G * dt; d.p.addScaledVector(d.v, dt);
-      const gy = this.ground(d.p.x, d.p.z);
+      const gy = this.groundNear(d, d.p.x, d.p.z, d.p.y);
       if (d.p.y <= gy + 0.01) { d.on = false; if (Math.random() < 0.35) this.splat(d.p.x, gy, d.p.z, d.r * (3 + Math.random() * 4)); continue; }
       const sp = d.v.length(); _q.setFromUnitVectors(_up, _w.copy(d.v).divideScalar(sp || 1)); _s.set(d.r * 0.8, d.r * (1 + Math.min(0.9, sp * 0.2)) * (d.k || 1), d.r * 0.8); { const cd = d.p.distanceToSquared(this.g.camera.position); if (cd < 2.25) _s.multiplyScalar(Math.max(0, (Math.sqrt(cd) - 0.7) / 0.8)); } /* (a streak passing within 1.5 m of the eye thins out and is gone at 0.7 m: one crossed the view as a red blade a third of its height, critic review 8) */ /* (thin and long along the flight: a streak of blood, not a bead) */ _m.compose(d.p, _q, _s); this.drops.setMatrixAt(n++, _m); }
     this.drops.count = n; this.drops.instanceMatrix.needsUpdate = true;
