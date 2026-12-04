@@ -131,6 +131,7 @@ export class Gore {
     this.wet = new THREE.MeshStandardMaterial({ color: 0x2c0305, roughness: 0.42, envMapIntensity: 0.35, /* (darker and less glossy: in full sun it read as bright red paint) */ metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, transparent: true, depthWrite: false });
     this.flesh = new THREE.MeshStandardMaterial({ color: 0x5a1210, roughness: 0.82, side: THREE.DoubleSide }); /* (matte and darker: wet-glossy red read as plastic, critic round 3) */
     this.core = new THREE.MeshStandardMaterial({ color: 0x2a0204, roughness: 0.6, side: THREE.DoubleSide });
+    this.stumpM = new THREE.MeshStandardMaterial({ color: 0x220405, roughness: 0.78, side: THREE.DoubleSide }); /* (critic review 39: the stump left on the body is a dark, low cap; the bright torn flesh stood above the neck as a flat red tuft) */
     this.bone = new THREE.MeshStandardMaterial({ color: 0x6b3a2c, roughness: 0.85 }); /* (blood-stained bone: the ivory ring read as a pale lump in the pile, critic review 12) */
     this.capG = tornCap(22, 0.45, 1.3).rotateX(Math.PI / 2); this.coreG = ragged(14, 0.4, 4.1).rotateX(Math.PI / 2); this.boneG = new THREE.TorusGeometry(0.15, 0.045, 6, 16); /* (critic round 4: a pale ring of bone in the red cap, not a stub; it lies in the cap's plane) */ /* (a torn, bulging cap round a short stub of bone: the flat disc on a long white bone read as a candle in a hat, critic round 3) */ /* (caps face +z) */
     // droplets in flight (stretched along their speed) and the splats they leave: one draw call each
@@ -158,7 +159,7 @@ export class Gore {
     const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
     idle(() => { try {
       const R = this.g.renderer, sc = new THREE.Scene(), gg = this.capG;
-      if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
+      if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone, this.stumpM]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
       const seen = new Set(); rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; for (const m of (Array.isArray(sm.material) ? sm.material : [sm.material])) if (m && !seen.has(m)) { seen.add(m); sc.add(new THREE.Mesh(gg, m)); } }); /* (the body's materials on an unskinned mesh: what a thrown limb is drawn with) */
       for (const o of sc.children) o.visible = true;
       if (sc.children.length && R && R.compile) { /* into the same target the real frame draws into (the composer's buffer), or the programs differ in their colour output and are built again on the first cut */
@@ -221,7 +222,7 @@ export class Gore {
     this.scene.add(piece);
     this.pieces.push({ m: piece, vel, spin, t: 0, rest: false, R, view: v, H, at0: at.clone(), code });
     // 4) blood: a fountain from the stump in pulses, a spray off the piece, and a pool under the body; a blast also throws gobbets
-    this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: 0.5, R, acc: 0 }); /* (a half-second spurt) */
+    this.spurts.push({ view: v, node: stump, out: code === 1 ? _up.clone() : out.clone(), t: 0, dur: code === 1 ? 0.25 : 0.5, R, acc: 0 }); /* (a half-second spurt; a short falling gush from a neck, critic review 39) */
     for (let i = 0; i < (blast ? 28 : 14); i++) this.drop(at, _t1.copy(out).multiplyScalar(2 + Math.random() * 2).add(_t2.set((Math.random() - 0.5) * 2, Math.random() * 1.8, (Math.random() - 0.5) * 2)), H, i < 7 ? 1 : 0);
     if (code !== 1) this.mist(at, hx / hl, hz / hl, H); /* (critic review 32: no puff of mist at the neck of a cut-off head; it hung above the cap) */ { const gx = at.x + hx / hl * H * 0.3, gz = at.z + hz / hl * H * 0.3; for (let i = 0; i < 4; i++) { const u = 0.3 + i * 0.5, sx = gx + hx / hl * u * 0.4 + (Math.random() - 0.5) * 0.3, sz = gz + hz / hl * u * 0.4 + (Math.random() - 0.5) * 0.3; this.splat(sx, this.ground(sx, sz), sz, H * (0.03 + 0.03 * Math.random())); } } /* (mist and splats on the ground at once, critic round 5) */
     if (blast) this.gib(at, hx / hl, hz / hl, 6, H, 3);
@@ -246,7 +247,7 @@ export class Gore {
     for (let i = 0; i < 16; i++) this.drop(mid, _t1.set(dx * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4, 0.3 + Math.random() * 2, dz * (1 + Math.random() * 2.5) + (Math.random() - 0.5) * 2.4), H * 0.6);
     this.mist(mid.clone().addScaledVector(_up, -H * 0.12), dx, dz, H); /* (a burst head: its mist starts at the chest, below the cap) */
     for (let i = 0; i < 6; i++) { const u = 0.25 + i * 0.16 + Math.random() * 0.1, gx = at.x + dx * H * u + (Math.random() - 0.5) * 0.35, gz = at.z + dz * H * u + (Math.random() - 0.5) * 0.35; this.splat(gx, this.ground(gx, gz), gz, H * (0.03 + 0.035 * Math.random())); } /* (a trail of small splats past the body, down at once) */
-    this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.5, R, acc: 0 });
+    this.spurts.push({ view: v, node: stump, out: _up.clone(), t: 0, dur: 0.25, R, acc: 0 }); /* (a short falling gush) */
     this.pool(v, at, H * 0.17, stump);
     this.g.audio && this.g.audio.play && this.g.audio.play('hit_melee', 0.7 * this.g.distVol(at.x, at.z));
   }
@@ -254,7 +255,7 @@ export class Gore {
      stood up as a pale cone (the "candle" of critic round 3). Put back when gore is switched off. */
   pullIn(bone, rig) { bone.userData.gp0 = bone.position.clone(); bone.position.multiplyScalar(0.2); rig.root.updateMatrixWorld(true); }
   stumpOn(bone, out, R, view) { /* a raw cap on the parent bone where the cut bone was, facing out along it; rides the body down */
-    const par = bone.parent, ps = par.getWorldScale(_t2).x || 1, stump = this.cap(R / ps);
+    const par = bone.parent, ps = par.getWorldScale(_t2).x || 1, stump = this.cap(R / ps, true);
     this.cuts.push({ bone, stump, view }); this.drops.visible = this.splats.visible = true;
     par.add(stump); stump.position.copy(bone.position); par.getWorldQuaternion(_q).invert(); stump.quaternion.setFromUnitVectors(_w.set(0, 0, 1), _s.copy(out).applyQuaternion(_q).normalize());
     return stump;
@@ -266,9 +267,9 @@ export class Gore {
       C.ax.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(); C.q.setFromAxisAngle(C.ax, Math.random() * 6.28);
       C.r = H * (0.013 + 0.012 * Math.random()); { const sh = k % 10; if (sh < 3) C.sc.set(C.r * (0.9 + Math.random() * 0.5), C.r * (0.7 + Math.random() * 0.35), C.r * (0.8 + Math.random() * 0.5)); else if (sh < 7) { C.sc.set(C.r * (1.5 + Math.random() * 0.6), C.r * (0.22 + Math.random() * 0.1), C.r * (1.2 + Math.random() * 0.5)); C.p.x += dx * 0.4 + (Math.random() - 0.5) * 0.6; C.p.z += dz * 0.4 + (Math.random() - 0.5) * 0.6; C.p.y = this.ground(C.p.x, C.p.z) + 0.01; C.v.set(0, 0, 0); C.q.identity(); C.w = 0; C.rest = true; } /* (critic review 22: a flat smear lies on the ground; in the air it read as a floating red card) */ else C.sc.set(C.r * (0.28 + Math.random() * 0.1), C.r * (0.28 + Math.random() * 0.1), C.r * (2.0 + Math.random() * 0.8)); } /* (critic review 21: three in ten are lumps, four flat smears, three strings and splinters; all were the same seed shape) */ /* (solid lumps, critic round 5: flattened ones read as flat dark ovals in the air) */ /* (flattened and uneven: torn meat, not round beads) */ C.w = 8 + Math.random() * 10; }
   }
-  cap(r) {
+  cap(r, dark) {
     const g = new THREE.Group(); g.scale.setScalar(r);
-    const a = new THREE.Mesh(this.capG, this.flesh); a.scale.setScalar(1.15); g.add(a);
+    const a = new THREE.Mesh(this.capG, dark ? this.stumpM : this.flesh); a.scale.setScalar(1.15); if (dark) a.scale.z = 0.45; g.add(a);
     const b = new THREE.Mesh(this.coreG, this.core); b.scale.setScalar(0.7); b.position.z = 0.02; g.add(b);
     const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.06; g.add(c);
     return g;
