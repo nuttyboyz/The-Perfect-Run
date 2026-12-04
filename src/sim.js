@@ -1211,7 +1211,7 @@ export class HostSim {
     // Separation so packs don't stack.
     const P0 = this.lastPlayers && this.lastPlayers[0];
     /* (critic review 38: at most two bodies within arm's reach of the player at once; three heads filled the top of the first-person view. The rest wait at the edge of that ring, about 1.9 m, until there is room) */
-    if (P0 && !globalThis.__noRing) { const R = globalThis.__ringR ?? 4.0, near = []; for (const m of list) { if (!m || m.base.fly || (m.base.radius || 0.4) >= 1 || m.hp <= 0) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); } if (near.length > 2) { near.sort((x, y) => x[0] - y[0]); for (let i = 2; i < near.length; i++) { const [d, m] = near[i]; if (d < 1e-3) continue; const k = Math.min(1, dt * 6); const nx = P0.x + (m.x - P0.x) / d * R, nz = P0.z + (m.z - P0.z) / d * R; m.x += (nx - m.x) * k; m.z += (nz - m.z) * k; } } }
+    if (P0 && !globalThis.__noRing) { const R = globalThis.__ringR ?? 4.4, near = []; for (const m of list) { if (!m || m.base.fly || (m.base.radius || 0.4) >= 1 || m.hp <= 0) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); } if (near.length > 2) { near.sort((x, y) => x[0] - y[0]); for (let i = 2; i < near.length; i++) { const [d, m] = near[i]; if (d < 1e-3) continue; const k = Math.min(1, dt * 6); const nx = P0.x + (m.x - P0.x) / d * R, nz = P0.z + (m.z - P0.z) / d * R; m.x += (nx - m.x) * k; m.z += (nz - m.z) * k; } } }
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!this.mobs.has(a.id)) continue;
