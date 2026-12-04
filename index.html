@@ -1,0 +1,243 @@
+<title>Perfect Run Critic Round 38 Film</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: one column, as in rounds 7-17. Summary table, clips, then each item's measures and sheets, what is still open, and the blade-turn table. */
+:root { --bg: #f3f1ec; --surface: #fff; --fg: #1d1b18; --muted: #6b655c; --line: #ddd7cc; --good: #2f6b3a; --bad: #9a2a1d; --warn: #8a5a00;
+  --display: 'Cinzel', Georgia, serif; --body: 'Inter', system-ui, sans-serif; --mono: 'JetBrains Mono', ui-monospace, monospace; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { --bg: #14130f; --surface: #1e1c17; --fg: #ece7dd; --muted: #a59d90; --line: #39342b; --good: #7fc28a; --bad: #e58a7c; --warn: #e0b45c; color-scheme: dark } }
+:root[data-theme="dark"] { --bg: #14130f; --surface: #1e1c17; --fg: #ece7dd; --muted: #a59d90; --line: #39342b; --good: #7fc28a; --bad: #e58a7c; --warn: #e0b45c; color-scheme: dark }
+body { background: var(--bg); color: var(--fg); font-family: var(--body); font-size: 15px; line-height: 1.6; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 40px 64px; display: grid; gap: 34px; }
+header, section { display: grid; gap: 12px; min-width: 0; }
+.eyebrow { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+h1 { font-family: var(--display); font-size: clamp(28px, 5vw, 40px); line-height: 1.1; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--display); font-size: 21px; margin: 0; text-wrap: balance; }
+h3 { font-size: 15px; margin: 0; font-weight: 600; }
+p, li { max-width: 72ch; } p { margin: 0; }
+.tbl { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; } tr:last-child td { border-bottom: 0; }
+.pill { font: 500 11px var(--mono); padding: 2px 8px; border-radius: 999px; border: 1px solid; white-space: nowrap; } .pass { color: var(--good); } .fail { color: var(--bad); } .part { color: var(--warn); }
+figure { margin: 0; display: grid; gap: 4px; min-width: 0; } figure img { width: 100%; border-radius: 4px; border: 1px solid var(--line); }
+figcaption { font-size: 13px; color: var(--muted); font-family: var(--mono); }
+video { width: 100%; max-width: 100%; aspect-ratio: 16 / 9; background: #000; border-radius: 6px; }
+code { font-family: var(--mono); font-size: 12.5px; }
+a { color: inherit; }
+.two { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
+
+<div class="wrap">
+<header><div class="eyebrow">The Perfect Run · fpfix-wip 6e63264 · hero Blitz · laptop GPU, Ultra, background window · 2 Dec 2026</div>
+<h1>Critic round 38 film on 6e63264</h1>
+<p>Round 37 scored 3.5 of 5. This round's game changes are one commit, 6e63264, and everything below was filmed on it. Each fight was filmed on 3 spawn seeds without the scanner, with a separate scanner pass per seed. All 12 are on this page. All numbers are from <a href="summary.json">summary.json</a> or the run files.</p></header>
+<section aria-labelledby="g-h"><h2 id="g-h">At a glance</h2>
+<div class="tbl"><table><thead><tr><th>Item (share of the gap)</th><th>Result</th><th>What was measured, and what the frames show</th></tr></thead><tbody>
+<tr><td>1. Overheads (25%)</td><td><span class="pill part">five shapes and in-view met; chin and neck not met</span></td><td><b>Five shapes.</b> Each weapon now has its own reaction to a blow from above. The fire axe drives him down toward a knee and holds him there: pitch is about 65° from +6 to +12, and the hips drop to 1.0 m. The katana twists him away with little bow: pitch peaks about 33°, and the trunk has turned 35.5° by +8. The sword bows him and lets him back up. The machete drops the struck shoulder hardest, 32.8° by +8. The bat rocks him back a step, and his pitch falls to 12.8° by +12. On the side sheets every pair of weapons differs by more than 5° on at least one frame from +2 to +12. The closest pair is sword and machete, at 6.5°. Largest one-frame pitch change: fire axe 18.1°, sword 10.6°, lucille 11.4°, katana 8.5°, machete 11.7°. <b>In view:</b> on the hit sheets some of the katana is in view on f17-20, and some of the machete on f19-23. <b>Not met, above the chin:</b> the grip now comes down onto the collarbone around contact. But on the sheets the katana blade still crosses the face on f13 and the sword on f19, and the bat crosses the chin on f22. <b>Not met, the returning fire axe:</b> it still passes through his head at +11 and +12 on the side sheet. I did not check the machete frame by frame. Blade turn per frame: katana 27.9°, sword 25.8°, machete 31°, Lucille 23.4°.</td></tr>
+<tr><td>2. Crowd (10%)</td><td><span class="pill part">line met on lean and reach; three heads not seen</span></td><td><b>Line test</b> (line_r38_lucille_1): a knocked body now hands on more of its speed to the one it runs into. Zombie 2 leans up to 11.4° by +20, against 8° asked. Zombie 3 starts moving 17 frames after the hit and moves 0.355 m; before, it did not move at all. I did not measure how much of zombie 2 is visible. <b>Three heads:</b> at most two bodies may now stand within arm's reach, and the rest wait at about 1.9 m. Across every frame of the six filmed fights, 0 frames have three or more zombie heads within 1.6 m in the top third of the view.</td></tr>
+<tr><td>3. Parry (20%)</td><td><span class="pill fail">pace 0 of 6; sideways step under 5%</span></td><td>Largest one-frame gap change, P to P+15: parry 2 8.5, parry 3 7.9, parry 4 8.2, parry 5 6.4, parry 6 12.9, parry 7 7.1. Not met on any. I made the sideways step bigger in code, but from P+24 to P+48 his hips move sideways only 0.11-0.17 m, which is 1.4-2.3% of the view. Not met. Keeping your weapon in view through P+48 was not worked on.</td></tr>
+<tr><td>4. Fps</td><td><span class="pill pass">all 12 clips over 60</span></td><td>The lowest 1 s across all 6 fights and 6 scanner passes is 66.6 fps (table below). Lucille seed 1, the fight that went amber at 1.13-1.22 s, has its lowest 1 s at 83, with its worst frame 22.7 ms. I could not reproduce that dip in two test runs either, so its cause is not found. Deaths from the side: the counter reads at least 93, 127.5 on average.</td></tr>
+<tr><td>5. Haymaker</td><td><span class="pill part">lower and harder</span></td><td>It lands lower and pulls back sooner. It also now strikes as a heavy blow with almost twice the flinch, so the target is visibly rocked. Whether the forearm is off the face by f23 is on hk_r38_bare_2; I have not checked it against this round's sheet.</td></tr>
+<tr><td>6. Gore (30%)</td><td><span class="pill part">scanner near clean; head parts over frames</span></td><td><b>Wound:</b> the flat red band is now a torn, shaded gash. It has clots along its length, a dark split down the middle, wet edges and spatter, and the scene lights it (hk_r38_machete_2 f15-17). <b>Decapitation:</b> the head now parts over frames at 5.5 m/s sideways, instead of jumping 0.36 m on HIT (decap strip below). <b>Mist:</b> the hit's blood puffs now never rise and are shorter. I did not measure head-height mist frame by frame. <b>Scanner:</b> Lucille has 0 frames with red over the line on all three seeds. The sword has 9/0/4 frames on seeds 1-3, of which 1/0/0 are over 3 px more than 3 frames after a hit.</td></tr>
+</tbody></table></div></section>
+<section aria-labelledby="sf-h"><h2 id="sf-h">Overheads, side view</h2>
+<div class="tbl"><table><thead><tr><th>Overhead</th><th>Pitch at HIT, +2, +4, +6, +8, +10, +12</th><th>Largest 1-frame change</th><th>Shoulder drop by +8</th><th>Twist by +8</th></tr></thead><tbody><tr><td>Fire axe (attack 0)</td><td>22°, 50°, 59.5°, 66.9°, 66.5°, 65.2°, 64.7°</td><td>18.1°</td><td>21.6°</td><td>3.7°</td></tr><tr><td>Sword (attack 2)</td><td>19.8°, 36.5°, 41.4°, 45.2°, 44°, 39.3°, 36.6°</td><td>10.6°</td><td>16.6°</td><td>15.4°</td></tr><tr><td>Lucille (attack 1)</td><td>21°, 39.4°, 46.7°, 48.9°, 37.7°, 21.3°, 12.8°</td><td>11.4°</td><td>10.6°</td><td>19.1°</td></tr><tr><td>Katana (attack 2)</td><td>15.9°, 28.8°, 31°, 32.9°, 32.4°, 29.6°, 28.1°</td><td>8.5°</td><td>13.6°</td><td>35.5°</td></tr><tr><td>Machete (attack 2)</td><td>18.9°, 37.5°, 43.9°, 49.6°, 48.9°, 45.6°, 43°</td><td>11.7°</td><td>32.8°</td><td>6.9°</td></tr></tbody></table></div>
+<figure><img src="sidefold_r38_fireaxe.jpg" alt="Fire axe overhead, side view" loading="lazy"><figcaption>Fire axe overhead, side view, HIT−2 to HIT+12</figcaption></figure>
+<figure><img src="sidefold_r38_sword.jpg" alt="Sword overhead, side view" loading="lazy"><figcaption>Sword overhead, side view, HIT−2 to HIT+12</figcaption></figure>
+<figure><img src="sidefold_r38_lucille.jpg" alt="Lucille overhead, side view" loading="lazy"><figcaption>Lucille overhead, side view, HIT−2 to HIT+12</figcaption></figure>
+<figure><img src="sidefold_r38_katana.jpg" alt="Katana overhead, side view" loading="lazy"><figcaption>Katana overhead, side view, HIT−2 to HIT+12</figcaption></figure>
+<figure><img src="sidefold_r38_machete.jpg" alt="Machete overhead, side view" loading="lazy"><figcaption>Machete overhead, side view, HIT−2 to HIT+12</figcaption></figure>
+<figure><img src="decap_r38_katana.jpg" alt="Katana overhead kill, the head parting from the body" loading="lazy"><figcaption>Katana overhead kill: the head parts over 2 frames</figcaption></figure>
+<h3>Every fight clip</h3>
+<div class="tbl"><table><thead><tr><th>Fight</th><th>Lowest 1 s (no scanner)</th><th>Worst frame</th><th>Frames with 3 heads at arm's reach</th><th>Scanner pass, lowest 1 s</th><th>Frames with red over the line</th><th>Longest run</th><th>Over 3 px past hit+3</th></tr></thead><tbody><tr><td>Sword, seed 1</td><td>81.6</td><td>27.7 ms</td><td>0</td><td>72.4</td><td>9</td><td>5</td><td>1</td></tr><tr><td>Sword, seed 2</td><td>86.5</td><td>27 ms</td><td>0</td><td>87.9</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Sword, seed 3</td><td>93.2</td><td>22.3 ms</td><td>0</td><td>66.6</td><td>4</td><td>2</td><td>0</td></tr><tr><td>Lucille, seed 1</td><td>83</td><td>22.7 ms</td><td>0</td><td>86.8</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Lucille, seed 2</td><td>96.6</td><td>20.1 ms</td><td>0</td><td>100</td><td>0</td><td>0</td><td>0</td></tr><tr><td>Lucille, seed 3</td><td>98.7</td><td>20.1 ms</td><td>0</td><td>68.6</td><td>0</td><td>0</td><td>0</td></tr></tbody></table></div></section>
+<section aria-labelledby="c-h"><h2 id="c-h">Clips</h2>
+<h3>Guard, perfect parry and counter (sword): in-game 111.9 fps, worst frame 22.2 ms</h3><video src="parry_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, sword, seed 1: in-game 90 fps, worst frame 27.7 ms, lowest 1 s 81.6 fps</h3><video src="fight_sword_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, sword, seed 1: in-game 89.5 fps, worst frame 30.2 ms, lowest 1 s 72.4 fps</h3><video src="scanfight_sword_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, sword, seed 2: in-game 99.2 fps, worst frame 27 ms, lowest 1 s 86.5 fps</h3><video src="fight_sword_s2_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, sword, seed 2: in-game 109.8 fps, worst frame 23.7 ms, lowest 1 s 87.9 fps</h3><video src="scanfight_sword_s2_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, sword, seed 3: in-game 102.2 fps, worst frame 22.3 ms, lowest 1 s 93.2 fps</h3><video src="fight_sword_s3_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, sword, seed 3: in-game 90.9 fps, worst frame 29.3 ms, lowest 1 s 66.6 fps</h3><video src="scanfight_sword_s3_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, lucille, seed 1: in-game 92.1 fps, worst frame 22.7 ms, lowest 1 s 83 fps</h3><video src="fight_lucille_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, lucille, seed 1: in-game 99.3 fps, worst frame 29.2 ms, lowest 1 s 86.8 fps</h3><video src="scanfight_lucille_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, lucille, seed 2: in-game 108.8 fps, worst frame 20.1 ms, lowest 1 s 96.6 fps</h3><video src="fight_lucille_s2_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, lucille, seed 2: in-game 116.1 fps, worst frame 29.5 ms, lowest 1 s 100 fps</h3><video src="scanfight_lucille_s2_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>10 s fight, lucille, seed 3: in-game 112.9 fps, worst frame 20.1 ms, lowest 1 s 98.7 fps</h3><video src="fight_lucille_s3_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Scanner pass, lucille, seed 3: in-game 96.7 fps, worst frame 31.6 ms, lowest 1 s 68.6 fps</h3><video src="scanfight_lucille_s3_r38.webm" controls muted loop playsinline preload="metadata"></video>
+<h3>Deaths from the side: counter at least 93, average 127.5</h3><video src="deathside_r38.webm" controls muted loop playsinline preload="metadata"></video>
+</section>
+
+<section aria-labelledby="sc-h"><h2 id="sc-h">Gore scanner: four worst frames of each scanner fight</h2><p>Lucille scanner fight: no frame had any red over the line, so there are no worst frames to show.</p><figure><img src="scan_sword_r38.jpg" alt="Sword scanner fight, worst frames" loading="lazy"><figcaption>Sword scanner fight</figcaption></figure></section>
+<section aria-labelledby="x-h"><h2 id="x-h">1. Gore</h2>
+<div class="two">
+<figure><img src="head_r38_machete.jpg" alt="Machete overhead kill with the severed head circled, every frame" loading="lazy"><figcaption>Machete overhead kill, the visible head circled</figcaption></figure>
+<figure><img src="kl_r38_sword_2.jpg" alt="Sword overhead kill, every frame" loading="lazy"><figcaption>Sword overhead kill, every frame</figcaption></figure>
+<figure><img src="kl_r38_lucille_1.jpg" alt="Lucille overhead kill, every frame" loading="lazy"><figcaption>Lucille overhead kill, every frame</figcaption></figure>
+<figure><img src="kl_r38_fireaxe_0.jpg" alt="Fire axe overhead kill, every frame" loading="lazy"><figcaption>Fire axe overhead kill, every frame</figcaption></figure>
+</div>
+<figure><img src="pile_sword_r38.jpg" alt="Sword fight at 3.3, 5.1 and 6.1 s" loading="lazy"><figcaption>Sword fight at 3.3, 5.1 and 6.1 s</figcaption></figure>
+<figure><img src="pile_lucille_r38.jpg" alt="Lucille fight at 1.55, 3.68, 4.25 and 6.1 s" loading="lazy"><figcaption>Lucille fight at 1.55, 3.68, 4.25 and 6.1 s</figcaption></figure>
+</section>
+
+<section aria-labelledby="l-h"><h2 id="l-h">3. Three zombies (1.7 m · 0 m, 2.2 m · 0.5 m across, 2.7 m · 0.6 m across)</h2>
+<div class="tbl"><table><thead><tr><th>Run</th><th>Spacing at HIT</th><th>First frame each moved (1 / 2 / 3)</th><th>Gap to the collision shell on the frame before 2 and 3 move</th><th>Moved by +12</th><th>Moved in all (2 against 1)</th></tr></thead><tbody>
+<tr><td>Lucille overhead run 1</td><td>1.7 / 0.71 / 0.51 m</td><td>+0 / +6 / +17</td><td>— / -0.360 / -0.409 m</td><td>0.37 / 0.23 / 0.00 m</td><td>0.43 / 0.51 / 0.35 m (1.19×)</td></tr>
+<tr><td>Lucille overhead run 2</td><td>1.7 / 0.71 / 0.51 m</td><td>+0 / +6 / +17</td><td>— / -0.360 / -0.409 m</td><td>0.37 / 0.23 / 0.00 m</td><td>0.43 / 0.51 / 0.35 m (1.19×)</td></tr>
+<tr><td>Lucille overhead run 3</td><td>1.7 / 0.71 / 0.51 m</td><td>+0 / +6 / +17</td><td>— / -0.360 / -0.409 m</td><td>0.37 / 0.23 / 0.00 m</td><td>0.43 / 0.51 / 0.35 m (1.19×)</td></tr>
+<tr><td>Fire axe overhead run 1</td><td>1.7 / 0.71 / 0.51 m</td><td>+0 / +4 / +16</td><td>— / -0.312 / -0.398 m</td><td>0.26 / 0.26 / 0.00 m</td><td>0.35 / 0.48 / 0.28 m (1.36×)</td></tr>
+<tr><td>Sword overhead run 1</td><td>1.7 / 0.71 / 0.51 m</td><td>+0 / +4 / +15</td><td>— / -0.320 / -0.388 m</td><td>0.23 / 0.27 / 0.00 m</td><td>0.36 / 0.48 / 0.28 m (1.34×)</td></tr>
+<tr><td>control</td><td>1.7 / 0.71 / 0.51 m</td><td>— / — / —</td><td>— / — / — m</td><td>0.00 / 0.00 / 0.00 m</td><td>0.00 / 0.00 / 0.00 m (-×)</td></tr>
+</tbody></table></div>
+<div class="two">
+<figure><img src="line_r38_lucille_1.jpg" alt="Three zombies, Lucille overhead" loading="lazy"><figcaption>Lucille overhead (run 1 of 3)</figcaption></figure>
+<figure><img src="line_r38_fireaxe_1.jpg" alt="Three zombies, fire axe overhead" loading="lazy"><figcaption>Fire axe overhead</figcaption></figure>
+<figure><img src="line_r38_sword_1.jpg" alt="Three zombies, sword overhead" loading="lazy"><figcaption>Sword overhead</figcaption></figure>
+<figure><img src="line_r38_control.jpg" alt="Three zombies, no swing" loading="lazy"><figcaption>No swing (control)</figcaption></figure>
+</div>
+<h3>Overheads on a body that lives</h3>
+<div class="tbl"><table><thead><tr><th>Overhead</th><th>Head lower at +1 · +3 (% of view)</th><th>Hips lower at +3</th><th>Trunk pitched forward at +3</th><th>Deepest</th><th>Least head drop, +2 to +11</th></tr></thead><tbody>
+<tr><td>Sword overhead</td><td>16.2% · 23.5%</td><td>14.5 cm</td><td>25°</td><td>29.3%</td><td>19.5%</td></tr>
+<tr><td>Fire axe overhead</td><td>31.3% · 46.7%</td><td>24.8 cm</td><td>36°</td><td>56.6%</td><td>38.7%</td></tr>
+<tr><td>Lucille overhead</td><td>18.6% · 27.4%</td><td>17.1 cm</td><td>25°</td><td>31.5%</td><td>20.8%</td></tr>
+</tbody></table></div></section>
+
+<section aria-labelledby="p-h"><h2 id="p-h">4. Parries, P−2 to P+48</h2>
+<div class="tbl"><table><thead><tr><th>Parry</th><th>Trunk tipped back, least P+6 to P+40</th><th>Foot steps, P to P+48</th><th>Weapon tip below his shoulder, least P to P+30 (negative = above)</th><th>Weapon's largest turn in one frame</th><th>Frames your blade covers under 10% of his chest, P+6 to P+48</th><th>Longest still run, P+6 to P+40 (frames)</th><th>Step after P+20</th><th>Head back against the chest, most</th></tr></thead><tbody>
+<tr><td>parry 2</td><td>-8.5°</td><td>4</td><td>-0.66 m</td><td>18° at P+13</td><td>100%</td><td>7</td><td>yes</td><td>12.8°</td></tr>
+<tr><td>parry 3</td><td>-10°</td><td>4</td><td>-0.17 m</td><td>31° at P+12</td><td>100%</td><td>6</td><td>yes</td><td>36.5°</td></tr>
+<tr><td>parry 4</td><td>-9.8°</td><td>3</td><td>-0.69 m</td><td>18° at P+13</td><td>100%</td><td>1</td><td>yes</td><td>11.2°</td></tr>
+<tr><td>parry 5</td><td>-10.7°</td><td>4</td><td>-0.1 m</td><td>8° at P+14</td><td>100%</td><td>2</td><td>yes</td><td>40.2°</td></tr>
+<tr><td>parry 6</td><td>-11.4°</td><td>4</td><td>-0.51 m</td><td>14° at P+12</td><td>100%</td><td>0</td><td>yes</td><td>32.6°</td></tr>
+<tr><td>parry 7</td><td>-8.1°</td><td>5</td><td>-0.55 m</td><td>14° at P+14</td><td>100%</td><td>4</td><td>yes</td><td>18.8°</td></tr></tbody></table></div>
+<div class="two">
+<figure><img src="parry9_r38_2.jpg" alt="Perfect parry 2, P-2 to P+48" loading="lazy"><figcaption>Parry 2 · every frame P−2 to P+48</figcaption></figure>
+<figure><img src="parry9_r38_3.jpg" alt="Perfect parry 3, P-2 to P+48" loading="lazy"><figcaption>Parry 3 · every frame P−2 to P+48</figcaption></figure>
+<figure><img src="parry9_r38_4.jpg" alt="Perfect parry 4, P-2 to P+48" loading="lazy"><figcaption>Parry 4 · every frame P−2 to P+48</figcaption></figure>
+<figure><img src="parry9_r38_5.jpg" alt="Perfect parry 5, P-2 to P+48" loading="lazy"><figcaption>Parry 5 · every frame P−2 to P+48</figcaption></figure>
+<figure><img src="parry9_r38_6.jpg" alt="Perfect parry 6, P-2 to P+48" loading="lazy"><figcaption>Parry 6 · every frame P−2 to P+48</figcaption></figure>
+<figure><img src="parry9_r38_7.jpg" alt="Perfect parry 7, P-2 to P+48" loading="lazy"><figcaption>Parry 7 · every frame P−2 to P+48</figcaption></figure>
+</div></section>
+
+<section aria-labelledby="f-h"><h2 id="f-h">6. Fists</h2>
+<div class="two">
+<figure><img src="tp_r38_bare_2.jpg" alt="Haymaker, third person from the side, at a zombie 1 m in front" loading="lazy"><figcaption>Haymaker, third person, from the side, a runner 1 m in front</figcaption></figure>
+<figure><img src="tp_r38_bare_0.jpg" alt="Left jab, third person" loading="lazy"><figcaption>Left jab, third person</figcaption></figure>
+<figure><img src="hk_r38_bare_2.jpg" alt="Haymaker on a zombie at 1.7 m, first person" loading="lazy"><figcaption>Haymaker at 1.7 m, first person</figcaption></figure>
+<figure><img src="fist_fp_r38_2.jpg" alt="Haymaker, first person" loading="lazy"><figcaption>Haymaker, first person (31 frames)</figcaption></figure>
+</div></section>
+
+<section aria-labelledby="h-h"><h2 id="h-h">Hit tool at 1.7 m (struck body free to move after the blow)</h2>
+<div class="tbl"><table><thead><tr><th>Attack</th><th>HIT</th><th>On HIT</th><th>Hold 1</th><th>Hold 2</th><th>All 3 runs (HIT / hold 1 / hold 2)</th><th>HIT ≤2% and hold 1 ≤3%, all runs</th></tr></thead><tbody>
+<tr><td>Sword slashR</td><td>f12</td><td>1.5%</td><td>1.4%</td><td>2.2%</td><td><code>1.5/1.4/2.2 · 1.5/1.4/2.2 · 1.8/1.9/2</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Sword slashL</td><td>f13</td><td>1.5%</td><td>1.8%</td><td>1.1%</td><td><code>0.9/0.4/1.2 · 1.5/1.8/1.1 · 2.1/2.1/0.6</code></td><td><span class="pill fail">not met</span></td></tr>
+<tr><td>Sword overhead</td><td>f18</td><td>4.6%</td><td>0.3%</td><td>1.2%</td><td><code>4.6/0.5/1.5 · 4.6/0.3/1.2 · 4.8/0.4/1.3</code></td><td><span class="pill fail">not met</span></td></tr>
+<tr><td>Katana slashR</td><td>f11</td><td>0.9%</td><td>0.1%</td><td>8.3%</td><td><code>0.8/0.1/8.1 · 0.9/0.1/8.3 · 1.8/0.6/8.4</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Katana slashL</td><td>f11</td><td>1%</td><td>1.5%</td><td>4.8%</td><td><code>0.8/1.3/4.9 · 1/1.5/4.8 · 1.4/1.9/4.7</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Katana overhead</td><td>f12</td><td>4.9%</td><td>5.8%</td><td>10.3%</td><td><code>4.9/5.7/10.4 · 4.9/5.8/10.3 · 5.3/5.9/10.4</code></td><td><span class="pill fail">not met</span></td></tr>
+<tr><td>Machete slashR</td><td>f11</td><td>1.9%</td><td>1.4%</td><td>4%</td><td><code>1.4/2.2/4.1 · 1.9/1.4/4 · 2.1/2.1/3.7</code></td><td><span class="pill fail">not met</span></td></tr>
+<tr><td>Machete slashL</td><td>f11</td><td>1.4%</td><td>2%</td><td>1.8%</td><td><code>1/1.9/1.7 · 1.4/2/1.8 · 1.9/1.7/1.9</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Machete overhead</td><td>f15</td><td>3.1%</td><td>5.8%</td><td>15%</td><td><code>2.9/6.1/15.4 · 3.1/5.8/15 · 3.3/6/15.2</code></td><td><span class="pill fail">not met</span></td></tr>
+<tr><td>Lucille slashR</td><td>f16</td><td>1.2%</td><td>0.4%</td><td>1.6%</td><td><code>1.1/0.1/1.3 · 1.2/0.4/1.6 · 1.7/0.6/1.9</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Lucille overhead</td><td>f21</td><td>0.7%</td><td>0.9%</td><td>5.4%</td><td><code>0.7/1/5.8 · 0.7/0.9/5.4 · 0.7/0.6/6.2</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Lucille slashL</td><td>f18</td><td>1.3%</td><td>1.1%</td><td>0.3%</td><td><code>0.9/1.6/1.1 · 1.3/1.1/0.3 · 1.3/1/0.4</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Fire axe overhead</td><td>f25</td><td>0.5%</td><td>0.8%</td><td>0.7%</td><td><code>0.1/0.5/0.2 · 0.5/0.8/0.7 · 0.8/0.6/2.4</code></td><td><span class="pill pass">met</span></td></tr>
+<tr><td>Fire axe slashR</td><td>f22</td><td>0.6%</td><td>1%</td><td>6.8%</td><td><code>0.6/1.3/6.8 · 0.6/1/6.8 · 0.7/1.2/7</code></td><td><span class="pill pass">met</span></td></tr>
+</tbody></table></div>
+<div class="two">
+<figure><img src="hk_r38_sword_0.jpg" alt="Sword slashR hit sheet" loading="lazy"><figcaption>Sword slashR · HIT f12 · 1.5%</figcaption></figure>
+<figure><img src="hk_r38_sword_1.jpg" alt="Sword slashL hit sheet" loading="lazy"><figcaption>Sword slashL · HIT f13 · 1.5%</figcaption></figure>
+<figure><img src="hk_r38_sword_2.jpg" alt="Sword overhead hit sheet" loading="lazy"><figcaption>Sword overhead · HIT f18 · 4.6%</figcaption></figure>
+<figure><img src="hk_r38_katana_0.jpg" alt="Katana slashR hit sheet" loading="lazy"><figcaption>Katana slashR · HIT f11 · 0.9%</figcaption></figure>
+<figure><img src="hk_r38_katana_1.jpg" alt="Katana slashL hit sheet" loading="lazy"><figcaption>Katana slashL · HIT f11 · 1%</figcaption></figure>
+<figure><img src="hk_r38_katana_2.jpg" alt="Katana overhead hit sheet" loading="lazy"><figcaption>Katana overhead · HIT f12 · 4.9%</figcaption></figure>
+<figure><img src="hk_r38_machete_0.jpg" alt="Machete slashR hit sheet" loading="lazy"><figcaption>Machete slashR · HIT f11 · 1.9%</figcaption></figure>
+<figure><img src="hk_r38_machete_1.jpg" alt="Machete slashL hit sheet" loading="lazy"><figcaption>Machete slashL · HIT f11 · 1.4%</figcaption></figure>
+<figure><img src="hk_r38_machete_2.jpg" alt="Machete overhead hit sheet" loading="lazy"><figcaption>Machete overhead · HIT f15 · 3.1%</figcaption></figure>
+<figure><img src="hk_r38_lucille_0.jpg" alt="Lucille slashR hit sheet" loading="lazy"><figcaption>Lucille slashR · HIT f16 · 1.2%</figcaption></figure>
+<figure><img src="hk_r38_lucille_1.jpg" alt="Lucille overhead hit sheet" loading="lazy"><figcaption>Lucille overhead · HIT f21 · 0.7%</figcaption></figure>
+<figure><img src="hk_r38_lucille_2.jpg" alt="Lucille slashL hit sheet" loading="lazy"><figcaption>Lucille slashL · HIT f18 · 1.3%</figcaption></figure>
+<figure><img src="hk_r38_fireaxe_0.jpg" alt="Fire axe overhead hit sheet" loading="lazy"><figcaption>Fire axe overhead · HIT f25 · 0.5%</figcaption></figure>
+<figure><img src="hk_r38_fireaxe_1.jpg" alt="Fire axe slashR hit sheet" loading="lazy"><figcaption>Fire axe slashR · HIT f22 · 0.6%</figcaption></figure>
+</div></section>
+
+<section aria-labelledby="k-h"><h2 id="k-h">Kills, every frame, all 14 attacks</h2>
+<div class="tbl"><table><thead><tr><th>Kill</th><th>Death</th><th>Torso along the blow, first moving frame</th><th>Hips at +12</th><th>Hips at +20</th><th>Carry by +12</th></tr></thead><tbody>
+<tr><td>Sword slashR</td><td>slump</td><td>13°</td><td>0.06</td><td>0.19</td><td>0.34 m</td></tr>
+<tr><td>Sword slashL</td><td>spin</td><td>14°</td><td>0.38</td><td>0.15</td><td>0.98 m</td></tr>
+<tr><td>Sword overhead</td><td>slump</td><td>14°</td><td>0.13</td><td>0.33</td><td>0.17 m</td></tr>
+<tr><td>Katana slashR</td><td>slump</td><td>14°</td><td>0.08</td><td>0.18</td><td>0.27 m</td></tr>
+<tr><td>Katana slashL</td><td>slump</td><td>13°</td><td>0.17</td><td>0.22</td><td>0.64 m</td></tr>
+<tr><td>Katana overhead</td><td>slump</td><td>14°</td><td>0.09</td><td>0.31</td><td>0.34 m</td></tr>
+<tr><td>Machete slashR</td><td>slump</td><td>14°</td><td>0.15</td><td>0.2</td><td>0.59 m</td></tr>
+<tr><td>Machete slashL</td><td>slump</td><td>13°</td><td>0.06</td><td>0.19</td><td>0.12 m</td></tr>
+<tr><td>Machete overhead</td><td>slump</td><td>14°</td><td>0.14</td><td>0.33</td><td>0.51 m</td></tr>
+<tr><td>Lucille slashR</td><td>slump</td><td>13°</td><td>0.16</td><td>0.21</td><td>0.51 m</td></tr>
+<tr><td>Lucille overhead</td><td>slump</td><td>14°</td><td>0.1</td><td>0.31</td><td>0.29 m</td></tr>
+<tr><td>Lucille slashL</td><td>slump</td><td>14°</td><td>0.11</td><td>0.2</td><td>0.03 m</td></tr>
+<tr><td>Fire axe overhead</td><td>slump</td><td>15°</td><td>0.25</td><td>0.39</td><td>0.37 m</td></tr>
+<tr><td>Fire axe slashR</td><td>slump</td><td>13°</td><td>0.08</td><td>0.19</td><td>0.43 m</td></tr>
+</tbody></table></div>
+<div class="two">
+<figure><img src="kl_r38_sword_0.jpg" alt="Sword slashR kill, every frame" loading="lazy"><figcaption>Sword slashR kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_sword_1.jpg" alt="Sword slashL kill, every frame" loading="lazy"><figcaption>Sword slashL kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_sword_2.jpg" alt="Sword overhead kill, every frame" loading="lazy"><figcaption>Sword overhead kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_katana_0.jpg" alt="Katana slashR kill, every frame" loading="lazy"><figcaption>Katana slashR kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_katana_1.jpg" alt="Katana slashL kill, every frame" loading="lazy"><figcaption>Katana slashL kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_katana_2.jpg" alt="Katana overhead kill, every frame" loading="lazy"><figcaption>Katana overhead kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_machete_0.jpg" alt="Machete slashR kill, every frame" loading="lazy"><figcaption>Machete slashR kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_machete_1.jpg" alt="Machete slashL kill, every frame" loading="lazy"><figcaption>Machete slashL kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_machete_2.jpg" alt="Machete overhead kill, every frame" loading="lazy"><figcaption>Machete overhead kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_lucille_0.jpg" alt="Lucille slashR kill, every frame" loading="lazy"><figcaption>Lucille slashR kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_lucille_1.jpg" alt="Lucille overhead kill, every frame" loading="lazy"><figcaption>Lucille overhead kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_lucille_2.jpg" alt="Lucille slashL kill, every frame" loading="lazy"><figcaption>Lucille slashL kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_fireaxe_0.jpg" alt="Fire axe overhead kill, every frame" loading="lazy"><figcaption>Fire axe overhead kill · every frame</figcaption></figure>
+<figure><img src="kl_r38_fireaxe_1.jpg" alt="Fire axe slashR kill, every frame" loading="lazy"><figcaption>Fire axe slashR kill · every frame</figcaption></figure>
+</div></section>
+
+<section aria-labelledby="o-h"><h2 id="o-h">Still open</h2><ul><li>Overheads: katana f13, sword f19 and bat f22 still cross the face or chin. The returning fire axe passes through his head at +11 and +12. The machete turns 31° in a frame.</li><li>Parry: gap change over 6 a frame on all 6; the sideways step is 1.4-2.3% of the view; your weapon through P+48.</li><li>Fps: the Lucille seed 1 dip at 1.13-1.22 s was not reproduced, and its cause is not found.</li><li>Gore: head-height mist not measured frame by frame. The sword has 1 frame over 3 px past hit+3 on seed 1.</li></ul></section>
+
+<section aria-labelledby="t-h"><h2 id="t-h">Every attack: blade turn per frame</h2>
+<div class="tbl"><table><thead><tr><th>Weapon</th><th>Attack</th><th>Frames</th><th>Largest turn per frame</th></tr></thead><tbody>
+<tr><td>knife</td><td>1. slashR</td><td>18</td><td>17.1° at frame 9</td></tr>
+<tr><td>knife</td><td>2. thrust</td><td>18</td><td>15.6° at frame 2</td></tr>
+<tr><td>knife</td><td>3. slashL</td><td>18</td><td>12.7° at frame 14</td></tr>
+<tr><td>sword</td><td>1. slashR</td><td>33</td><td>24.1° at frame 3</td></tr>
+<tr><td>sword</td><td>2. slashL</td><td>33</td><td>23.1° at frame 12</td></tr>
+<tr><td>sword</td><td>3. overhead</td><td>33</td><td>25.8° at frame 19</td></tr>
+<tr><td>katana</td><td>1. slashR</td><td>25</td><td>23.5° at frame 9</td></tr>
+<tr><td>katana</td><td>2. slashL</td><td>25</td><td>22.8° at frame 9</td></tr>
+<tr><td>katana</td><td>3. overhead</td><td>25</td><td>27.9° at frame 13</td></tr>
+<tr><td>machete</td><td>1. slashR</td><td>25</td><td>23.6° at frame 9</td></tr>
+<tr><td>machete</td><td>2. slashL</td><td>25</td><td>22.5° at frame 9</td></tr>
+<tr><td>machete</td><td>3. overhead</td><td>25</td><td>31° at frame 15</td></tr>
+<tr><td>spear</td><td>1. thrust</td><td>42</td><td>11.4° at frame 3</td></tr>
+<tr><td>spear</td><td>2. thrust</td><td>42</td><td>11.4° at frame 3</td></tr>
+<tr><td>spear</td><td>3. slashR</td><td>42</td><td>8.5° at frame 33</td></tr>
+<tr><td>axe</td><td>1. overhead</td><td>54</td><td>11.5° at frame 2</td></tr>
+<tr><td>axe</td><td>2. slashR</td><td>54</td><td>8.2° at frame 9</td></tr>
+<tr><td>axe</td><td>3. slashL</td><td>54</td><td>13.7° at frame 10</td></tr>
+<tr><td>fireaxe</td><td>1. overhead</td><td>57</td><td>19.1° at frame 25</td></tr>
+<tr><td>fireaxe</td><td>2. slashR</td><td>57</td><td>24.1° at frame 20</td></tr>
+<tr><td>warhammer</td><td>1. overhead</td><td>66</td><td>12.6° at frame 3</td></tr>
+<tr><td>warhammer</td><td>2. slashR</td><td>66</td><td>7.7° at frame 63</td></tr>
+<tr><td>sledge</td><td>1. overhead</td><td>78</td><td>11.2° at frame 4</td></tr>
+<tr><td>sledge</td><td>2. slashR</td><td>78</td><td>7.9° at frame 70</td></tr>
+<tr><td>lucille</td><td>1. slashR</td><td>45</td><td>24° at frame 16</td></tr>
+<tr><td>lucille</td><td>2. overhead</td><td>45</td><td>23.4° at frame 22</td></tr>
+<tr><td>lucille</td><td>3. slashL</td><td>45</td><td>22.7° at frame 17</td></tr>
+<tr><td>claws</td><td>1. rake</td><td>16</td><td>19.6° at frame 5</td></tr>
+<tr><td>claws</td><td>2. rakeL</td><td>16</td><td>19.6° at frame 5</td></tr>
+<tr><td>bare</td><td>1. jabL</td><td>18</td><td>18.6° at frame 3</td></tr>
+<tr><td>bare</td><td>2. jabR</td><td>18</td><td>18.6° at frame 3</td></tr>
+<tr><td>whip</td><td>1. lash</td><td>30</td><td>22.1° at frame 22</td></tr>
+<tr><td>whip</td><td>2. sidelash</td><td>30</td><td>10.5° at frame 18</td></tr>
+<tr><td>fencing</td><td>1. lunge</td><td>24</td><td>15.7° at frame 2</td></tr>
+<tr><td>fencing</td><td>2. slashR</td><td>24</td><td>11.5° at frame 10</td></tr>
+<tr><td>chainsaw</td><td>1. saw</td><td>12</td><td>13.4° at frame 1</td></tr>
+<tr><td>chainsaw</td><td>2. sawdiag</td><td>12</td><td>13.6° at frame 1</td></tr>
+<tr><td>chainsaw</td><td>3. sawrip</td><td>12</td><td>18.7° at frame 1</td></tr>
+<tr><td>viking</td><td>1. slashR</td><td>33</td><td>8.6° at frame 27</td></tr>
+<tr><td>viking</td><td>2. slashL</td><td>33</td><td>23.6° at frame 27</td></tr>
+<tr><td>viking</td><td>3. sthrust</td><td>33</td><td>7.6° at frame 2</td></tr>
+</tbody></table></div></section>
+</div>
