@@ -1799,6 +1799,23 @@ export class Game {
     this._wlast = performance.now() - t0;
   }
 
+  /* (round 49: every enemy look's shader programs, once per page while the round loads. The warm-up queue above only runs in a lull with no
+     enemy alive, and a run's first fights had none: a look met for the first time built its programs mid-fight (10 after the first second
+     in one fight). One body of each look, about 0.3 s of building behind the round load; the programs link in the background. Each material
+     also goes on a plain mesh: a thrown limb or a dropped tool is drawn that way, and so are the plain and flat-shaded pickups) */
+  warmPrograms() {
+    if (this._progWarm || !this.renderer || !this.renderer.compileAsync) return; this._progWarm = true;
+    const hold = new THREE.Scene(), seen = new Set(), box = new THREE.BoxGeometry(0.1, 0.1, 0.1);
+    try {
+      for (const k of Object.keys(MOB_LOOKS)) { const r = makeMobRig(k); if (!r) continue; hold.add(r.root); if (this.gore && this.gore.prewarm) this.gore.prewarm(r); /* (and its limb cut lists, in idle time: the first cut of a fresh page cost 7 ms against 2) */
+        r.root.traverse((o) => { if (!o.isMesh || !o.material) return; for (const m of [].concat(o.material)) if (m && !seen.has(m)) { seen.add(m); if (o.isSkinnedMesh) hold.add(new THREE.Mesh(box, m)); } }); }
+      hold.add(new THREE.Mesh(box, new THREE.MeshStandardMaterial()), new THREE.Mesh(box, new THREE.MeshStandardMaterial({ flatShading: true })));
+      hold.traverse((o) => { o.visible = true; o.frustumCulled = false; });
+      const prev = this.renderer.getRenderTarget(); this.renderer.setRenderTarget(this.composer ? this.composer.readBuffer : null);
+      try { this.renderer.compileAsync(hold, this.camera, this.scene).then(() => hold.clear(), () => hold.clear()); } finally { this.renderer.setRenderTarget(prev); }
+    } catch (e) { /* a failed warm-up only costs the old hitch */ }
+  }
+
   // Zombie Staff: its six zombie bodies and the hell pit are shader programs the game has never used, and compiling them on
   // the first slam froze the game for a moment. Build and compile them now, behind the round banner, once per page.
   warmSummons() {
@@ -1839,7 +1856,7 @@ export class Game {
     this.hemi.intensity = b.hemiI;
     applyBiomeLook(this, b);
     healNormals(this.scene); this._healT = 2; // (again shortly after: some props finish building a moment later)
-    this.queueWarm();
+    this.queueWarm(); this.warmPrograms();
     if (this.loadout.w.includes('zombiestaff') || this.party.peers().some((q) => q.p && (q.p.wp || []).includes('healstaff'))) this.warmSummons(); // the Healing Staff's beam shader is warmed for every seat that can see one
     const p = this.player;
     // A duel's two fighters are the lobby's two named players: the other one's in-game flag may not have reached us yet, and both sides must agree who is first.
