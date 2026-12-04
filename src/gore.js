@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HEAD_SIDE = globalThis.__headSide ?? -5.5; /* (critic review 38: the head parts over 2-3 frames at 5.5 m/s sideways, not by a 0.36 m jump on the frame it is cut) */ /* (critic review 36: -1.1 left the head on the neck to the eye until hit+3; it must be plainly off by hit+2) */ const V = () => new THREE.Vector3();
-const _fsM = new THREE.Matrix4(); const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
+const _fsM = new THREE.Matrix4(), _bd = new Float64Array(16), _po = new Float64Array(16); const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
 /* cut codes: 1 head off, 2/3 right/left arm, 4/5 right/left leg, 6 head burst (gib: the head is gone in chunks, a neck stump; older clients ignore 6) */
 export const GORE_BONES = [null, 'Neck', 'RightArm', 'LeftArm', 'RightUpLeg', 'LeftUpLeg', 'Head'];
 /* Everything cut loose falls at 18 m/s2 (critic review 8: heads and limbs hung at the top of their arcs and drifted down). These bodies stand 2.8 m tall,
@@ -112,11 +112,33 @@ function lump() { /* a torn gobbet: a squashed, dented icosahedron (one shape fo
 
 // Which triangles of a body mesh belong to a limb: worked out once per body type and bone, then reused (the cut itself only poses those vertices).
 const CUTS = new WeakMap();
+
+const RAW = new WeakMap();
+function raw(A) { /* (round 51: an attribute's own numbers, stride = its item size; an interleaved or normalised one is copied out once) */
+  if (!A) return null; if (!A.isInterleavedBufferAttribute && !A.normalized) return A.array; let r = RAW.get(A); if (r) return r;
+  r = new Float32Array(A.count * A.itemSize); for (let i = 0; i < A.count; i++) for (let k = 0; k < A.itemSize; k++) r[i * A.itemSize + k] = A.getComponent(i, k); RAW.set(A, r); return r;
+}
 function bakePart(G, sm, pt, at) { /* (round 48: one piece of a cut limb, skinned where it is now; a function of its own so the prewarm can run it once on each body and the first cut of a fight runs warmed code) */
-  const P = G.attributes.position, UV = G.attributes.uv; const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
-  const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, BM = sm.skeleton.boneMatrices, Bd = sm.bindMatrix.elements, Po = _fsM.multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse).elements; /* (round 47: skinned by hand from the skeleton's own bone matrices, the same sum applyBoneTransform makes, without two 4x4 products per bone per vertex: the first cut of a fight cost 9-12 ms here) */
-  for (let j = 0; j < n; j++) { const i = pt.verts[j]; const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i); const bx = Bd[0] * x0 + Bd[4] * y0 + Bd[8] * z0 + Bd[12], by = Bd[1] * x0 + Bd[5] * y0 + Bd[9] * z0 + Bd[13], bz = Bd[2] * x0 + Bd[6] * y0 + Bd[10] * z0 + Bd[14]; let sx = 0, sy = 0, sz = 0; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w === 0) continue; const o = SI.getComponent(i, k) * 16; sx += w * (BM[o] * bx + BM[o + 4] * by + BM[o + 8] * bz + BM[o + 12]); sy += w * (BM[o + 1] * bx + BM[o + 5] * by + BM[o + 9] * bz + BM[o + 13]); sz += w * (BM[o + 2] * bx + BM[o + 6] * by + BM[o + 10] * bz + BM[o + 14]); } _v.set(Po[0] * sx + Po[4] * sy + Po[8] * sz + Po[12], Po[1] * sx + Po[5] * sy + Po[9] * sz + Po[13], Po[2] * sx + Po[6] * sy + Po[10] * sz + Po[14]).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
-  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
+  /* (round 51: the loop reads the attributes' own typed arrays and plain numbers only, no method calls and no objects. Through getX and getComponent, and with the cut point as a vector, the bake optimised on the load-time bodies was thrown out on the first cut of a fight and ran unoptimised: 5.2 MB of boxed numbers and 4 ms on the kill frame, against 0.11 MB and 0.5 ms warm) */
+  /* (round 51: the normals are skinned with the same sums as the positions, not rebuilt from the triangles afterwards: computeVertexNormals cost 1-3 ms and 0.55 MB on every cut) */
+  const pa = raw(G.attributes.position), ua = raw(G.attributes.uv), na = raw(G.attributes.normal), sia = raw(G.attributes.skinIndex), swa = raw(G.attributes.skinWeight);
+  const vs = pt.verts, n = vs.length, pos = new Float32Array(n * 3), uv = ua ? new Float32Array(n * 2) : null, nor = na ? new Float32Array(n * 3) : null;
+  const BM = sm.skeleton.boneMatrices, Bd = _bd, Po = _po; _bd.set(sm.bindMatrix.elements); _po.set(_fsM.multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse).elements);
+  const ax = at.x, ay = at.y, az = at.z;
+  for (let j = 0; j < n; j++) {
+    const i = vs[j], i3 = i * 3, i4 = i * 4, j3 = j * 3;
+    const x0 = pa[i3], y0 = pa[i3 + 1], z0 = pa[i3 + 2];
+    const bx = Bd[0] * x0 + Bd[4] * y0 + Bd[8] * z0 + Bd[12], by = Bd[1] * x0 + Bd[5] * y0 + Bd[9] * z0 + Bd[13], bz = Bd[2] * x0 + Bd[6] * y0 + Bd[10] * z0 + Bd[14];
+    let u0 = 0, v0 = 0, w0 = 0; if (nor) { const a = na[i3], b = na[i3 + 1], c = na[i3 + 2]; u0 = Bd[0] * a + Bd[4] * b + Bd[8] * c; v0 = Bd[1] * a + Bd[5] * b + Bd[9] * c; w0 = Bd[2] * a + Bd[6] * b + Bd[10] * c; }
+    let sx = 0, sy = 0, sz = 0, qx = 0, qy = 0, qz = 0;
+    for (let k = 0; k < 4; k++) { const w = swa[i4 + k]; if (w === 0) continue; const o = sia[i4 + k] * 16;
+      sx += w * (BM[o] * bx + BM[o + 4] * by + BM[o + 8] * bz + BM[o + 12]); sy += w * (BM[o + 1] * bx + BM[o + 5] * by + BM[o + 9] * bz + BM[o + 13]); sz += w * (BM[o + 2] * bx + BM[o + 6] * by + BM[o + 10] * bz + BM[o + 14]);
+      qx += w * (BM[o] * u0 + BM[o + 4] * v0 + BM[o + 8] * w0); qy += w * (BM[o + 1] * u0 + BM[o + 5] * v0 + BM[o + 9] * w0); qz += w * (BM[o + 2] * u0 + BM[o + 6] * v0 + BM[o + 10] * w0); }
+    pos[j3] = Po[0] * sx + Po[4] * sy + Po[8] * sz + Po[12] - ax; pos[j3 + 1] = Po[1] * sx + Po[5] * sy + Po[9] * sz + Po[13] - ay; pos[j3 + 2] = Po[2] * sx + Po[6] * sy + Po[10] * sz + Po[14] - az;
+    if (uv) { uv[j * 2] = ua[i * 2]; uv[j * 2 + 1] = ua[i * 2 + 1]; }
+    if (nor) { const ox = Po[0] * qx + Po[4] * qy + Po[8] * qz, oy = Po[1] * qx + Po[5] * qy + Po[9] * qz, oz = Po[2] * qx + Po[6] * qy + Po[10] * qz, ol = Math.sqrt(ox * ox + oy * oy + oz * oz) || 1; nor[j3] = ox / ol; nor[j3 + 1] = oy / ol; nor[j3 + 2] = oz / ol; }
+  }
+  const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); if (nor) bg.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); else bg.computeVertexNormals();
   return bg;
 }
 
@@ -174,7 +196,7 @@ export class Gore {
         const prev = R.getRenderTarget(), C = this.g.composer; R.setRenderTarget(C ? C.readBuffer : null);
         try { R.compile(sc, this.g.camera, this.scene); } finally { R.setRenderTarget(prev); } }
       for (let c = 1; c < GORE_BONES.length; c++) { if (c === 6) continue; const bone = rig.b && rig.b.get(GORE_BONES[c]); if (!bone) continue; const set = new Set(); bone.traverse((b) => { if (b.isBone) set.add(b); });
-        rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; const parts = cutList(G, sm.skeleton, set, GORE_BONES[c]); if (parts.length && !this.bakeWarm) { this.bakeWarm = 1; sm.updateMatrixWorld(true); sm.skeleton.update(); bakePart(G, sm, parts[0], _t1.set(0, 0, 0)).dispose(); } }); } /* (round 48: one dry bake, so the first cut of a fight does not run the skinning loop and the normals cold: 5-7 ms against 2-3 ms) */
+        rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; const parts = cutList(G, sm.skeleton, set, GORE_BONES[c]); if (parts.length && !this.bakeWarm) { this.bakeWarm = 1; sm.updateMatrixWorld(true); sm.skeleton.update(); bakePart(G, sm, parts[0], _t1.set(0, 0, 0)).dispose(); } if (parts.length && c === 1 && !this.warmRef) this.warmRef = { G, sm, pt: parts[0] }; }); } /* (round 51: and one head piece kept for keepWarm() below) */ /* (round 48: one dry bake, so the first cut of a fight does not run the skinning loop and the normals cold: 5-7 ms against 2-3 ms) */
     } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } });
   }
 
@@ -202,7 +224,7 @@ export class Gore {
   cutBody(v, code, h, blast) {
     if (v._gore || this.pieces.length >= MAX_PIECES || !GORE_BONES[code]) return;
     const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return; v._gore = code; rig.gore = code; /* (rig.gore: mobrig.js die() drops a body with a leg gone, and slumps one with no head) */
-    rig.root.updateMatrixWorld(true);
+    rig.root.updateMatrixWorld(true); this._kwT = performance.now();
     const at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), out = kid ? kid.getWorldPosition(V()).sub(at).normalize() : V().set(0, 1, 0);
     const H = v.vh || 2;
     // 1) the limb: every triangle mostly skinned to this bone or below it, baked where it is now into a plain mesh
@@ -292,14 +314,20 @@ export class Gore {
   pool(v, at, R, node) {
     if (this.pools.length >= MAX_POOLS) { const o = this.pools.shift(); this.scene.remove(o.m); o.m.material.dispose(); }
     const m = new THREE.Mesh(this.poolG, this.wet.clone()); m.renderOrder = 1; m.receiveShadow = true; m.rotation.y = Math.random() * 6.28; m.scale.setScalar(0.001); this.scene.add(m);
-    this.pools.push({ m, view: v, R, t: 0, x: at.x, z: at.z, node });
+    this.pools.push({ m, view: v, R, t: 0, x: at.x, z: at.z, node, gx: NaN, gz: NaN, gy: 0 });
   }
   ground(x, z) { const w = this.g.world; return w && w.heightAt ? w.heightAt(x, z) : 0; }
   // Ground under something in flight, looked up again only once it has moved 0.3 m sideways or come within 0.6 m of the last height. (fps, round 48: a fresh lookup per drop per frame was the largest source of garbage in a fight.) Landing is always tested against an exact height.
   groundNear(o, x, z, y) { if (o.gc && Math.abs(x - o.gx) + Math.abs(z - o.gz) < 0.3 && y > o.gy + 0.6) return o.gy; o.gc = 1; o.gx = x; o.gz = z; return (o.gy = this.ground(x, z)); }
 
+  keepWarm() { /* (round 51: the engine throws away the optimised bake once it has gone unused for a while: the load-time dry bake was gone by the first kill of a fight, which then ran the bake unoptimised, boxing every number: 3.7-5.2 MB and 4-7 ms on the kill frame against 0.12 MB and 0.7 ms warm. So a frame with no cut runs one dry bake of a head piece when 2 s of clock time have passed since the last bake, real or dry. By the clock, not game time: a page left waiting runs few frames but the engine still ages the code) */
+    const W = this.warmRef; if (!W || this._cutF === (this._fr | 0)) return; const t = performance.now(); if (this._kwT != null && t - this._kwT < 2000) return; this._kwT = t;
+    try { bakePart(W.G, W.sm, W.pt, _t1.set(0, 0, 0)).dispose(); } catch (e) { this.warmRef = null; }
+  }
+
   update(dt) {
     if (this.later && this.later.length && this._cutF !== (this._fr | 0)) { const L = this.later.shift(); if (L[0] && L[0].rig && !L[0]._gore && (this.g.views.dying.includes(L[0]) || L[0].preDie != null)) { this._cutF = this._fr | 0; this.apply0(...L); } }
+    if (this.on()) this.keepWarm();
     this._fr = (this._fr | 0) + 1; /* (a frame's kills come in the player's step, before this one) */
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
     const dlist = this.g.views.dying, dying = { includes: (v) => dlist.includes(v) || !!(v && v.preDie != null && performance.now() - v.preDie < 450) }; /* (a body falling on a blow that should kill it counts, a few frames before its death comes back) */
@@ -314,7 +342,7 @@ export class Gore {
       P.vel.y -= GORE_G * dt; m.position.addScaledVector(P.vel, dt);
       _q.setFromAxisAngle(_w.copy(P.spin).normalize(), P.spin.length() * dt); m.quaternion.premultiply(_q);
       if (P.t < 0.05 && (P.code !== 1 || (P.trail = (P.trail || 0) + 1) <= 3) && Math.random() < 0.6) this.drop(m.position, _t1.copy(P.vel).multiplyScalar(0.3).add(_t2.set((Math.random() - 0.5), Math.random() * 0.6, (Math.random() - 0.5))), P.H);
-      const gy = this.ground(m.position.x, m.position.z) + P.R * 0.9;
+      const gy = this.groundNear(P, m.position.x, m.position.z, m.position.y - P.R * 0.9) + P.R * 0.9; /* (round 51: the same cached lookup the drops use; exact again near the ground) */
       if (m.position.y < gy) { m.position.y = gy;
         if (P.vel.y < -1.5) { P.vel.y *= -0.25; P.vel.x *= 0.5; P.vel.z *= 0.5; P.spin.multiplyScalar(0.4); this.splat(m.position.x, gy - P.R * 0.9, m.position.z, P.H * 0.05); }
         else { P.rest = true; /* lies flat-ish where it stopped */ this.splat(m.position.x, gy - P.R * 0.9, m.position.z, P.H * 0.07); } } }
@@ -352,7 +380,7 @@ export class Gore {
       if (P.t < 1.6 && P.node && P.node.parent) { P.node.getWorldPosition(_v); P.x = _v.x; P.z = _v.z; } /* (the pool gathers under the stump as the body falls, not where it stood) */
       const alive = dying.includes(P.view), grow = 1 - Math.pow(1 - Math.min(1, P.t / 1.6), 2);
       if (!alive) P.fade = (P.fade || 0) + dt; const f = P.fade ? Math.max(0, 1 - P.fade / 2.5) : 1;
-      m.scale.set(P.R * grow, 1, P.R * grow * 0.85); m.position.set(P.x, this.ground(P.x, P.z) + 0.01, P.z); m.material.opacity = 0.95 * f;
+      m.scale.set(P.R * grow, 1, P.R * grow * 0.85); if (P.gx !== P.x || P.gz !== P.z) { P.gx = P.x; P.gz = P.z; P.gy = this.ground(P.x, P.z); } m.position.set(P.x, P.gy + 0.01, P.z); /* (round 51: the ground under a pool looked up again only when the pool moves; it stops moving at 1.6 s) */ m.material.opacity = 0.95 * f;
       if (f <= 0) { this.scene.remove(m); m.material.dispose(); this.pools.splice(i, 1); } }
   }
   off() { /* Gore switched off mid-run: every cut body is whole again and all the blood is gone, at once */

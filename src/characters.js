@@ -285,30 +285,31 @@ function basis(f, p) {
 }
 
 // Two-bone IK: rotate upper and lower so `end` reaches `target`, bending toward `pole`.
+const _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikC = new THREE.Vector3(), _ikT = new THREE.Vector3(), _ikD = new THREE.Vector3(), _ikP = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikU = new THREE.Vector3(), _ikW = new THREE.Vector3(), _ikQ = new THREE.Quaternion(), _ikR = new THREE.Quaternion(); /* (round 51: scratch for twoBoneIK, which made about 15 vectors and quaternions on every call, several calls a frame) */
 function twoBoneIK(upper, lower, end, target, pole) {
-  const a = upper.getWorldPosition(new THREE.Vector3());
-  const b = lower.getWorldPosition(new THREE.Vector3());
-  const c = end.getWorldPosition(new THREE.Vector3());
+  const a = upper.getWorldPosition(_ikA);
+  const b = lower.getWorldPosition(_ikB);
+  const c = end.getWorldPosition(_ikC);
   const lab = a.distanceTo(b), lbc = b.distanceTo(c);
-  const t = target.clone();
+  const t = _ikT.copy(target);
   let dist = a.distanceTo(t);
   const maxR = (lab + lbc) * 0.999;
   if (dist > maxR) { t.sub(a).setLength(maxR).add(a); dist = maxR; }
   dist = Math.max(dist, Math.abs(lab - lbc) + 1e-3);
-  const d = t.clone().sub(a).normalize();
-  const pv = pole.clone().sub(a); pv.sub(d.clone().multiplyScalar(pv.dot(d))).normalize();
+  const d = _ikD.copy(t).sub(a).normalize();
+  const pv = _ikP.copy(pole).sub(a); pv.sub(_ikU.copy(d).multiplyScalar(pv.dot(d))).normalize();
   const cosA = THREE.MathUtils.clamp((lab * lab + dist * dist - lbc * lbc) / (2 * lab * dist), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
-  const e = a.clone().addScaledVector(d, cosA * lab).addScaledVector(pv, sinA * lab);
+  const e = _ikE.copy(a).addScaledVector(d, cosA * lab).addScaledVector(pv, sinA * lab);
   // Upper bone.
-  _q.setFromUnitVectors(b.clone().sub(a).normalize(), e.clone().sub(a).normalize());
-  const uq = upper.getWorldQuaternion(new THREE.Quaternion());
-  setWorldQuat(upper, _q.clone().multiply(uq));
+  _q.setFromUnitVectors(_ikU.copy(b).sub(a).normalize(), _ikW.copy(e).sub(a).normalize());
+  const uq = upper.getWorldQuaternion(_ikQ);
+  setWorldQuat(upper, _ikR.copy(_q).multiply(uq));
   // Lower bone.
-  const b2 = lower.getWorldPosition(new THREE.Vector3()), c2 = end.getWorldPosition(new THREE.Vector3());
-  const lq = lower.getWorldQuaternion(new THREE.Quaternion());
-  _q.setFromUnitVectors(c2.sub(b2).normalize(), t.clone().sub(b2).normalize());
-  setWorldQuat(lower, _q.clone().multiply(lq));
+  const b2 = lower.getWorldPosition(_ikB), c2 = end.getWorldPosition(_ikC);
+  const lq = lower.getWorldQuaternion(_ikQ);
+  _q.setFromUnitVectors(c2.sub(b2).normalize(), _ikU.copy(t).sub(b2).normalize());
+  setWorldQuat(lower, _ikR.copy(_q).multiply(lq));
 }
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];
@@ -837,7 +838,7 @@ export class CharacterRig {
               const gz = V(-G[3], G[4], G[5]).normalize(), gx = V(-G[6], G[7], G[8]); gx.addScaledVector(gz, -gx.dot(gz)).normalize();
               const qg = aimQ.clone().multiply(new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(gx, new THREE.Vector3().crossVectors(gz, gx), gz))); gq.slerp(qg, s);
               const pk = this._parryK || 0; if (Math.abs(pk) > 0.005) { gq.premultiply(new THREE.Quaternion().setFromAxisAngle(V(0, 0, 1).applyQuaternion(aimQ), 0.21 * pk)); gp.add(V(-0.12 * pk, 0.016 * pk, -0.025 * pk).multiplyScalar(K).applyQuaternion(aimQ)); } /* (6 degrees and about 3% of the view toward the right, critic review 11) */ /* a parry knocks your blade back about 7 degrees and two fingers toward you (it was 17 degrees and a hand's width: with the guard fully up the sword swelled across the right of the view, critic review 9) */ }
-            { const pt = st.parry, lw = this.firstPerson && pt != null && pt > 0.1 && pt < 0.95 && !(melee > 0) ? THREE.MathUtils.smoothstep(pt, 0.08, 0.55) * (1 - THREE.MathUtils.smoothstep(pt, 0.8, 0.95)) : 0; if (lw > 0.001) { gp.add(V(-0.22 * lw, (globalThis.__lwY ?? 0) * lw /* (critic review 48: no drop after a parry; at -0.15 only the guard and a stub of the blade showed from P+21 to P+48, now 43% of it) */, 0.05 * lw).multiplyScalar(K).applyQuaternion(aimQ)); gq.slerp(aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...(globalThis.__lwE || [1.3, 0.4, 0.3]), 'YXZ'))), lw); } } /* (critic review 47: half as far down, 0.15 m, so some of the blade stays in view from P to P+48) */ /* (critic review 23: after a perfect parry your weapon drops low and to the right, point down and away, so it never crosses his head or shoulders while he reels) */
+            { const pt = st.parry, lw = this.firstPerson && pt != null && pt > 0.1 && pt < 0.95 && !(melee > 0) ? THREE.MathUtils.smoothstep(pt, 0.08, 0.55) * (1 - THREE.MathUtils.smoothstep(pt, 0.8, 0.95)) : 0; if (lw > 0.001) { gp.add(V(-0.22 * lw, (globalThis.__lwY ?? 0) * lw /* (critic review 48: no drop after a parry; at -0.15 only the guard and a stub of the blade showed from P+21 to P+48, now 43% of it) */, 0.05 * lw).multiplyScalar(K).applyQuaternion(aimQ)); gq.slerp(aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(...(globalThis.__lwE || [0, 0.3, -2.5]) /* (round 50: turned about the line of sight, point down and to the left across his legs: the old turn, point down and away, hid the blade behind your fist from P+21 and swung it through the line of sight on the way) */, 'YXZ'))), lw); } } /* (critic review 47: half as far down, 0.15 m, so some of the blade stays in view from P to P+48) */ /* (critic review 23: after a perfect parry your weapon drops low and to the right, point down and away, so it never crosses his head or shoulders while he reels) */
             if (st.sprint) { gq = aimQ.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.3, 0.2, 0.5, 'YXZ'))); if (ng) gq.multiply(_edgeFP); }
             }
           }

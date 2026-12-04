@@ -257,7 +257,7 @@ export class MobView {
     if (this._holdF > 0) { if (--this._holdF === 0 && this._react) { const r = this._react; this._react = null; r(); } return; } /* (critic review 14: struck, the body is held exactly as it was, pose and place, for the blow's frame and the next; then it reacts) */
     /* A blow that should have killed it (game.js damage sets preDie): the fall starts at once, here, and carries on from the dying list
        when the death comes back from the sim a few frames later. If no death comes within 0.45 s it was not a kill: back on its feet. */
-    if (this.preDie != null && this.rig) { if (this.preDieN > 0) this.preDieN--; /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
+    if (this.preDie != null && this.rig) { if (this.preDieN > 0 && !this._gore) this.preDieN--; /* (round 50: not once it has been cut: a body with its head off stood up to 12 frames waiting its turn) */ /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
     /* Hit stop: the instant a blow lands, the struck body stops dead for a heartbeat (the same beat the player's own
        swing hangs for, player.js hitStop), so blade and body read as one collision instead of passing through
        each other. Everything freezes together: stride, swing, the capture, the drift toward the host's position. */
@@ -308,6 +308,7 @@ export class MobView {
         st.pitch = THREE.MathUtils.clamp(Math.atan2(-vy, Math.max(speed, 1.5)) * 0.8 + 0.12, -0.7, 1.0);
       }
       { const G = this.game, P = G && G.player; this.rig.guardRay = G && G.fpNow && P && P.blocking && d < 4 && !(P.weapon && P.weapon.shield) && G.guardRayNow ? G.guardRayNow() : null; } /* (a player guarding in first person: mobrig.js steers the last frames of a swing toward the guard) */
+      if (st.openStart && camera) this.rig._opCam = camera; /* (round 51: the rig works out which way across the view its parry reel goes) */
       if (seen) this.rig.update(st, dt, far);
       /* off the lens (critic review 11): through your eyes no enemy's head comes within 0.95 m of the camera (one had filled 68-100% of the view
          across, his head over your bat). The body is set back along the ground, in the picture only, by however much its head is too near */

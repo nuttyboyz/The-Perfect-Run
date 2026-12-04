@@ -117,7 +117,7 @@ export class World {
         h = h + (f.h - h) * s;
       }
     }
-    for (const c of this.carves) h = c(x, z, h);
+    const CV = this.carves; for (let i = 0; i < CV.length; i++) h = CV[i](x, z, h); /* (round 51: no iterator) */
     return h;
   }
 
