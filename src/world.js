@@ -108,8 +108,9 @@ export class World {
 
   heightAt(x, z) {
     let h = this.rawHeight(x, z);
-    for (const f of this.flats || []) {
-      const d = Math.hypot(x - f.x, z - f.z);
+    const FL = this.flats; /* (fps, round 48: no empty array made on every call, and no iterator; this runs for every blood drop every frame) */
+    if (FL) for (let i = 0; i < FL.length; i++) {
+      const f = FL[i], dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz);
       if (d < f.r + f.blend) {
         const t = d <= f.r ? 1 : 1 - (d - f.r) / f.blend;
         const s = t * t * (3 - 2 * t);

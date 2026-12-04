@@ -59,6 +59,18 @@ import { Ach } from './achievements.js';
 import { ChestFx } from './chest.js';
 import { MutatorFx } from './mufx.js';
 import { MU, MU_MASK, muList, muOn, JACKPOT, PINATA, NECRO, LOWGRAV, BIG_HEAD, JACKPOT_EVERY, BULLET_TIME, DRUNK, DRUNK_DMG } from './mutators.js';
+/* fps, critic review 47 (round 48): three.js Skeleton.update multiplies each bone into a shared Matrix4 and copies it out; in this Chrome that wrote a fresh
+   heap number for every element, about 10 MB of garbage a second in a fight (two passes a frame: the view and the shadows). The same product, written straight
+   into the bone array from plain locals, makes none; the numbers are identical. */
+{ const P = THREE.Skeleton.prototype; P.update = function () { const B = this.bones, I = this.boneInverses, M = this.boneMatrices; for (let i = 0, n = B.length; i < n; i++) { const b = I[i].elements, o = i * 16; if (!B[i]) { for (let k = 0; k < 16; k++) M[o + k] = b[k]; continue; } const a = B[i].matrixWorld.elements;
+  const a11 = a[0], a12 = a[4], a13 = a[8], a14 = a[12], a21 = a[1], a22 = a[5], a23 = a[9], a24 = a[13], a31 = a[2], a32 = a[6], a33 = a[10], a34 = a[14], a41 = a[3], a42 = a[7], a43 = a[11], a44 = a[15];
+  for (let c = 0; c < 16; c += 4) { const b1 = b[c], b2 = b[c + 1], b3 = b[c + 2], b4 = b[c + 3]; M[o + c] = a11 * b1 + a12 * b2 + a13 * b3 + a14 * b4; M[o + c + 1] = a21 * b1 + a22 * b2 + a23 * b3 + a24 * b4; M[o + c + 2] = a31 * b1 + a32 * b2 + a33 * b3 + a34 * b4; M[o + c + 3] = a41 * b1 + a42 * b2 + a43 * b3 + a44 * b4; } }
+  if (this.boneTexture !== null) this.boneTexture.needsUpdate = true; }; }
+/* (and a see-through, two-sided flat sheet (health bars, ground decals, blood planes) was drawn back face then front face, its material flagged for a new shader
+   each time: twice a frame per sheet, a fresh program key string each. A flat sheet cannot cover itself, so one pass draws it the same.) */
+const FLAT = { PlaneGeometry: 1, CircleGeometry: 1, RingGeometry: 1 }, onePass = (o) => { const m = o.material, geo = o.geometry; if (o.isMesh && m && !Array.isArray(m) && m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass && geo && FLAT[geo.type]) m.forceSinglePass = true; };
+THREE.Mesh.prototype.onBeforeRender = function () { onePass(this); };
+const onePassAll = (sc) => { if (sc && sc.traverse) sc.traverse(onePass); }; /* (and before any shader warm-up, so the one-pass shaders are the ones built ahead: built first at a sheet's first draw it cost 200 ms) */
 
 const QUALITY = { low: 0, medium: 1, high: 2 };
 // Shared by both couch seats so they always run at the same speed.
@@ -162,6 +174,7 @@ export class Game {
     installBake(); // the map's own shadows are worked out once per stage (bake.js)
     if (ART) installArt();
     const r = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.q >= 1, powerPreference: 'high-performance' });
+    { const c0 = r.compile.bind(r); r.compile = (sc, ...a) => { onePassAll(sc); return c0(sc, ...a); }; if (r.compileAsync) { const c1 = r.compileAsync.bind(r); r.compileAsync = (sc, ...a) => { onePassAll(sc); return c1(sc, ...a); }; } }
     r.setPixelRatio(Math.min(window.devicePixelRatio, this.q === 2 ? 1.75 : this.q === 1 ? 1.25 : 0.85));
     r.setSize(this.vw(), this.vh(), false); // false: CSS keeps the canvas at 100%, so it fills any later window size
     r.outputColorSpace = THREE.SRGBColorSpace;

@@ -2219,7 +2219,7 @@ export class MobRig {
     piv.rotation.y = this.rotY0 * (1 - blendIn) + ry * blendIn;
     if (this.wings) this.animWings(dt, { vy: 0 });
     const LIE = 0.6; /* (critic review 18: gone by 2.2 s after landing: it lies 0.6 s and takes 0.9 s to sink) */ /* (Nutty 2026-11-30: two seconds on the floor, then gone. Critic review 13: gone within 2.3 s of settling and sinking no faster than 0.3 m/s; so it lies 1 s and takes 1.2 s to go under: about 2 s on the floor in all) */ /* seconds the body lies where it fell before the ground takes it */
-    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(1.3, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
+    const lift = dmc ? 0 : 0.1 * this.h * Math.min(1, Math.abs(piv.rotation.x) / 1.2 + Math.abs(piv.rotation.z) / 1.2), sinkT = this._sinkT ?? ((dmc ? Math.min(1.3, (dmc.dur / dmc.sp) + 0.25) : 1.1) + LIE); this._sinkAt = sinkT; /* (read by the side-view test: when this body starts to go under) */ /* (_sinkT: views.js sends a body lying at the player's feet down sooner) */
     /* the whole fall turned round the upright toward the way the body is sent (aimFall), and the body carried that way: it leaves with the blow
        (0.55 m or more, eased out at 4.5/s: 2.5 m/s at first) and never back toward the killer; a body killed at a run keeps sliding the same way */
     const yw = (this.dYaw || 0) * ss(t, 0, this.dQuick ? 0.16 : 0.3), cy = Math.cos(yw), sy = Math.sin(yw);
@@ -2308,7 +2308,7 @@ export class MobRig {
       if (this.dQuick && !dmc) { const wb = ss(tf, T * 0.5, T + 0.35); if (wb > 0.01) { const V = DIE_POSE[this.dPose], hp = b.get('Hips'), s2 = b.get('Spine2'); this.root.updateMatrixWorld(true);
         const tr = s2 && hp ? s2.getWorldPosition(_dsv[0]).sub(hp.getWorldPosition(_dsv[1])).normalize() : null;
         /* the turn about the upright (within 70 degrees) that leaves the angle between a and b nearest want */
-        const best = (a, bv, want) => { let bp = 0, be = 1e9; for (let i = 0; i < 57; i++) { const p = LEGT[i * 3], c = LEGT[i * 3 + 1], sn = LEGT[i * 3 + 2], x = bv.x * c + bv.z * sn, z = -bv.x * sn + bv.z * c, l = Math.hypot(x, bv.y, z) || 1, an = Math.acos(clamp((a.x * x + a.y * bv.y + a.z * z) / l, -1, 1)), e = Math.abs(an - want) + Math.abs(p) * 0.02; if (e < be) { be = e; bp = p; } } return bp; };
+        const best = (a, bv, want) => { let bp = 0, be = 1e9; for (let i = 0; i < 57; i++) { const p = LEGT[i * 3], c = LEGT[i * 3 + 1], sn = LEGT[i * 3 + 2], x = bv.x * c + bv.z * sn, z = -bv.x * sn + bv.z * c, l = Math.sqrt(x * x + bv.y * bv.y + z * z) || 1, an = Math.acos(clamp((a.x * x + a.y * bv.y + a.z * z) / l, -1, 1)), e = Math.abs(an - want) + Math.abs(p) * 0.02; if (e < be) { be = e; bp = p; } } return bp; };
         for (const [sd, vi] of [['Left', 7], ['Right', 8]]) { const ul = b.get(sd + 'UpLeg'), ll = b.get(sd + 'Leg'), ft = b.get(sd + 'Foot'); if (!tr || !ul || !ll || !ft) continue;
           const lk = this._legK || (this._legK = {}), done = tf > T + 0.7 && lk[sd + 'h'] != null; /* (once it lies still the two turns are kept, not searched for again) */
           let ph = done ? lk[sd + 'h'] : best(tr, ll.getWorldPosition(_dsv[2]).sub(ul.getWorldPosition(_dsv[3])), Math.PI - (0.5 + 0.2 * V[vi])); lk[sd + 'h'] = ph; rotVec(ul, 0, ph * wb, 0); chain(ul, ll, ft); /* (trunk to thigh: 29-40 degrees short of straight) */
