@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const HEAD_SIDE = globalThis.__headSide ?? -5.5; /* (critic review 38: the head parts over 2-3 frames at 5.5 m/s sideways, not by a 0.36 m jump on the frame it is cut) */ /* (critic review 36: -1.1 left the head on the neck to the eye until hit+3; it must be plainly off by hit+2) */ const V = () => new THREE.Vector3();
-const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
+const _fsM = new THREE.Matrix4(); const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
 /* cut codes: 1 head off, 2/3 right/left arm, 4/5 right/left leg, 6 head burst (gib: the head is gone in chunks, a neck stump; older clients ignore 6) */
 export const GORE_BONES = [null, 'Neck', 'RightArm', 'LeftArm', 'RightUpLeg', 'LeftUpLeg', 'Head'];
 /* Everything cut loose falls at 18 m/s2 (critic review 8: heads and limbs hung at the top of their arcs and drifted down). These bodies stand 2.8 m tall,
@@ -156,7 +156,7 @@ export class Gore {
        and geometry, and only the first look of each kind used to be warmed: the first head cut of any other look compiled 1-5 programs, 300 ms
        the first time, headshot check 2026-11-30) */
     const key = rig.kind && rig.kind + ':' + (rig.full || rig.bodies || []).map((gq) => gq.uuid || (gq.geometry && gq.geometry.uuid)).join(','); if (!key || (this.warm || (this.warm = new Set())).has(key)) return; this.warm.add(key);
-    const idle = window.requestIdleCallback || ((f) => setTimeout(f, 200));
+    const idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 200); /* (round 47: with a deadline: in a busy fight the page is never idle, and the first cut of a fresh body did this work itself, 12 ms of cutting plus 13 ms of upload) */
     idle(() => { try {
       const R = this.g.renderer, sc = new THREE.Scene(), gg = this.capG;
       if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone, this.stumpM]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
@@ -204,7 +204,8 @@ export class Gore {
       const P = G.attributes.position, UV = G.attributes.uv, mats = Array.isArray(sm.material) ? sm.material : [sm.material];
       sm.updateMatrixWorld(true); sm.skeleton.update(); const g0 = sm.geometry; sm.geometry = G; /* (applyBoneTransform reads the skin weights of sm.geometry: a body far away wears a lighter LOD mesh, whose vertices do not match the full mesh cut here) */
       try { for (const pt of parts) { const n = pt.verts.length, pos = new Float32Array(n * 3), uv = UV ? new Float32Array(n * 2) : null;
-        for (let j = 0; j < n; j++) { const i = pt.verts[j]; _v.fromBufferAttribute(P, i); sm.applyBoneTransform(i, _v); _v.applyMatrix4(sm.matrixWorld).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
+        const SI = G.attributes.skinIndex, SW = G.attributes.skinWeight, BM = sm.skeleton.boneMatrices, Bd = sm.bindMatrix.elements, Po = _fsM.multiplyMatrices(sm.matrixWorld, sm.bindMatrixInverse).elements; /* (round 47: skinned by hand from the skeleton's own bone matrices, the same sum applyBoneTransform makes, without two 4x4 products per bone per vertex: the first cut of a fight cost 9-12 ms here) */
+        for (let j = 0; j < n; j++) { const i = pt.verts[j]; const x0 = P.getX(i), y0 = P.getY(i), z0 = P.getZ(i); const bx = Bd[0] * x0 + Bd[4] * y0 + Bd[8] * z0 + Bd[12], by = Bd[1] * x0 + Bd[5] * y0 + Bd[9] * z0 + Bd[13], bz = Bd[2] * x0 + Bd[6] * y0 + Bd[10] * z0 + Bd[14]; let sx = 0, sy = 0, sz = 0; for (let k = 0; k < 4; k++) { const w = SW.getComponent(i, k); if (w === 0) continue; const o = SI.getComponent(i, k) * 16; sx += w * (BM[o] * bx + BM[o + 4] * by + BM[o + 8] * bz + BM[o + 12]); sy += w * (BM[o + 1] * bx + BM[o + 5] * by + BM[o + 9] * bz + BM[o + 13]); sz += w * (BM[o + 2] * bx + BM[o + 6] * by + BM[o + 10] * bz + BM[o + 14]); } _v.set(Po[0] * sx + Po[4] * sy + Po[8] * sz + Po[12], Po[1] * sx + Po[5] * sy + Po[9] * sz + Po[13], Po[2] * sx + Po[6] * sy + Po[10] * sz + Po[14]).sub(at); pos[j * 3] = _v.x; pos[j * 3 + 1] = _v.y; pos[j * 3 + 2] = _v.z; if (uv) { uv[j * 2] = UV.getX(i); uv[j * 2 + 1] = UV.getY(i); } }
         const bg = new THREE.BufferGeometry(); bg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); if (uv) bg.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); bg.setIndex(new THREE.BufferAttribute(pt.tris, 1)); bg.computeVertexNormals();
         const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = false; /* (no shadow: a shadow pass would need yet another unskinned depth shader built mid-fight) */ piece.add(m); } } finally { sm.geometry = g0; }
     });
