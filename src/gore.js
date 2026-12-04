@@ -271,7 +271,7 @@ export class Gore {
     const g = new THREE.Group(); g.scale.setScalar(r);
     const a = new THREE.Mesh(this.capG, dark ? this.stumpM : this.flesh); a.scale.setScalar(1.15); if (dark) a.scale.z = 0.45; g.add(a);
     const b = new THREE.Mesh(this.coreG, this.core); b.scale.setScalar(0.7); b.position.z = 0.02; g.add(b);
-    const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.06; g.add(c);
+    if (!dark) { const c = new THREE.Mesh(this.boneG, this.bone); c.position.z = 0.06; g.add(c); } else { b.scale.setScalar(0.5); a.position.z = -0.25; b.position.z = -0.2; } /* (critic review 40: no white ring and nothing standing proud on the body's stump; it sits down inside the neck) */
     return g;
   }
   /* a puff of red mist where a head burst or a limb came off: soft, gone in a third of a second, drifting the way the blow went */
