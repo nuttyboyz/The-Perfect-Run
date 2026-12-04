@@ -223,7 +223,7 @@ export class Gore {
   apply0(v, code, h, f) { try { if (code === 6) this.burst(v, h); else this.cutBody(v, code, h, f); } catch (e) { console.warn('gore', e); } } /* (gore can never take the game down) */
   cutBody(v, code, h, blast) {
     if (v._gore || this.pieces.length >= MAX_PIECES || !GORE_BONES[code]) return;
-    const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return; v._gore = code; rig.gore = code; /* (rig.gore: mobrig.js die() drops a body with a leg gone, and slumps one with no head) */
+    const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return; v._gore = code; rig.gore = code; this.killCut(v); /* (rig.gore: mobrig.js die() drops a body with a leg gone, and slumps one with no head) */
     rig.root.updateMatrixWorld(true); this._kwT = performance.now();
     const at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), out = kid ? kid.getWorldPosition(V()).sub(at).normalize() : V().set(0, 1, 0);
     const H = v.vh || 2;
@@ -264,7 +264,7 @@ export class Gore {
      blood the way the blow went, and the neck is left as a stump that pumps as the body slumps. */
   burst(v, h) {
     if (v._gore) return;
-    const rig = v.rig, bone = rig.b.get('Head'); if (!bone || !bone.parent) return; v._gore = 6; rig.gore = 6;
+    const rig = v.rig, bone = rig.b.get('Head'); if (!bone || !bone.parent) return; v._gore = 6; rig.gore = 6; this.killCut(v);
     rig.root.updateMatrixWorld(true);
     const H = v.vh || 2, at = bone.getWorldPosition(V()), kid = bone.children.find((c) => c.isBone), mid = at.clone().addScaledVector(_up, -H * 0.03); /* (critic review 32: the burst comes from the neck, below the cap, not from the middle of the head) */
     const out = bone.parent.getWorldPosition(_t2); out.subVectors(at, out).normalize(); const o = out.clone();
@@ -320,6 +320,7 @@ export class Gore {
   // Ground under something in flight, looked up again only once it has moved 0.3 m sideways or come within 0.6 m of the last height. (fps, round 48: a fresh lookup per drop per frame was the largest source of garbage in a fight.) Landing is always tested against an exact height.
   groundNear(o, x, z, y) { if (o.gc && Math.abs(x - o.gx) + Math.abs(z - o.gz) < 0.3 && y > o.gy + 0.6) return o.gy; o.gc = 1; o.gx = x; o.gz = z; return (o.gy = this.ground(x, z)); }
 
+  killCut(v) { const S = this.g.sim, m = S && S.mobs && S.mobs.get(v.id); if (m && m.hp > 0 && S.killMob) { m.hp = 0; S.killMob(m, m.lastHit || ''); } } /* (round 52: a body is only cut on a blow the hit judged lethal; when the sim still had it alive, it stood back up headless. Cut means dead, in the sim too) */
   keepWarm() { /* (round 51: the engine throws away the optimised bake once it has gone unused for a while: the load-time dry bake was gone by the first kill of a fight, which then ran the bake unoptimised, boxing every number: 3.7-5.2 MB and 4-7 ms on the kill frame against 0.12 MB and 0.7 ms warm. So a frame with no cut runs one dry bake of a head piece when 2 s of clock time have passed since the last bake, real or dry. By the clock, not game time: a page left waiting runs few frames but the engine still ages the code) */
     const W = this.warmRef; if (!W || this._cutF === (this._fr | 0)) return; const t = performance.now(); if (this._kwT != null && t - this._kwT < 2000) return; this._kwT = t;
     try { bakePart(W.G, W.sm, W.pt, _t1.set(0, 0, 0)).dispose(); } catch (e) { this.warmRef = null; }
@@ -330,7 +331,7 @@ export class Gore {
     if (this.on()) this.keepWarm();
     this._fr = (this._fr | 0) + 1; /* (a frame's kills come in the player's step, before this one) */
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
-    const dlist = this.g.views.dying, dying = { includes: (v) => dlist.includes(v) || !!(v && v.preDie != null && performance.now() - v.preDie < 450) }; /* (a body falling on a blow that should kill it counts, a few frames before its death comes back) */
+    const dlist = this.g.views.dying, dying = { includes: (v) => dlist.includes(v) || !!(v && v.preDie != null && (v.preDieT || 0) < 0.45) }; /* (a body falling on a blow that should kill it counts, a few frames before its death comes back) */
     for (let i = this.cuts.length - 1; i >= 0; i--) if (!dying.includes(this.cuts[i].view)) this.cuts.splice(i, 1);
     const now = this.g.now;
     // pieces: ballistic, tumbling, bouncing once or twice, then lying still; gone when their body is gone
