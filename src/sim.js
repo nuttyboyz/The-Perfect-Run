@@ -1246,8 +1246,8 @@ export class HostSim {
      back past 3 m; every other body is held hard at the ring (4.4 m), with any inward speed taken off, so it waits there instead of creeping in. */
   _ringClamp(P0, list) {
     if (!P0 || globalThis.__noRing) return; const R = globalThis.__ringR ?? 4.4, E = this._eng || (this._eng = new Set());
-    for (const id of [...E]) { const m = this.mobs.get(id); if (!m || m.hp <= 0 || Math.hypot(m.x - P0.x, m.z - P0.z) > 3.0) E.delete(id); }
-    const near = []; for (const m of list) { if (!m || !this.mobs.has(m.id) || m.base.fly || (m.base.radius || 0.4) >= 1 || m.hp <= 0) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); }
+    for (const id of [...E]) { const m = this.mobs.get(id); if (!m || Math.hypot(m.x - P0.x, m.z - P0.z) > 3.0) E.delete(id); } /* (round 46: a body is out when it leaves the list; hp can be 0 on a live one: spawned that way, it dies on its first hit) */
+    const near = []; for (const m of list) { if (!m || !this.mobs.has(m.id) || m.base.fly || (m.base.radius || 0.4) >= 1) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); }
     near.sort((a, b) => a[0] - b[0]); for (const [, m] of near) { if (E.size >= 2) break; E.add(m.id); }
     for (const [d, m] of near) { if (E.has(m.id) || d < 1e-3) continue; const ux = (m.x - P0.x) / d, uz = (m.z - P0.z) / d; m.x = P0.x + ux * R; m.z = P0.z + uz * R; for (const [vx, vz] of [['vx', 'vz'], ['kx', 'kz']]) { if (typeof m[vx] === 'number') { const vin = m[vx] * ux + m[vz] * uz; if (vin < 0) { m[vx] -= vin * ux; m[vz] -= vin * uz; } } } }
     this._ringLog = near.length > 2 ? { n: near.length, engaged: [...E], third: near[2] ? +near[2][0].toFixed(2) : null } : null;
