@@ -195,7 +195,10 @@ export class Gore {
   }
   started(v, id) { id = String(id); const P = this.pend.get(id); if (P) { this.pend.delete(id); if (this.g.now - P.t < 3) this.apply(v, P.c, P.h, P.f); } }
 
-  apply(v, code, h, f) { try { if (code === 6) this.burst(v, h); else this.cutBody(v, code, h, f); } catch (e) { console.warn('gore', e); } } /* (gore can never take the game down) */
+  /* (round 49: one cut a frame. A sweep that kills three at once cut all three in its own frame, 7 ms each the first time plus the upload of every piece:
+     the first kill of a fresh page ran 35-46 ms. The others wait their turn, a frame each, in the pose they fell in) */
+  apply(v, code, h, f) { if (this._cutF === (this._fr | 0)) { (this.later || (this.later = [])).push([v, code, h, f]); return; } this._cutF = this._fr | 0; this.apply0(v, code, h, f); }
+  apply0(v, code, h, f) { try { if (code === 6) this.burst(v, h); else this.cutBody(v, code, h, f); } catch (e) { console.warn('gore', e); } } /* (gore can never take the game down) */
   cutBody(v, code, h, blast) {
     if (v._gore || this.pieces.length >= MAX_PIECES || !GORE_BONES[code]) return;
     const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return; v._gore = code; rig.gore = code; /* (rig.gore: mobrig.js die() drops a body with a leg gone, and slumps one with no head) */
@@ -296,6 +299,8 @@ export class Gore {
   groundNear(o, x, z, y) { if (o.gc && Math.abs(x - o.gx) + Math.abs(z - o.gz) < 0.3 && y > o.gy + 0.6) return o.gy; o.gc = 1; o.gx = x; o.gz = z; return (o.gy = this.ground(x, z)); }
 
   update(dt) {
+    if (this.later && this.later.length && this._cutF !== (this._fr | 0)) { const L = this.later.shift(); if (L[0] && L[0].rig && !L[0]._gore && (this.g.views.dying.includes(L[0]) || L[0].preDie != null)) { this._cutF = this._fr | 0; this.apply0(...L); } }
+    this._fr = (this._fr | 0) + 1; /* (a frame's kills come in the player's step, before this one) */
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */
     const dlist = this.g.views.dying, dying = { includes: (v) => dlist.includes(v) || !!(v && v.preDie != null && performance.now() - v.preDie < 450) }; /* (a body falling on a blow that should kill it counts, a few frames before its death comes back) */
     for (let i = this.cuts.length - 1; i >= 0; i--) if (!dying.includes(this.cuts[i].view)) this.cuts.splice(i, 1);
