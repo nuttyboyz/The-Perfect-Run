@@ -285,30 +285,31 @@ function basis(f, p) {
 }
 
 // Two-bone IK: rotate upper and lower so `end` reaches `target`, bending toward `pole`.
+const _ikA = new THREE.Vector3(), _ikB = new THREE.Vector3(), _ikC = new THREE.Vector3(), _ikT = new THREE.Vector3(), _ikD = new THREE.Vector3(), _ikP = new THREE.Vector3(), _ikE = new THREE.Vector3(), _ikU = new THREE.Vector3(), _ikW = new THREE.Vector3(), _ikQ = new THREE.Quaternion(), _ikR = new THREE.Quaternion(); /* (round 51: scratch for twoBoneIK, which made about 15 vectors and quaternions on every call, several calls a frame) */
 function twoBoneIK(upper, lower, end, target, pole) {
-  const a = upper.getWorldPosition(new THREE.Vector3());
-  const b = lower.getWorldPosition(new THREE.Vector3());
-  const c = end.getWorldPosition(new THREE.Vector3());
+  const a = upper.getWorldPosition(_ikA);
+  const b = lower.getWorldPosition(_ikB);
+  const c = end.getWorldPosition(_ikC);
   const lab = a.distanceTo(b), lbc = b.distanceTo(c);
-  const t = target.clone();
+  const t = _ikT.copy(target);
   let dist = a.distanceTo(t);
   const maxR = (lab + lbc) * 0.999;
   if (dist > maxR) { t.sub(a).setLength(maxR).add(a); dist = maxR; }
   dist = Math.max(dist, Math.abs(lab - lbc) + 1e-3);
-  const d = t.clone().sub(a).normalize();
-  const pv = pole.clone().sub(a); pv.sub(d.clone().multiplyScalar(pv.dot(d))).normalize();
+  const d = _ikD.copy(t).sub(a).normalize();
+  const pv = _ikP.copy(pole).sub(a); pv.sub(_ikU.copy(d).multiplyScalar(pv.dot(d))).normalize();
   const cosA = THREE.MathUtils.clamp((lab * lab + dist * dist - lbc * lbc) / (2 * lab * dist), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
-  const e = a.clone().addScaledVector(d, cosA * lab).addScaledVector(pv, sinA * lab);
+  const e = _ikE.copy(a).addScaledVector(d, cosA * lab).addScaledVector(pv, sinA * lab);
   // Upper bone.
-  _q.setFromUnitVectors(b.clone().sub(a).normalize(), e.clone().sub(a).normalize());
-  const uq = upper.getWorldQuaternion(new THREE.Quaternion());
-  setWorldQuat(upper, _q.clone().multiply(uq));
+  _q.setFromUnitVectors(_ikU.copy(b).sub(a).normalize(), _ikW.copy(e).sub(a).normalize());
+  const uq = upper.getWorldQuaternion(_ikQ);
+  setWorldQuat(upper, _ikR.copy(_q).multiply(uq));
   // Lower bone.
-  const b2 = lower.getWorldPosition(new THREE.Vector3()), c2 = end.getWorldPosition(new THREE.Vector3());
-  const lq = lower.getWorldQuaternion(new THREE.Quaternion());
-  _q.setFromUnitVectors(c2.sub(b2).normalize(), t.clone().sub(b2).normalize());
-  setWorldQuat(lower, _q.clone().multiply(lq));
+  const b2 = lower.getWorldPosition(_ikB), c2 = end.getWorldPosition(_ikC);
+  const lq = lower.getWorldQuaternion(_ikQ);
+  _q.setFromUnitVectors(c2.sub(b2).normalize(), _ikU.copy(t).sub(b2).normalize());
+  setWorldQuat(lower, _ikR.copy(_q).multiply(lq));
 }
 
 const FINGERS = ['Index', 'Middle', 'Ring', 'Pinky'];

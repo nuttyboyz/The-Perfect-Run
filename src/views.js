@@ -308,6 +308,7 @@ export class MobView {
         st.pitch = THREE.MathUtils.clamp(Math.atan2(-vy, Math.max(speed, 1.5)) * 0.8 + 0.12, -0.7, 1.0);
       }
       { const G = this.game, P = G && G.player; this.rig.guardRay = G && G.fpNow && P && P.blocking && d < 4 && !(P.weapon && P.weapon.shield) && G.guardRayNow ? G.guardRayNow() : null; } /* (a player guarding in first person: mobrig.js steers the last frames of a swing toward the guard) */
+      if (st.openStart && camera) this.rig._opCam = camera; /* (round 51: the rig works out which way across the view its parry reel goes) */
       if (seen) this.rig.update(st, dt, far);
       /* off the lens (critic review 11): through your eyes no enemy's head comes within 0.95 m of the camera (one had filled 68-100% of the view
          across, his head over your bat). The body is set back along the ground, in the picture only, by however much its head is too near */

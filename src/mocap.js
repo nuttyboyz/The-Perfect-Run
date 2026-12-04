@@ -14,6 +14,7 @@ const b64 = (s) => { const bin = atob(s), u8 = new Uint8Array(bin.length); for (
 export function addMocap(pack) {
   for (const id in pack.clips) { const c = pack.clips[id]; MOCAP[id] = { ...c, id, q: null, h: null, _q: c.q, _h: c.h }; }
   mocapReady.v = true;
+  { const ids = Object.keys(MOCAP), idle = globalThis.requestIdleCallback ? (f) => globalThis.requestIdleCallback(f, { timeout: 1000 }) : (f) => setTimeout(f, 50); let i = 0; const step = () => { const t0 = performance.now(); while (i < ids.length && performance.now() - t0 < 4) data(MOCAP[ids[i++]]); if (i < ids.length) idle(step); }; idle(step); } /* (round 51: every clip unpacked in idle time after loading, not on the frame a body first plays it: a death clip was unpacked on the first kill of a fight) */
 }
 const data = (c) => { if (!c.q) { c.q = b64(c._q); c.h = b64(c._h); c._q = c._h = null; } return c; };
 export async function loadMocap(url) { try { const r = await fetch(url); if (r.ok) addMocap(await r.json()); } catch (e) { /* the game plays on with its hand-built moves */ } }
