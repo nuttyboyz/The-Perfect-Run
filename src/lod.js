@@ -75,5 +75,10 @@ export function* lodWarm(g) {
   if (!cache.has(g)) cache.set(g, [g, mid, far]);
 }
 
+// (round 50) Ready or not: a body asks each frame; a set not built yet is queued and built by lodStep a slice at a time, and the body stays on its full mesh meanwhile.
+const pend = new Map();
+export function lodReady(g) { const s = cache.get(g); if (s) return s; const tris = g.index ? g.index.count / 3 : g.attributes.position.count / 3; if (tris < 6000) { const t = [g, g, g]; cache.set(g, t); return t; } if (!pend.has(g)) pend.set(g, lodWarm(g)); return null; }
+export function lodStep(ms) { if (!pend.size) return; const t0 = performance.now(); for (const [g, it] of pend) { for (;;) { if (it.next().done) { pend.delete(g); break; } if (performance.now() - t0 >= ms) return; } } }
+
 // LOD level for a distance in metres (0 full, 1 mid, 2 far).
 export const lodLevel = (d) => { const k = PERF.lod || 1; return d < 8 * k ? 0 : d < 24 * k ? 1 : 2; }; // the frame governor shrinks these on slow machines
