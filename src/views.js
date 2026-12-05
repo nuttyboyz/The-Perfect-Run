@@ -424,7 +424,13 @@ export class MobView {
       this.fy = Math.max(0, this.fy - this.fvy * dt);
       this.model.position.y = this.ground + this.fy;
     }
-    const more = this.rig.die(dt); this.deadGuard(dt); return more;
+    if (this.rig.dieT < 0) { const hb = this.rig.b && this.rig.b.get('Hips'); this.rig._hy0 = null; if (hb) { hb.updateWorldMatrix(true, false); this.rig._hy0 = hb.matrixWorld.elements[13]; } } /* (the hips where the living body had them, before the death's first pose) */
+    const more = this.rig.die(dt); this.riseCap(); this.deadGuard(dt); return more;
+  }
+  /* (round 52: a body killed low, crouched or caught in a lunge, came up as the death took it: its hips rose 0.06-0.54 m in a frame. For the first 0.3 s of the fall they rise at most 2 cm over the lowest they have been since the blow. Read off the bones as die() left them, so it holds on the frame itself) */
+  riseCap() {
+    const r = this.rig, hb = r && r.b && r.b.get('Hips'); if (!hb || !this.model || !(r.dieT >= 0) || globalThis.__noRise) return; if (r.dieT >= 0.3) return;
+    hb.updateWorldMatrix(true, false); const y = hb.matrixWorld.elements[13]; if (r._hy0 == null || y < r._hy0) { r._hy0 = y; return; } /* (from the lowest the hips have been so far in the fall) */ if (y > r._hy0 + 0.02) { const d = y - r._hy0 - 0.02; this.model.position.y -= d; this.model.updateMatrixWorld(true); }
   }
   /* A falling body and the eye (critic review 8: a corpse stretched and came at the camera). While it falls, no part of it comes within 1.5 m of
      the camera: the whole body is slid away along the ground, at 5 m/s at most. Once it lies, a body with any part within 1.2 m of the player goes

@@ -187,7 +187,7 @@ export class Gore {
        the first time, headshot check 2026-11-30) */
     const key = rig.kind && rig.kind + ':' + (rig.full || rig.bodies || []).map((gq) => gq.uuid || (gq.geometry && gq.geometry.uuid)).join(','); if (!key || (this.warm || (this.warm = new Set())).has(key)) return; this.warm.add(key);
     const idle = window.requestIdleCallback ? (f) => window.requestIdleCallback(f, { timeout: 250 }) : (f) => setTimeout(f, 200); /* (round 47: with a deadline: in a busy fight the page is never idle, and the first cut of a fresh body did this work itself, 12 ms of cutting plus 13 ms of upload) */
-    idle(() => { try {
+    let done = 0; const run = () => { if (done) return; done = 1; try {
       const R = this.g.renderer, sc = new THREE.Scene(), gg = this.capG;
       if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone, this.stumpM]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
       const seen = new Set(); rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; for (const m of (Array.isArray(sm.material) ? sm.material : [sm.material])) if (m && !seen.has(m)) { seen.add(m); sc.add(new THREE.Mesh(gg, m)); } }); /* (the body's materials on an unskinned mesh: what a thrown limb is drawn with) */
@@ -197,7 +197,8 @@ export class Gore {
         try { R.compile(sc, this.g.camera, this.scene); } finally { R.setRenderTarget(prev); } }
       for (let c = 1; c < GORE_BONES.length; c++) { if (c === 6) continue; const bone = rig.b && rig.b.get(GORE_BONES[c]); if (!bone) continue; const set = new Set(); bone.traverse((b) => { if (b.isBone) set.add(b); });
         rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; const bi = rig.bodies ? rig.bodies.indexOf(sm) : -1, G = bi >= 0 && rig.full && rig.full[bi] ? rig.full[bi] : sm.geometry; const parts = cutList(G, sm.skeleton, set, GORE_BONES[c]); if (parts.length && !this.bakeWarm) { this.bakeWarm = 1; sm.updateMatrixWorld(true); sm.skeleton.update(); bakePart(G, sm, parts[0], _t1.set(0, 0, 0)).dispose(); } if (parts.length && c === 1 && !this.warmRef) this.warmRef = { G, sm, pt: parts[0] }; }); } /* (round 51: and one head piece kept for keepWarm() below) */ /* (round 48: one dry bake, so the first cut of a fight does not run the skinning loop and the normals cold: 5-7 ms against 2-3 ms) */
-    } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } });
+    } catch (e) { /* (a body that cannot be warmed is simply cut cold) */ } };
+    idle(run); (this.pwQ || (this.pwQ = [])).push(run); /* (round 52: and from the frame loop, on the next frame with no cut, whichever comes first: an idle callback may wait in a busy or background page, and the first cut of a new look then worked out its limbs cold on the kill frame, 2.8 MB and 4 ms) */
   }
 
   // A kill this machine dealt: decide the cut, show it, tell the others.
@@ -328,6 +329,7 @@ export class Gore {
 
   update(dt) {
     if (this.later && this.later.length && this._cutF !== (this._fr | 0)) { const L = this.later.shift(); if (L[0] && L[0].rig && !L[0]._gore && (this.g.views.dying.includes(L[0]) || L[0].preDie != null)) { this._cutF = this._fr | 0; this.apply0(...L); } }
+    if (this.pwQ && this.pwQ.length && this._cutF !== (this._fr | 0)) this.pwQ.shift()();
     if (this.on()) this.keepWarm();
     this._fr = (this._fr | 0) + 1; /* (a frame's kills come in the player's step, before this one) */
     if (!this.on()) { if (this.cuts.length || this.pieces.length || this.pools.length || this.drops.visible || this.chunks.visible) this.off(); return; } /* (switched off: nothing left on screen and nothing run) */

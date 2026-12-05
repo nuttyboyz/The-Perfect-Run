@@ -1620,11 +1620,12 @@ export class Game {
     // frame now and the rest follow on the next ones; they arrive 55 m or more away, so none is seen to turn up late.
     const seen = new Set();
     const tint = this.world.biome.mobTint;
-    let made = 0;
+    let made = 0; const dEv = (w.e || []).some((e) => e[0] === 'd' && e[1] > this.lastEv), G9 = this.gore, cutNow = G9 && G9._cutF != null && (G9._fr | 0) - G9._cutF <= 1;
+    const mkCap = (dEv || cutNow) && (this._mkWait | 0) < 3 ? 0 : 6; this._mkWait = mkCap ? 0 : (this._mkWait | 0) + 1; /* (round 52: not on a frame where a body dies or is cut: the fight's first kill and a new body built on the same frame took 2.8 MB and 20-25 ms together. Waits at most 3 frames) */
     for (const row of w.m || []) {
       seen.add(row[0]);
       let v = this.views.mobs.get(row[0]);
-      if (!v && made >= 6) continue; // (its id stays in `seen`, so nothing is removed and it is built next frame)
+      if (!v && made >= mkCap) continue; // (its id stays in `seen`, so nothing is removed and it is built next frame)
       if (!v) { made++; v = new MobView(this.scene, row, tint); v.game = this; this.views.mobs.set(row[0], v); if (v.rig && this.gore) this.gore.prewarm(v.rig); if (!this._barWarm && v.bar && v.bar.children.length) { this._barWarm = 1; this._warmBar(v.bar); } if (!this._fxWarm && this.fx && this.player) { this._fxWarm = 1; const P0 = this.player.pos, q = [P0.x, this.world.heightAt(P0.x, P0.z) - 4, P0.z]; try { this.fx.shockwave(q, 3.4, 0xfff2c0, 0.32); this.fx.impact(q, [1, 1, 1]); this.fx.meleeHit(q, [0, 0, 1], 1, 'metal'); this.fx.meleeHit(q, [0, 0, 1], 1, 'flesh'); this.fx.warmTextures(this.renderer); if (this.fx.bloodFan) for (let i = 0; i < 6; i++) this.fx.bloodFan(q, [0, 0, 1], 1); /* (round 51: all six pooled fans made here, not one: the next kills each built a material of their own) */ this._warmMarks(q); if (this.fx.beam) { this.fx.beam('__warmA', q, [q[0], q[1] + 0.5, q[2]], { add: true, life: 0.05 }); this.fx.beam('__warmN', q, [q[0], q[1] + 0.5, q[2]], { add: false, life: 0.05 }); } /* (round 47: a beam of each blend, so the first one in a fight does not build its program while the frame waits, 34-41 ms) */ } catch (e) {} } /* (the parry's and the first hit's effects built once, under the ground, at the start: the first parry froze 0.6 s on the laptop film) */ if (this.mobHiOk && row[0] > (this.mobHi || 0)) this.mobSpawnSound(row[2] / 10, row[3] / 10); this.mobHi = Math.max(this.mobHi || 0, row[0]); }
       v.apply(row);
     }
