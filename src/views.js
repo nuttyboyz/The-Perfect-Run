@@ -255,7 +255,7 @@ export class MobView {
     this.tfy = (row[8] || 0) / 10;
   }
   /* (round 56: where the sim runs on this machine (playing alone, or hosting), the body is placed and turned from the sim itself, every frame. The snapshot rounds position to 0.1 m and the way it faces to 0.1 rad (5.7 degrees), and comes about 20 times a second, so a body stood up to 5 cm out and 2.9 degrees off by where on the map it stood, and a body knocked back moved in steps whose timing against the blow changed from run to run: the lean from being driven back changed with it, and an overhead's fold on a heavy body peaked up to 2.4 degrees lower) */
-  simPos(id) { const S = this.game && this.game.sim, sm = S && S.mobs && !globalThis.__q10 ? S.mobs.get(id ?? this.id) : null; if (sm && sm.id === (id ?? this.id)) { this.tx = sm.x; this.tz = sm.z; this.tyaw = sm.yaw; if (sm.hp > 0 && sm.maxHp > 0) this.hp = Math.max(1, Math.round((sm.hp / sm.maxHp) * 100)) / 100; } }
+  simPos(id) { const S = this.game && this.game.sim, sm = S && S.mobs && !globalThis.__q10 ? S.mobs.get(id ?? this.id) : null; if (sm && sm.id === (id ?? this.id)) { this.tx = sm.x; this.tz = sm.z; this.tyaw = sm.yaw; } }
   update(dt, world, camera, fx) {
     this.simPos();
     if (this._holdF > 0) { if (--this._holdF === 0 && this._react) { const r = this._react; this._react = null; r(); } return; } /* (critic review 14: struck, the body is held exactly as it was, pose and place, for the blow's frame and the next; then it reacts) */
