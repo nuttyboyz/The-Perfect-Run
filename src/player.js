@@ -206,6 +206,7 @@ export class LocalPlayer {
     this.time += dt;
     if (this._heldK !== this.weapon.id) this.recomputeStats(); // gun-only power-ups and an evolved weapon's perk follow the weapon in your hands
     const g = this.game;
+    if (this._dmQ && this._dmQ.length) { const [t, d, o] = this._dmQ.shift(); if (t.kind !== 'mob' || !t.view || g.views.mobs.get(t.id) === t.view) g.damage(t, d, o); } /* (round 58: a blow held over from a slice that caught more than one body, see dmHit) */
     const w = g.world;
     for (const k of ['q', 'r', 'e', 'd']) this.cds[k] = Math.max(0, this.cds[k] - dt);
     // Rotary guns carry the leftover of a frame into the next shot, so 28 rounds a second hold at 30 or 60 fps.
@@ -847,6 +848,8 @@ export class LocalPlayer {
     return { at: [at.x, at.y, at.z], sd };
   }
 
+  /* (fps, round 58: a slice of a swing that caught two bodies ran the game's damage call for both on one frame, 3-6 ms each on the first kill of a fight. The second and later bodies of a slice now take the same blow on the following frames, one a frame, with what was worked out when it landed) */
+  dmHit(n, t, d, o) { if (n > 0 && !globalThis.__dmNow) (this._dmQ || (this._dmQ = [])).push([t, d, o]); else this.game.damage(t, d, o); }
   meleeHit() {
     const g = this.game, wp = this.weapon;
     const rm = wp.kind === 'melee' ? this.stats.reach : 1; // Reaper's Reach: wider swing and longer reach while a melee weapon is in hand
@@ -878,7 +881,7 @@ export class LocalPlayer {
       const zone = this.meleeZone(t), zy = t.y + t.h * (zone === 'head' ? 0.9 : zone === 'leg' ? 0.3 : 0.6);
       let kx = dx / dd * kb, kz = dz / dd * kb; if (SL && sd) { const sn1 = Math.sin(this.yaw), cs1 = Math.cos(this.yaw), ax1 = sd[0] * cs1 - sd[2] * sn1, sx = cs1 * Math.sign(ax1 || 1), sz = -sn1 * Math.sign(ax1 || 1); kx = (dx / dd * 0.7 + sx * 0.7) * kb; kz = (dz / dd * 0.7 + sz * 0.7) * kb; } /* (first person: knocked along the way the blade is going, as well as away) */
       const opK = this.openT && (this.openT.get(t.kind === 'boss' ? 'B' : t.id) || 0) > g.now ? PARRY.vuln : 1; /* thrown open by a parry: the counter lands harder */
-      const bc = this.bladeContact(t); g.damage(t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd, ohm: MELEE_V2 && movesFor(wp)[(this.meleeMove | 0) % movesFor(wp).length] === 'overhead' });
+      const bc = this.bladeContact(t); this.dmHit(n, t, wp.dmg * dmgMul * opK * this.wd(wp) * (ZONE_K[zone] || 1), { kx, kz, at: bc ? bc.at : [t.x, zy, t.z], sd2: bc && bc.sd, zone, head: zone === 'head', silent: n + (SL ? SL.n : 0) >= 4, wf: hot, sd, ohm: MELEE_V2 && movesFor(wp)[(this.meleeMove | 0) % movesFor(wp).length] === 'overhead' });
       hitAny = true; n++;
     }
     // The swing trail is drawn from the blade itself (CharacterRig -> FX.swipe), not here.
