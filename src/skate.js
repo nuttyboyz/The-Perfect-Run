@@ -259,7 +259,7 @@ export function placeBoards(world) {
     mesh.castShadow = k !== 'wheel';
     group.add(mesh);
   }
-  const glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
+  const glow = (c, o) => new THREE.MeshBasicMaterial({ color: c, transparent: true, opacity: o, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, forceSinglePass: true }); /* (round 54: one pass: added light looks the same in any order, and the two-pass draw of a see-through two-sided material made three look its program up twice a frame) */
   const ringMat = glow(0x5fe0ff, 0.7);
   // the marker light: brightest at the board and gone by the top, soft at its sides (it was a flat-sided blue cone)
   const beamMat = new THREE.ShaderMaterial({
