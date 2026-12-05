@@ -329,8 +329,9 @@ export class Gore {
 
   killCut(v) { const S = this.g.sim, m = S && S.mobs && S.mobs.get(v.id); if (m && m.hp > 0 && S.killMob) { m.hp = 0; S.killMob(m, m.lastHit || ''); } } /* (round 52: a body is only cut on a blow the hit judged lethal; when the sim still had it alive, it stood back up headless. Cut means dead, in the sim too) */
   keepWarm() { /* (round 51: the engine throws away the optimised bake once it has gone unused for a while: the load-time dry bake was gone by the first kill of a fight, which then ran the bake unoptimised, boxing every number: 3.7-5.2 MB and 4-7 ms on the kill frame against 0.12 MB and 0.7 ms warm. So a frame with no cut runs one dry bake of a head piece when 2 s of clock time have passed since the last bake, real or dry. By the clock, not game time: a page left waiting runs few frames but the engine still ages the code) */
-    const W = this.warmRef; if (!W || this._cutF === (this._fr | 0)) return; const t = performance.now(); if (this._kwT != null && t - this._kwT < 2000) return; this._kwT = t;
+    const W = this.warmRef; if (!W || this._cutF === (this._fr | 0)) return; const t = performance.now(); const cold = !globalThis.__kwOld && (this._kwT == null || t - this._kwT > 2500); if (!(this._kwB > 0) && this._kwT != null && t - this._kwT < 2000) return; if (cold) { this._kwB = 20; this._kwOk = 0; } this._kwT = t;
     try { bakePart(W.G, W.sm, W.pt, _t1.set(0, 0, 0)).dispose(); } catch (e) { this.warmRef = null; }
+    if (this._kwB > 0) { this._kwOk = performance.now() - t < 0.5 ? (this._kwOk | 0) + 1 : 0; this._kwB = this._kwOk >= 3 ? 0 : this._kwB - 1; } /* (round 57: after a gap of more than 2.5 s with no bake (the page paused, or no frames ran) one dry bake was not enough: it ran slow, unoptimised, and the first kill 1.5 s later still baked cold, 3.5 MB and 3.6 ms in the cut alone, a 22-32 ms frame. Now the dry bake runs again on each following frame with no cut, up to 20 frames, until three in a row take under 0.5 ms) */
   }
 
   update(dt) {
