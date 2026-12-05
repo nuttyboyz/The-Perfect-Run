@@ -109,16 +109,45 @@ export class World {
   heightAt(x, z) {
     let h = this.rawHeight(x, z);
     const FL = this.flats; /* (fps, round 48: no empty array made on every call, and no iterator; this runs for every blood drop every frame) */
-    if (FL) for (let i = 0; i < FL.length; i++) {
-      const f = FL[i], dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz);
-      if (d < f.r + f.blend) {
-        const t = d <= f.r ? 1 : 1 - (d - f.r) / f.blend;
-        const s = t * t * (3 - 2 * t);
-        h = h + (f.h - h) * s;
+    /* (fps, round 59: only the flats whose reach covers this 8 m cell are looked at, from a grid built once (again if a flat is added). V8 leaves
+       this method in its baseline tier in a fight (it is deoptimised early and not raised again), where every sum is a new heap number: the
+       distance to all 17 flats came to about 1.5 kB a call, 58 calls a frame. Near a flat there are now one or two; the same flats in the same
+       order, so the same heights to the bit.) */
+    if (FL && FL.length) {
+      let G = this._fg; if (!G || G.n !== FL.length || G.arr !== FL) G = this.flatGrid();
+      const cx = Math.floor((x - G.x0) * 0.125), cz = Math.floor((z - G.z0) * 0.125);
+      if (cx >= 0 && cz >= 0 && cx < G.nx && cz < G.nz) for (let c = cz * G.nx + cx, k = G.start[c], e = G.start[c + 1]; k < e; k++) {
+        const f = FL[G.idx[k]], dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz);
+        if (d < f.r + f.blend) {
+          const t = d <= f.r ? 1 : 1 - (d - f.r) / f.blend;
+          const s = t * t * (3 - 2 * t);
+          h = h + (f.h - h) * s;
+        }
       }
     }
     const CV = this.carves; for (let i = 0; i < CV.length; i++) h = CV[i](x, z, h); /* (round 51: no iterator) */
     return h;
+  }
+
+  // The flats by 8 m cell: each cell lists, in order, the flats whose reach (r + blend, plus 1 cm) touches it.
+  flatGrid() {
+    const FL = this.flats, C = 8;
+    let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+    for (const f of FL) { const R = f.r + f.blend; if (!(R > 0)) continue; x0 = Math.min(x0, f.x - R); z0 = Math.min(z0, f.z - R); x1 = Math.max(x1, f.x + R); z1 = Math.max(z1, f.z + R); }
+    if (x0 === Infinity) { x0 = z0 = 0; x1 = z1 = 0; }
+    x0 = Math.floor(x0) - 1; z0 = Math.floor(z0) - 1;
+    const nx = Math.ceil((x1 - x0) / C) + 1, nz = Math.ceil((z1 - z0) / C) + 1, lists = [];
+    for (let c = 0; c < nx * nz; c++) lists.push([]);
+    FL.forEach((f, i) => {
+      const R = f.r + f.blend + 0.01; if (!(R > 0)) return;
+      for (let cz = 0; cz < nz; cz++) for (let cx = 0; cx < nx; cx++) {
+        const ax = x0 + cx * C, az = z0 + cz * C, qx = Math.max(ax - f.x, 0, f.x - ax - C), qz = Math.max(az - f.z, 0, f.z - az - C);
+        if (qx * qx + qz * qz < R * R) lists[cz * nx + cx].push(i);
+      }
+    });
+    const start = new Int32Array(nx * nz + 1), idx = new Int32Array(lists.reduce((n, l) => n + l.length, 0));
+    let k = 0; lists.forEach((l, c) => { start[c] = k; for (const i of l) idx[k++] = i; }); start[nx * nz] = k;
+    return (this._fg = { n: FL.length, arr: FL, x0, z0, nx, nz, start, idx });
   }
 
   // Meandering worn path between the spawn camp and the boss arena (visual only).
