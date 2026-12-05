@@ -68,7 +68,7 @@ export function installSolids(World) {
   // before starting one used to let a single monster chunk blow the budget many times over. Another is now started
   // only while the frame still has room for the worst chunk this map has shown, so warming never costs a stutter.
   P.warmSolids = function (ms = 3) {
-    const vx = this.vx; if (!vx || !vx.todo.length) return;
+    const vx = this.vx; if (!vx || !vx.todo.length || !(ms > 0)) return; /* (round 53: none at all on a frame with no budget: with nothing measured yet the loop still built one piece, 7.4 ms in the middle of a fight) */
     const t0 = performance.now();
     let worst = vx.worst || 0;
     for (;;) {
