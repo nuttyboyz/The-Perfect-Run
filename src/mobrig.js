@@ -159,13 +159,20 @@ const V = (...a) => new THREE.Vector3(...a);
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _r = new THREE.Quaternion();
 const AX = V(1, 0, 0), AY = V(0, 1, 0), AZ = V(0, 0, 1);
 
+/* The turn part of a world matrix, the same however the body faces (round 56). A girth-scaled body's bones carry a little shear, so the
+   columns of their parents' matrices are not quite square to each other; three.js reads a turn out of such a matrix by whichever of
+   its terms is largest, and which one that is changes with the way the body faces on the map: the same zombie folded up to 2 degrees
+   more or less under the same overhead, by the way it faced. Squared up here (side axis, then up made square to it) before reading. */
+const _wm = new THREE.Matrix4(), _wa = new THREE.Vector3(), _wb = new THREE.Vector3(), _wc = new THREE.Vector3();
+function wrot(m, q) { const e = m.elements; _wa.set(e[0], e[1], e[2]).normalize(); _wb.set(e[4], e[5], e[6]); _wb.addScaledVector(_wa, -_wb.dot(_wa)).normalize(); _wc.crossVectors(_wa, _wb); _wm.makeBasis(_wa, _wb, _wc); return q.setFromRotationMatrix(_wm); }
+
 // Rotate a bone about a world axis. Only this bone's world matrix is
 // refreshed (from its parent's); children catch up when they are rotated
 // next or when the renderer updates the scene graph.
 function rotWorld(bone, axisWorld, angle) {
   if (!bone || Math.abs(angle) < 1e-4) return;
   const parent = bone.parent;
-  parent.matrixWorld.decompose(_v1, _q2, _v2);
+  if (globalThis.__oldDq) parent.matrixWorld.decompose(_v1, _q2, _v2); else wrot(parent.matrixWorld, _q2);
   _q.copy(_q2).multiply(bone.quaternion);
   _r.setFromAxisAngle(axisWorld, angle);
   bone.quaternion.copy(_q2.invert().multiply(_r.multiply(_q))).normalize(); /* (round 47: kept at unit length; a parent matrix with any shear left it a little long or short, and three.js turns that into scale: the spine grew by up to 1.5% per bone, so the same zombie stood 3 degrees more or less bent from run to run) */
@@ -196,7 +203,7 @@ function rotVec(bone, x, y, z) {
   const ang = Math.sqrt(x * x + y * y + z * z);
   if (ang < 1e-4) return;
   const parent = bone.parent;
-  parent.matrixWorld.decompose(_v1, _q2, _v2);
+  if (globalThis.__oldDq) parent.matrixWorld.decompose(_v1, _q2, _v2); else wrot(parent.matrixWorld, _q2);
   _q.copy(_q2).multiply(bone.quaternion);
   _r.setFromAxisAngle(_w.set(x / ang, y / ang, z / ang), ang);
   bone.quaternion.copy(_q2.invert().multiply(_r.multiply(_q))).normalize(); /* (round 47: kept at unit length; a parent matrix with any shear left it a little long or short, and three.js turns that into scale: the spine grew by up to 1.5% per bone, so the same zombie stood 3 degrees more or less bent from run to run) */
@@ -1271,7 +1278,7 @@ let _wingGeo = {};
 
 const PARRY_WRIST = globalThis.__parryWrist ?? 0.7;
 const TAKE = globalThis.__take || (globalThis.__take = { tilt: 0.36, g0: 0.4, a: 0.05, b: 0.35, R: 1.6, trvMin: 0.5, trvMax: 1.0, knSl: 0.5 }), _takeAx = new THREE.Vector3(); /* critic review 12: bodies take the blow, then drop */
-const SV_BACK = globalThis.__svBack || [0.05, -0.22]; const OHP = globalThis.__ohp ?? 1.9, OHS = globalThis.__ohs || [0.18, 0.13, 0.085]; const SINK_V = 0.28; const OPV_W = [1.1, 0.85, 1.05, 0.9, 1.0, 0.9]; /* (critic review 47: a narrower spread; at 1.2 the third parry threw the blades apart 7-8% of the view in a frame) */ const OH_PF = { fireaxe: { pk: 1.16, back: 0.6, dn: 0.14, kn: 1.1, bk: 0.26, af: -1.4, tw: 1.4 }, katana: { pk: 0.6, back: 0.75, tw: 2.2 }, sword: { pk: 0.74, back: 0.75, tw: 0.2 }, machete: { pk: 0.73, back: 0.5, rl: 1.6, bk: 0.12, tw: 2.6, af: -1.5 }, lucille: { pk: 1.25, back: 0.6, rock: 0.8, step: 0.12, rkT: [0.07, 0.34] } }; /* (critic review 38: under a blow from above each weapon its own shape: the axe drives him down toward a knee and holds him there, the katana twists him away with little bow, the sword bows him, the machete drops the struck shoulder hardest, the bat rocks him back and he staggers a step) */ /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
+const SV_BACK = globalThis.__svBack || [0.05, -0.22]; const OHP = globalThis.__ohp ?? 1.9, OHS = globalThis.__ohs || [0.18, 0.13, 0.085]; const SINK_V = 0.28; const OPV_W = [1.1, 0.85, 1.05, 0.9, 1.0, 0.9]; /* (critic review 47: a narrower spread; at 1.2 the third parry threw the blades apart 7-8% of the view in a frame) */ const OH_PF = { fireaxe: { pk: 1.16, hv: 0.07, back: 0.6, dn: 0.14, kn: 1.1, bk: 0.26, af: -1.4, tw: 1.4 }, katana: { pk: 0.6, hv: 0.085, back: 0.75, tw: 2.2 }, sword: { pk: 0.74, hv: 0.01, back: 0.75, tw: 0.2 }, machete: { pk: 0.73, hv: 0.13, back: 0.5, rl: 1.6, bk: 0.12, tw: 2.6, af: -1.5 }, lucille: { pk: 1.25, hv: 0.03, back: 0.6, rock: 0.8, step: 0.12, rkT: [0.07, 0.34] } }; /* (critic review 38: under a blow from above each weapon its own shape: the axe drives him down toward a knee and holds him there, the katana twists him away with little bow, the sword bows him, the machete drops the struck shoulder hardest, the bat rocks him back and he staggers a step) */ /* m/s a body goes into the ground once it has lain (critic review 12: no faster than 0.3 m/s; it was about 0.65) */
 const KNOCK_HOLD = globalThis.__knockHold ?? 0.085, KN_SINK = globalThis.__knSink ?? 0.3, KN_SLT = globalThis.__knSlt ?? 0.12;
 const _skV = new THREE.Vector3(); const KILL_SINK = 0.17; /* (critic review 16: as the knees buckle the body drops a fifth of its height, so a killing blow reads as a death within 6 frames; 0.07 before) */
 const RC_FRONT_W = 0; /* (critic review 16: the recorded front flinch at 0.9 threw a body that lived forward at you after a heavy overhead, its face 19% of the view wide) */
@@ -1820,10 +1827,11 @@ export class MobRig {
     const calm = frozen ? 0 : 1 - Math.min(1, atkE * 2);
     /* Breathing (Nutty 2026-11-24): a slow, visible rise and fall of the chest when standing (a quicker, smaller one on the move). */
     const bph = ((tt * 0.24 + ph * 0.16) % 1), bw = bph < 0.4 ? ss(bph, 0, 0.4) : 1 - ss(bph, 0.4, 1);
-    const breath = (bw - 0.5) * (0.13 * idleW + 0.05 * (1 - idleW)) * (frozen ? 0 : 1) * (u >= 0 ? 0.3 : 1);
-    const scan = (Math.sin(tt * 0.45 + ph) * 0.3 + Math.sin(tt * 1.1 + ph * 2) * 0.08) * idleW * calm;
+    const qh = this.wT != null && this.wDn > 0.9 && !globalThis.__ohBr ? 1 - ss(this.wT, 0, 0.05) * (1 - ss(this.wT, 0.55, 0.9)) : 1;
+    const breath = (bw - 0.5) * (0.13 * idleW + 0.05 * (1 - idleW)) * (frozen ? 0 : 1) * (u >= 0 ? 0.3 : 1) * qh; /* (round 56, qh: held under a blow from above, with the idle look about and sway; the chest's rise and fall moved the fold's peak by up to 2 degrees, by where in its breath the blow came) */
+    const scan = (Math.sin(tt * 0.45 + ph) * 0.3 + Math.sin(tt * 1.1 + ph * 2) * 0.08) * idleW * calm * qh;
     const lead = clamp(this.yr * 0.09, -0.3, 0.3) * calm;
-    const sway = Math.sin(tt * 0.5 + ph * 1.7) * 0.025 * idleW * calm;
+    const sway = Math.sin(tt * 0.5 + ph * 1.7) * 0.025 * idleW * calm * qh;
     if (L.float || L.fly) {
       // Spirits and flyers hang with their legs trailing behind.
       const tr = -0.35 - sp * 0.04 - this.spf * 0.012;
@@ -1953,7 +1961,7 @@ export class MobRig {
       if (!this.hover && this.pivot) this.pivot.position.y -= (this.wDn > 0.9 ? OHS[2] * (this.wHv ? 1.5 : 1.25) : 0.012) * this.h * e; /* (critic review 21: a heavy head, axe or club, drives the hips lower than a sword) */ /* (critic review 20: the hips come down with the knees, about 10 cm under a blow from above) */
       const d = e * (this.wDn || 0.55); for (const [u, l] of [[N.lul, N.lll], [N.rul, N.rll]]) { if (u) rv(u, -0.25 * d, 0, 0); if (l) rv(l, 0.5 * d, 0, 0); }
       if (N.sp1) { const sg = Math.sign(this.flX || 1), c = this.wCls, k = e / Math.max(0.4, this.wK || 0.4); /* (critic review 18: each kind of weapon moves a body that lives its own way: a fine blade turns the trunk away along the cut, a cleaver or axe bends it over sideways, a club rocks it back with the head snapped down) */
-        if (this.wDn > 0.9) { const fk = this.wHv ? 1.8 : 2.2, O2 = globalThis.__oh2 || [0.21, 0.15, 0.08, 0.03, 0.27], ek = e / Math.max(0.4, this.wK || 0.4), PF = (globalThis.__ohPF || OH_PF)[this.wId] || {}, pk = PF.pk ?? 1, e2 = ss(this.wT, 0.04, 0.12) * (1 - (PF.back ?? globalThis.__ohBack ?? 0.75) * ss(this.wT, 0.13, 0.21)) * ek; /* (critic review 38: each weapon its own way from above, OH_PF) */ /* (critic review 37: a stagger, not a frozen bow: the second fold peaks about +7 and the trunk comes back up some by +12) */
+        if (this.wDn > 0.9) { const fk = this.wHv ? 1.8 : 2.2, O2 = globalThis.__oh2 || [0.21, 0.15, 0.08, 0.03, 0.27], ek = e / Math.max(0.4, this.wK || 0.4), PF = (globalThis.__ohPF || OH_PF)[this.wId] || {}, R0 = this.root.scale, pk = (PF.pk ?? 1) * (R0.y > 0 && R0.x / R0.y > 1.01 ? 1 + (globalThis.__ohHv ?? PF.hv ?? 0) : 1) /* (round 56, hv: a thick-set body's fold from above, per weapon; it had been read through a turn that shifted with the way the body faced, wrot() above, and is set back to round 49's peaks) */, e2 = ss(this.wT, 0.04, 0.12) * (1 - (PF.back ?? globalThis.__ohBack ?? 0.75) * ss(this.wT, 0.13, 0.21)) * ek; /* (critic review 38: each weapon its own way from above, OH_PF) */ /* (critic review 37: a stagger, not a frozen bow: the second fold peaks about +7 and the trunk comes back up some by +12) */
         const DG = (globalThis.__ohDiag || { cut: [0.17, 0.3, 0], chop: [0.3, 0.32, 0], blunt: [0.2, 0.3, 0.1] })[this.wCls] || [0.2, 0.2, 0], sg = Math.sign(this.flX || 1), dg = ss(this.wT, 0.02, 0.12) * ek; /* (critic review 37: the bow follows the diagonal cut: the struck shoulder goes down and the trunk turns with the blade, a fine blade turning it most, a cleaver or axe dropping the shoulder most, a club adding a rock forward) */
         const twk = PF.tw ?? 1, rlk = PF.rl ?? 1, rk = (PF.rock || 0) * ss(this.wT, (PF.rkT || [0.09])[0], (PF.rkT || [0, 0.22])[1]) * ek; /* (rkT: when the rock back starts and ends; critic review 47: the bat threw him back up 10.8 degrees in one frame) */
         rv(N.sp1, pk * (OHS[0] * e * fk + O2[0] * e2) + DG[2] * dg - rk, DG[1] * 0.6 * sg * dg * twk, DG[0] * 0.6 * sg * dg * rlk); if (N.sp2) rv(N.sp2, pk * (OHS[1] * e * fk + O2[1] * e2) - rk * 0.6, DG[1] * 0.4 * sg * dg * twk, DG[0] * 0.4 * sg * dg * rlk);
@@ -2247,7 +2255,7 @@ export class MobRig {
       { /* every frame starts from the same pose before the fall's bends are laid on (they used to pile up frame after frame on bones the clip does not drive: heads turned round and bodies sat back up; critic rule 18) */
         if (!this._dieQ) { this._dieQ = []; this.b.forEach((bn) => { if (bn && bn.quaternion) this._dieQ.push([bn, bn.quaternion.clone()]); }); }
         for (let _i2 = 0, _a2 = this._dieQ; _i2 < _a2.length; _i2++) { const bn = _a2[_i2][0], q = _a2[_i2][1]; bn.quaternion.copy(q); } }
-      this.mixer.update(dt * Math.max(0, 1 - t * 2));
+      { const mdt = dt * Math.max(0, 1 - t * 2); if (mdt > 0 || this._mz0 !== this._dieQ || globalThis.__mzAll) this.mixer.update(mdt); this._mz0 = mdt > 0 ? null : this._dieQ; } /* (fps, round 56: once the clip has stopped, from 0.5 s, a second update at the same time writes no bone (the mixer only writes a value that changed), so it is not run: it was 8.8 MB of garbage in 5 s of fight, one of the largest) */
       for (let _i3 = 0, _a3 = this.keepScale; _i3 < _a3.length; _i3++) { const b = _a3[_i3][0], sc = _a3[_i3][1]; b.scale.copy(sc); }
       this.headSize();
       if (dmc) this.mo.apply(dmc, Math.min(dmc.dur, t * dmc.sp), ss(t, 0, 0.16), dt, null, 1, null);

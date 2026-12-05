@@ -3315,8 +3315,8 @@ export class Game {
       this.rvT = 0;
     }
     // Reroll dice: walk over one to bank a reroll for the level-up screen.
-    for (const dc of this.world.dice || []) {
-      if (dc.taken || Math.hypot(dc.x - p.pos.x, dc.z - p.pos.z) > 1.8 || Math.abs(dc.y - p.pos.y) > 3) continue;
+    const DCS = this.world.dice; if (DCS) for (let i = 0; i < DCS.length; i++) { const dc = DCS[i]; /* (fps, round 56: index loops and squared distances here, no iterators or closures: this runs every frame) */
+      if (dc.taken) continue; { const ax = dc.x - p.pos.x, az = dc.z - p.pos.z; if (ax * ax + az * az > 1.8 * 1.8 || Math.abs(dc.y - p.pos.y) > 3) continue; }
       dc.taken = true; this.world.group.remove(dc.mesh);
       p.rerolls = (p.rerolls || 0) + 1;
       this.audio.play('crate', 0.6);
@@ -3330,8 +3330,8 @@ export class Game {
       return;
     }
     let board = null, bdist = 2.4;
-    for (const b of this.world.boards || []) {
-      const d = Math.hypot(b.x - p.pos.x, b.z - p.pos.z);
+    const BDS = this.world.boards; if (BDS) for (let i = 0; i < BDS.length; i++) { const b = BDS[i];
+      const ax = b.x - p.pos.x, az = b.z - p.pos.z; if (ax * ax + az * az >= bdist * bdist) continue; const d = Math.sqrt(ax * ax + az * az);
       if (d < bdist && Math.abs(b.y - p.pos.y) < 2) { bdist = d; board = b; }
     }
     if (board) {
@@ -3354,7 +3354,7 @@ export class Game {
       }
       return;
     }
-    const crateNear = this.world.crates.some((c) => !c.opened && Math.hypot(c.x - p.pos.x, c.z - p.pos.z) < 3);
+    let crateNear = false; { const CR = this.world.crates, px = p.pos.x, pz = p.pos.z; for (let i = 0; i < CR.length; i++) { const c = CR[i]; if (c.opened) continue; const ax = c.x - px, az = c.z - pz; if (ax * ax + az * az < 9) { crateNear = true; break; } } }
     if (tree && !p.board && !crateNear) {
       const high = p.pos.y > tree.gy + 1.2;
       this.ui.prompt(this.ui.ctlB('use') + ' ' + (high ? 'Climb down' : 'Climb tree'));
