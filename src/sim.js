@@ -440,6 +440,7 @@ export class HostSim {
       m.lvy = Math.max(m.lvy || 0, Math.min(6.5, 2.2 + Math.hypot(kx, kz) * 0.04)); // Low Gravity: a big hit sends it drifting up
     }
     if (kx || kz) {
+      if (Math.hypot(kx, kz) >= 120) m.shovT = this.time; /* (round 52: thrown off hard (12 m/s or more: a shove, a blast), the body gives up its place at your side, see _ringClamp) */
       const k = (m.base.radius >= 1 || m.mini ? 0.35 : 1) * guard;
       m.kx += (kx / 10) * k; m.kz += (kz / 10) * k;
     }
@@ -1246,10 +1247,10 @@ export class HostSim {
      back past 3 m; every other body is held hard at the ring (4.4 m), with any inward speed taken off, so it waits there instead of creeping in. */
   _ringClamp(P0, list) {
     if (!P0 || globalThis.__noRing) return; const R = globalThis.__ringR ?? 4.4, E = this._eng || (this._eng = new Set());
-    const EV = globalThis.__ringEv; this._ringR = R; for (const id of [...E]) { const m = this.mobs.get(id); if (!m || Math.hypot(m.x - P0.x, m.z - P0.z) > R + 0.2) { /* (round 47: released only once it is outside the ring; at 3 m a body between 3 and 4.4 m was let go and taken back every frame) */ E.delete(id); if (EV) EV.push(["release", +this.time.toFixed(2), id, m ? "stepped back" : "gone"]); } } /* (round 46: a body is out when it leaves the list; hp can be 0 on a live one: spawned that way, it dies on its first hit) */
-    const near = []; for (const m of list) { if (!m || !this.mobs.has(m.id) || m.base.fly || (m.base.radius || 0.4) >= 1) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m]); }
-    near.sort((a, b) => a[0] - b[0]); for (const [d, m] of near) { if (E.size >= 2) break; if (!E.has(m.id)) { E.add(m.id); if (EV) EV.push(["engage", +this.time.toFixed(2), m.id, +d.toFixed(2)]); } } /* (globalThis.__ringEv: a test may ask for the list of engage and release events) */
-    for (const [d, m] of near) { if (E.has(m.id) || d < 1e-3) continue; const ux = (m.x - P0.x) / d, uz = (m.z - P0.z) / d; m.x = P0.x + ux * R; m.z = P0.z + uz * R; for (const [vx, vz] of [['vx', 'vz'], ['kx', 'kz']]) { if (typeof m[vx] === 'number') { const vin = m[vx] * ux + m[vz] * uz; if (vin < 0) { m[vx] -= vin * ux; m[vz] -= vin * uz; } } } }
+    const EV = globalThis.__ringEv; this._ringR = R; for (const id of [...E]) { const m = this.mobs.get(id); const kb = m && m.shovT != null && this.time - m.shovT < 0.3; if (!m || kb || Math.hypot(m.x - P0.x, m.z - P0.z) > R + 0.2) { if (kb) { m.shovT = null; m.relT = this.time; this._kbHold = this.time; } /* (round 47: released only once it is outside the ring; at 3 m a body between 3 and 4.4 m was let go and taken back every frame) */ E.delete(id); if (EV) EV.push(["release", +this.time.toFixed(2), id, !m ? "gone" : kb ? "knocked back" : "stepped back"]); continue; } } /* (round 46: a body is out when it leaves the list; hp can be 0 on a live one: spawned that way, it dies on its first hit) */
+    const near = []; for (const m of list) { if (!m || !this.mobs.has(m.id) || m.base.fly || (m.base.radius || 0.4) >= 1) continue; const d = Math.hypot(m.x - P0.x, m.z - P0.z); if (d < R) near.push([d, m, m.relT != null && this.time - m.relT < 0.6]); }
+    near.sort((a, b) => a[0] - b[0]); const hold = this._kbHold != null && this.time - this._kbHold < (globalThis.__kbHold ?? 0.6); /* (round 52: after a shove throws the bodies at you back, the next ones wait 0.6 s before they step in, so the ring stays open as they land) */ for (const [d, m, fly] of near) { if (E.size >= 2 || hold) break; if (fly) continue; if (!E.has(m.id)) { E.add(m.id); if (EV) EV.push(["engage", +this.time.toFixed(2), m.id, +d.toFixed(2)]); } } /* (globalThis.__ringEv: a test may ask for the list of engage and release events) */
+    for (const [d, m, fly] of near) { if (E.has(m.id) || d < 1e-3 || fly) continue; const ux = (m.x - P0.x) / d, uz = (m.z - P0.z) / d; const rel = m.relT != null && this.time - m.relT < 2.5, to = rel ? Math.min(R, d + 0.05) : R; /* (a body knocked out of its place goes on out to the ring at a walk, not in one jump) */ m.x = P0.x + ux * to; m.z = P0.z + uz * to; for (const [vx, vz] of [['vx', 'vz'], ['kx', 'kz']]) { if (typeof m[vx] === 'number') { const vin = m[vx] * ux + m[vz] * uz; if (vin < 0) { m[vx] -= vin * ux; m[vz] -= vin * uz; } } } }
     this._ringLog = near.length > 2 ? { n: near.length, engaged: [...E], third: near[2] ? +near[2][0].toFixed(2) : null } : null;
   }
 

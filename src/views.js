@@ -257,7 +257,7 @@ export class MobView {
     if (this._holdF > 0) { if (--this._holdF === 0 && this._react) { const r = this._react; this._react = null; r(); } return; } /* (critic review 14: struck, the body is held exactly as it was, pose and place, for the blow's frame and the next; then it reacts) */
     /* A blow that should have killed it (game.js damage sets preDie): the fall starts at once, here, and carries on from the dying list
        when the death comes back from the sim a few frames later. If no death comes within 0.45 s it was not a kill: back on its feet. */
-    if (this.preDie != null && this.rig) { if (this.preDieN > 0 && !this._gore) this.preDieN--; /* (round 50: not once it has been cut: a body with its head off stood up to 12 frames waiting its turn) */ /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { if (performance.now() - this.preDie < 450) { this.dying(dt); return; } this.preDie = null; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
+    if (this.preDie != null && this.rig) { if (this.preDieN > 0 && !this._gore) this.preDieN--; /* (round 50: not once it has been cut: a body with its head off stood up to 12 frames waiting its turn) */ /* (a later body of the same swing: it stands, rocked by the blow, until its turn to go) */ else { this.preDieT = (this.preDieT || 0) + dt; if (this.preDieT < 0.45 || this._gore) { this.dying(dt); return; } /* (round 52: game time, not the wall clock; and a body that has been cut never gets back up: the critic saw decapitated bodies stand up headless 0.4 s after the cut, with a grey bar, when the hit's local health guess said dead and the sim did not) */ this.preDie = null; this.preDieT = 0; if (this.rig.undie) this.rig.undie(); this.bar.visible = true; } }
     /* Hit stop: the instant a blow lands, the struck body stops dead for a heartbeat (the same beat the player's own
        swing hangs for, player.js hitStop), so blade and body read as one collision instead of passing through
        each other. Everything freezes together: stride, swing, the capture, the drift toward the host's position. */
@@ -424,7 +424,13 @@ export class MobView {
       this.fy = Math.max(0, this.fy - this.fvy * dt);
       this.model.position.y = this.ground + this.fy;
     }
-    const more = this.rig.die(dt); this.deadGuard(dt); return more;
+    if (this.rig.dieT < 0) { const hb = this.rig.b && this.rig.b.get('Hips'); this.rig._hy0 = null; if (hb) { hb.updateWorldMatrix(true, false); const e = hb.matrixWorld.elements, W = this.game && this.game.world; this.rig._hy0 = e[13] - (W ? W.heightAt(e[12], e[14]) : 0); } } /* (the hips where the living body had them, before the death's first pose) */
+    const more = this.rig.die(dt); this.riseCap(); this.deadGuard(dt); return more;
+  }
+  /* (round 52: a body killed low, crouched or caught in a lunge, came up as the death took it: its hips rose 0.06-0.54 m in a frame. For the first second of the fall they rise at most 2 cm over the lowest they have been since the blow (at 0.3 s a kneeling body came back up 0.2 m once it was let go). Read off the bones as die() left them, so it holds on the frame itself) */
+  riseCap() {
+    const r = this.rig, hb = r && r.b && r.b.get('Hips'); if (!hb || !this.model || !(r.dieT >= 0) || globalThis.__noRise) return; if (r.dieT >= (globalThis.__riseT ?? 1.0)) return;
+    hb.updateWorldMatrix(true, false); const e = hb.matrixWorld.elements, W = this.game && this.game.world, y = e[13] - (W ? W.heightAt(e[12], e[14]) : 0); /* (height over the ground under the hips: a body falling down a slope must not end up higher over it) */ if (r._hy0 == null || y < r._hy0) { r._hy0 = y; return; } /* (from the lowest the hips have been so far in the fall) */ if (y > r._hy0 + 0.02) { const d = y - r._hy0 - 0.02; this.model.position.y -= d; this.model.updateMatrixWorld(true); }
   }
   /* A falling body and the eye (critic review 8: a corpse stretched and came at the camera). While it falls, no part of it comes within 1.5 m of
      the camera: the whole body is slid away along the ground, at 5 m/s at most. Once it lies, a body with any part within 1.2 m of the player goes
