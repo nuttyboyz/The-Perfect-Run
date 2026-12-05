@@ -346,7 +346,8 @@ export class HostSim {
     for (const pr of peers) {
       const p = pr.p;
       if (!p || !p.ig || !Array.isArray(p.p)) continue;
-      out.push({ id: pr.id, x: p.p[0] / 10, y: p.p[1] / 10, z: p.p[2] / 10, ry: (p.ry || 0) / 100, alive: !!p.al, out: !!p.out, hp: p.hp || 0, mh: p.mh || 100, v: p.v, hid: !!p.hd, raw: p }); // hid: in Cloud Form, nothing can see them
+      const lp = pr.me && !globalThis.__q10 && this.game && this.game.player, ex = lp && lp.pos && lp.alive ? lp.pos : null; /* (round 56: the player on this machine is where they are, not where the 0.1 m rounding of their network row puts them: a body squared up to them faced up to 2.5 degrees off, by where on the map the fight was, and an overhead's fold on a heavy body peaked up to 2 degrees lower or higher) */
+      out.push({ id: pr.id, x: ex ? ex.x : p.p[0] / 10, y: ex ? ex.y : p.p[1] / 10, z: ex ? ex.z : p.p[2] / 10, ry: (p.ry || 0) / 100, alive: !!p.al, out: !!p.out, hp: p.hp || 0, mh: p.mh || 100, v: p.v, hid: !!p.hd, raw: p }); // hid: in Cloud Form, nothing can see them
     }
     return out;
   }
