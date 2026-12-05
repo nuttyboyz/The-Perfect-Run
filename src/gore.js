@@ -11,6 +11,10 @@ import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 const HEAD_SIDE = globalThis.__headSide ?? -5.5; /* (critic review 38: the head parts over 2-3 frames at 5.5 m/s sideways, not by a 0.36 m jump on the frame it is cut) */ /* (critic review 36: -1.1 left the head on the neck to the eye until hit+3; it must be plainly off by hit+2) */ const V = () => new THREE.Vector3();
 const _fsM = new THREE.Matrix4(), _bd = new Float64Array(16), _po = new Float64Array(16); const _v = V(), _w = V(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = V(), _up = new THREE.Vector3(0, 1, 0), _t1 = V(), _t2 = V(), _c = new THREE.Color();
 /* cut codes: 1 head off, 2/3 right/left arm, 4/5 right/left leg, 6 head burst (gib: the head is gone in chunks, a neck stump; older clients ignore 6) */
+/* (round 54: a cut-off piece is a plain mesh; sharing the living body's skinned material made three switch that material's program between skinned and plain on every draw, and look it up again each time: twice a frame for every body cut, about 9 MB of garbage in a 5 s fight. Each body material gets one plain copy, made once, with the same shader changes) */
+const _unsk = new WeakMap();
+function unskinned(m) { if (!m) return m; let c = _unsk.get(m); if (!c) { const ud = m.userData; m.userData = {}; try { c = m.clone(); } finally { m.userData = ud; } c.userData = Object.assign({}, ud); delete c.userData._dk; c.onBeforeCompile = m.onBeforeCompile; c.customProgramCacheKey = m.customProgramCacheKey; _unsk.set(m, c); } return c; }
+
 export const GORE_BONES = [null, 'Neck', 'RightArm', 'LeftArm', 'RightUpLeg', 'LeftUpLeg', 'Head'];
 /* Everything cut loose falls at 18 m/s2 (critic review 8: heads and limbs hung at the top of their arcs and drifted down). These bodies stand 2.8 m tall,
    about one and a half times life size, and at 9.8 a head took 52 frames to reach the ground from its shoulders; at 18, leaving a little downward, it lands inside 30. */
@@ -190,7 +194,7 @@ export class Gore {
     let done = 0; const run = () => { if (done) return; done = 1; try {
       const R = this.g.renderer, sc = new THREE.Scene(), gg = this.capG;
       if (!this.shadersWarm) { this.shadersWarm = true; for (const m of [this.blood, this.wet, this.flesh, this.core, this.bone, this.stumpM]) sc.add(new THREE.Mesh(gg, m)); const pm = new THREE.Mesh(gg, this.wet.clone()); pm.receiveShadow = true; sc.add(pm); sc.add(this.drops.clone()); sc.add(this.splats.clone()); sc.add(this.chunks.clone()); }
-      const seen = new Set(); rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; for (const m of (Array.isArray(sm.material) ? sm.material : [sm.material])) if (m && !seen.has(m)) { seen.add(m); sc.add(new THREE.Mesh(gg, m)); } }); /* (the body's materials on an unskinned mesh: what a thrown limb is drawn with) */
+      const seen = new Set(); rig.root.traverse((sm) => { if (!sm.isSkinnedMesh) return; for (const m of (Array.isArray(sm.material) ? sm.material : [sm.material])) if (m && !seen.has(m)) { seen.add(m); sc.add(new THREE.Mesh(gg, unskinned(m))); } }); /* (the body's materials on an unskinned mesh: what a thrown limb is drawn with) */
       for (const o of sc.children) o.visible = true;
       if (sc.children.length && R && R.compile) { /* into the same target the real frame draws into (the composer's buffer), or the programs differ in their colour output and are built again on the first cut */
         const prev = R.getRenderTarget(), C = this.g.composer; R.setRenderTarget(C ? C.readBuffer : null);
@@ -222,7 +226,7 @@ export class Gore {
      the first kill of a fresh page ran 35-46 ms. The others wait their turn, a frame each, in the pose they fell in) */
   apply(v, code, h, f) { if (this._cutF === (this._fr | 0)) { (this.later || (this.later = [])).push([v, code, h, f]); return; } this._cutF = this._fr | 0; this.apply0(v, code, h, f); }
   apply0(v, code, h, f) { try { if (code === 6) this.burst(v, h); else this.cutBody(v, code, h, f); } catch (e) { console.warn('gore', e); } } /* (gore can never take the game down) */
-  cutBody(v, code, h, blast) {
+  cutBody(v, code, h, blast) { /* (round 54: a cut piece wears its own unskinned copy of the body's material) */
     if (v._gore || this.pieces.length >= MAX_PIECES || !GORE_BONES[code]) return;
     const rig = v.rig, bone = rig.b.get(GORE_BONES[code]); if (!bone || !bone.parent) return; v._gore = code; rig.gore = code; this.killCut(v); /* (rig.gore: mobrig.js die() drops a body with a leg gone, and slumps one with no head) */
     rig.root.updateMatrixWorld(true); this._kwT = performance.now();
@@ -238,7 +242,7 @@ export class Gore {
       const P = G.attributes.position, UV = G.attributes.uv, mats = Array.isArray(sm.material) ? sm.material : [sm.material];
       sm.updateMatrixWorld(true); sm.skeleton.update(); const g0 = sm.geometry; sm.geometry = G; /* (applyBoneTransform reads the skin weights of sm.geometry: a body far away wears a lighter LOD mesh, whose vertices do not match the full mesh cut here) */
       try { for (const pt of parts) { const bg = bakePart(G, sm, pt, at);
-        const m = new THREE.Mesh(bg, mats[pt.mi || 0]); m.castShadow = false; /* (no shadow: a shadow pass would need yet another unskinned depth shader built mid-fight) */ piece.add(m); } } finally { sm.geometry = g0; }
+        const m = new THREE.Mesh(bg, unskinned(mats[pt.mi || 0])); m.castShadow = false; /* (no shadow: a shadow pass would need yet another unskinned depth shader built mid-fight) */ piece.add(m); } } finally { sm.geometry = g0; }
     });
     bone.scale.setScalar(0.001); rig.root.updateMatrixWorld(true); /* (gone from the body; its children go with it) */
     const R = H * (code === 1 ? 0.034 : code >= 4 ? 0.04 : 0.027);
