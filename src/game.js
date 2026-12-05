@@ -1825,6 +1825,33 @@ export class Game {
   /* (and any program built after that, one a frame: the critic's first fight still met four built later, 3.6 ms on the first kill. A used program answers at once; an unused one costs about 1 ms, so a frame stops after the first that took any time) */
   firstUseStep() { const L = this.renderer && this.renderer.info.programs; if (!L) return; let i = Math.min(this._fuI | 0, L.length); const t0 = performance.now(); try { while (i < L.length) { const pr = L[i++]; if (pr && pr.getUniforms) pr.getUniforms(); if (performance.now() - t0 > 0.25) break; } } catch (e) { /* only costs the old hitch */ } this._fuI = i; }
 
+  /* (round 60: the first kill of a fresh page ran 18-21 ms against 10 or less for every later kill. Nothing was built on it (no program, no texture):
+     the kill's own code ran for the first time there, cold: the blow, the body's reaction, the cut, the fall, the blood. With one kill done before
+     the fight the first fight kill took 12 ms. So once per page, as the round loads, one hidden body (in a scene of its own, 4 m under the ground)
+     takes a killing blow, is cut and falls for 40 frames, and everything it left is cleared. What would be seen or heard or counted (the number, the
+     hit marker, the sound, the rumble, the message to the others, the damage tally, the fan of blood on the ground) is held off while it runs.) */
+  warmKill(n = 0) {
+    if (this._killWarm) return; const p = this.player, G = this.gore, W = this.world;
+    if (!p || !p.weapon || !p.pos || !W || !G || !G.on() || G.pieces.length || G.cuts.length || G.pools.length || this.views.dying.length) { if (n < 40) setTimeout(() => this.warmKill(n + 1), 250); return; }
+    this._killWarm = true; const gi = MOB_TYPES.indexOf('grunt'); if (gi < 0) return;
+    const hold = new THREE.Scene(), id = -977, nop = () => {}, saved = [], dd = p.damageDealt;
+    const stub = (o, k, f) => { if (o && typeof o[k] === 'function') { saved.push([o, k, o[k]]); o[k] = f; } };
+    let v = null;
+    try {
+      const row = [id, gi, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]; v = new MobView(hold, row, W.biome && W.biome.mobTint); v.game = this; if (!v.rig) return;
+      const x = p.pos.x, z = p.pos.z, y = W.heightAt(x, z) - 4; v.x = x; v.y = y; v.z = z; v.yaw = 0; v.hp = 0.01; v.model.position.set(x, y, z); v.model.updateMatrixWorld(true);
+      stub(this.ui, 'damageNumber', nop); stub(this.ui, 'hitmarker', nop); stub(this.audio, 'play', nop); stub(this, 'rumble', nop); stub(this, 'shake', nop); stub(this, 'queueHit', nop); stub(this, 'emitFx', nop); stub(this, 'dailyOn', () => false); stub(this.fx, 'bloodFan', nop); stub(p, 'heal', nop);
+      const t = { kind: 'mob', id, x, y, z, h: v.vh || 1.8, view: v };
+      this.damage(t, 9999, { sd: [0, -0.3, 1], at: [x, y + 1.5, z], zone: 'head', kx: 0, kz: 1, chain: true });
+      for (let i = 0; i < 40; i++) { if (!v.dying(1 / 60)) break; G.update(1 / 60); }
+    } catch (e) { /* a failed warm-up only costs the old hitch */ }
+    finally {
+      for (let i = saved.length - 1; i >= 0; i--) { const [o, k, f] = saved[i]; o[k] = f; }
+      p.damageDealt = dd; this.hitSrc.delete(id); this.hitInfo.delete(id); this._strike = null;
+      try { G.clear(); } catch (e) {} if (v) { try { hold.remove(v.model); } catch (e) {} } hold.clear();
+    }
+  }
+
   // Zombie Staff: its six zombie bodies and the hell pit are shader programs the game has never used, and compiling them on
   // the first slam froze the game for a moment. Build and compile them now, behind the round banner, once per page.
   warmSummons() {
@@ -1865,7 +1892,7 @@ export class Game {
     this.hemi.intensity = b.hemiI;
     applyBiomeLook(this, b);
     healNormals(this.scene); this._healT = 2; // (again shortly after: some props finish building a moment later)
-    this.queueWarm(); this.warmPrograms();
+    this.queueWarm(); this.warmPrograms(); setTimeout(() => this.warmKill(), 300);
     if (this.loadout.w.includes('zombiestaff') || this.party.peers().some((q) => q.p && (q.p.wp || []).includes('healstaff'))) this.warmSummons(); // the Healing Staff's beam shader is warmed for every seat that can see one
     const p = this.player;
     // A duel's two fighters are the lobby's two named players: the other one's in-game flag may not have reached us yet, and both sides must agree who is first.

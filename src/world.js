@@ -21,7 +21,7 @@ import { rockGeo, softBox, lathe, merge, paint, finish, setColor, noise3, clamp 
 
 const SIZE = 468;
 const NO_PF = [];
-const CELL = 96; // instanced props are split into spatial cells so frustum culling (and shadow culling) works
+const CELL = 468; /* (fps, round 60: one cell for the whole map, was 96 m. Split into 25 cells, the props were up to 25 draws per part and how many were drawn depended on where you looked: the same 5 s fight drew 61k things on one page and 165k on another. Whole, each part is one draw wherever you look; same-seed check: 124k and 80k draws before, 82k and 64k now, frame time the same. Shadow draws are the same, 7.9k in 5 s) */
 const smoothstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 // Visual-only extras per biome (not in data.js). Their own seeded stream keeps gameplay placement untouched.
@@ -29,8 +29,34 @@ const EXTRA = { graveyard: ['puddle', 'stump'], forest: ['puddle', 'stump'], fro
 // Soft contact-shadow radius at unit scale for props that touch the ground.
 const BLOB = { rock: 1.5, snowrock: 1.6, tomb: 0.95, cross: 0.6, pine: 1.5, snowpine: 1.5, deadtree: 0.9, twisted: 1.9, mesa: 1.3, pillar: 1.2, basalt: 2.6, mausoleum: 4.4, log: 1.5, stump: 0.8, cactus: 0.7, icecrystal: 1.1, voidcrystal: 1.1, obsidian: 0.9, obelisk: 1.5, lantern: 0.3, mushroom: 0.45 };
 
+// The ground lookup used while a world is built: the same code as World.heightAt, kept apart so the game's own copy starts the fight
+// without the build's history (round 60).
+function buildHeight(x, z) {
+  let h = this.rawHeight(x, z);
+  const FL = this.flats;
+  if (FL && FL.length) {
+    let G = this._fg; if (!G || G.n !== FL.length || G.arr !== FL) G = this.flatGrid();
+    const cx = Math.floor((x - G.x0) * 0.125), cz = Math.floor((z - G.z0) * 0.125);
+    if (cx >= 0 && cz >= 0 && cx < G.nx && cz < G.nz) for (let c = cz * G.nx + cx, k = G.start[c], e = G.start[c + 1]; k < e; k++) {
+      const f = FL[G.idx[k]], dx = x - f.x, dz = z - f.z, d = Math.sqrt(dx * dx + dz * dz);
+      if (d < f.r + f.blend) {
+        const t = d <= f.r ? 1 : 1 - (d - f.r) / f.blend;
+        const s = t * t * (3 - 2 * t);
+        h = h + (f.h - h) * s;
+      }
+    }
+  }
+  const CV = this.carves; for (let i = 0; i < CV.length; i++) h = CV[i](x, z, h);
+  return h;
+}
+
 export class World {
   constructor(scene, seed, roundIdx, quality = 2, stage = roundIdx % BIOMES.length, opts = {}) {
+    /* (fps, round 60: while the world is built the ground lookup is a copy (buildHeight, the same code), and the game's own is put back at the
+       end. The build calls it hundreds of thousands of times while the world object is still taking shape; with that history V8 optimised the
+       game's copy and threw it out again within a frame, over and over through every fight (logged by frame, 5-10 times in 5 s), so it ran in
+       the baseline tier, where every sum is a new heap number. A copy with no build history settles optimised.) */
+    this.heightAt = buildHeight;
     this.scene = scene;
     this.duel = !!opts.duel; // Duel Arena: a walled arena, no crates or boards
     this.horde = !!opts.horde && !this.duel; // Horde Mode: the map is rebuilt with its own big structures (hordeworks.js)
@@ -85,14 +111,15 @@ export class World {
     this.buildSolidIndex(); // what is drawn is what is solid (solidvox.js)
     scene.add(this.group);
     this.minimap = this.buildMinimap();
+    this.heightAt = World.prototype.heightAt;
   }
 
   rawHeight(x, z) {
     if (this.duel) return duelHeight(this.arenaIdx, x, z); // flat inside the ring (bar the dune arena's mound), rolling hills outside it
     const n = this.noise, n2 = this.noise2;
-    let h = (n.fbm(x * 0.009, z * 0.009, 5) - 0.5) * this.amp * 2.2;
-    h += (n2.fbm(x * 0.04, z * 0.04, 3) - 0.5) * 2.4;
-    h += (n2.fbm(x * 0.13 + 40, z * 0.13, 2) - 0.5) * 0.5; // small-scale undulation so the ground is never glass-flat
+    n.fbmXZ(x, z, 0.009, 0, 5); let h = (n.out[0] - 0.5) * this.amp * 2.2; /* (round 60: fbmXZ, the same value with no heap number in or out) */
+    n2.fbmXZ(x, z, 0.04, 0, 3); h += (n2.out[0] - 0.5) * 2.4;
+    n2.fbmXZ(x, z, 0.13, 40, 2); h += (n2.out[0] - 0.5) * 0.5; // small-scale undulation so the ground is never glass-flat
     if (this.biome.id === 'desert') {
       h += Math.pow(n2.ridged(x * 0.02, z * 0.03, 3), 2) * 5;
       h += Math.sin((x * 0.8 + z * 0.35) * 0.1 + n.fbm(x * 0.012, z * 0.012, 2) * 7) * 0.45; // wind-formed dune ripples
