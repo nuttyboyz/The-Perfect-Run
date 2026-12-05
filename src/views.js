@@ -432,11 +432,12 @@ export class MobView {
     const r = this.rig, hb = r && r.b && r.b.get('Hips'); if (!hb || !this.model || !(r.dieT >= 0) || globalThis.__noRise) return; if (r.dieT >= (globalThis.__riseT ?? 1.0)) return;
     hb.updateWorldMatrix(true, false); const e = hb.matrixWorld.elements, W = this.game && this.game.world, y = e[13] - (W ? W.heightAt(e[12], e[14]) : 0); /* (height over the ground under the hips: a body falling down a slope must not end up higher over it) */ if (r._hy0 == null || y < r._hy0) { r._hy0 = y; return; } /* (from the lowest the hips have been so far in the fall) */ if (y > r._hy0 + 0.02) { const d = y - r._hy0 - 0.02; this.model.position.y -= d; this.model.updateMatrixWorld(true); }
   }
-  /* (round 54: a body with its head off is down below 0.8 m within 20 frames: one plain slump in 380 kept its hips at 0.92 m over the ground under them for 64 frames. From 0.25 s into the fall, hips more than 0.78 m over the ground under them are brought down at up to 5 cm a frame, so a body held up (on a slope edge or on something higher) settles off it) */
+  /* (round 54: a body with its head off is down below 0.8 m within 20 frames: one plain slump in 380 kept its hips at 0.92 m over the ground under them for 64 frames. From 0.25 s into the fall, hips more than 0.78 m over the ground under them are brought down at up to 7 cm a frame, so a body held up (on a slope edge or on something higher) settles off it) */
   headlessFloor() {
     const r = this.rig, hb = r && r.b && r.b.get('Hips'); if (!hb || !this.model || !(r.dieT >= (globalThis.__hfT ?? 0.25)) || !(this._gore === 1 || this._gore === 6) || globalThis.__noHf) return;
     hb.updateWorldMatrix(true, false); const e = hb.matrixWorld.elements, W = this.game && this.game.world, y = e[13] - (W ? W.heightAt(e[12], e[14]) : 0), top = globalThis.__hfY ?? 0.78;
-    if (y > top) { this.model.position.y -= Math.min(y - top, globalThis.__hfV ?? 0.05); this.model.updateMatrixWorld(true); }
+    if (y > top) { const d = Math.min(y - top, globalThis.__hfV ?? 0.07); this.model.position.y -= d; r._hfo = (r._hfo || 0) + d; this.model.updateMatrixWorld(true); }
+    else if (r._hfo > 0 && y < top - 0.05) { const u = Math.min(r._hfo, 0.05, top - 0.05 - y); this.model.position.y += u; r._hfo -= u; this.model.updateMatrixWorld(true); } /* (and given back once the hips are under the line: a kneeling body pressed down ended 0.05-0.08 m into the ground when it went flat) */
   }
   /* A falling body and the eye (critic review 8: a corpse stretched and came at the camera). While it falls, no part of it comes within 1.5 m of
      the camera: the whole body is slid away along the ground, at 5 m/s at most. Once it lies, a body with any part within 1.2 m of the player goes
