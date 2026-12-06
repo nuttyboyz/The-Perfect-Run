@@ -1946,10 +1946,7 @@ body.split #daily-box { display: none; }
 #board .bd-tip { text-shadow: 0 1px 2px #000; }
 
 #board .bd-mode { flex: 0 1 auto; }
-#board .bd-mid { flex: 1; display: flex; justify-content: center; align-items: baseline; gap: 22px; } /* elapsed run time (and the room code online) between the round and the level (Nutty 2026-12-06) */
-#board .bd-el { font-size: 20px; color: #fff; font-variant-numeric: tabular-nums; }
-#board .bd-el i { font-style: normal; font-size: 13px; color: #9be4ff; letter-spacing: .12em; margin-right: 8px; }
-#board .bd-code { text-align: center; font-size: 20px; letter-spacing: .2em; color: #fff; font-variant-numeric: tabular-nums; }
+#board .bd-code { flex: 1; text-align: center; font-size: 20px; letter-spacing: .2em; color: #fff; font-variant-numeric: tabular-nums; }
 #board .bd-code:empty { visibility: hidden; }
 #board .hpt.ok { color: #9dffb0; }
 #board .hpt.dead { color: #ff8a8a; }
