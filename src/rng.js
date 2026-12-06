@@ -39,7 +39,11 @@ export function makeNoise(seed, period = 0) {
     h = S ^ mx1 ^ my1; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; const d = (h >>> 0) / 4294967296;
     return (a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy;
   }
-  function fbm(x, y, oct = 5, lac = 2, gain = 0.5) {
+  /* (fps, round 60: fbmW leaves its answer in out[0] instead of returning it, so a caller in optimised code reads it without a new heap
+     number for the result; the ground height takes three of these per lookup. fbm returns the same value from the same code.) */
+  const out = new Float64Array(1);
+  function fbm(x, y, oct = 5, lac = 2, gain = 0.5) { fbmW(x, y, oct, lac, gain); return out[0]; }
+  function fbmW(x, y, oct = 5, lac = 2, gain = 0.5) {
     let amp = 0.5, f = 1, sum = 0, norm = 0;
     for (let i = 0; i < oct; i++) {
       const X = x * f, Y = y * f, ix = Math.floor(X), iy = Math.floor(Y);
@@ -56,7 +60,29 @@ export function makeNoise(seed, period = 0) {
       amp *= gain;
       f *= lac;
     }
-    return sum / norm;
+    out[0] = sum / norm;
+  }
+  /* (round 60: fbmW of (x * s + ox, y * s), the scaling done here: a decimal handed to a function that is not inlined is a new heap number,
+     and the ground height handed six of them a lookup. Same arithmetic, same values.) */
+  function fbmXZ(px, py, s, ox, oct) {
+    const x = ox === 0 ? px * s : px * s + ox, y = py * s, lac = 2, gain = 0.5;
+    let amp = 0.5, f = 1, sum = 0, norm = 0;
+    for (let i = 0; i < oct; i++) {
+      const X = x * f, Y = y * f, ix = Math.floor(X), iy = Math.floor(Y);
+      const tx = X - ix, ty = Y - iy, fx = tx * tx * (3 - 2 * tx), fy = ty * ty * (3 - 2 * ty);
+      let x0 = ix, x1 = ix + 1, y0 = iy, y1 = iy + 1;
+      if (P) { x0 = ((x0 % P) + P) % P; x1 = ((x1 % P) + P) % P; y0 = ((y0 % P) + P) % P; y1 = ((y1 % P) + P) % P; }
+      const mx0 = Math.imul(x0 | 0, 374761393), mx1 = Math.imul(x1 | 0, 374761393), my0 = Math.imul(y0 | 0, 668265263), my1 = Math.imul(y1 | 0, 668265263);
+      let h = S ^ mx0 ^ my0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; const a = (h >>> 0) / 4294967296;
+      h = S ^ mx1 ^ my0; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; const b = (h >>> 0) / 4294967296;
+      h = S ^ mx0 ^ my1; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; const c = (h >>> 0) / 4294967296;
+      h = S ^ mx1 ^ my1; h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16; const d = (h >>> 0) / 4294967296;
+      sum += amp * ((a + (b - a) * fx) * (1 - fy) + (c + (d - c) * fx) * fy);
+      norm += amp;
+      amp *= gain;
+      f *= lac;
+    }
+    out[0] = sum / norm;
   }
   // Ridged noise for cracks/veins/rock strata.
   function ridged(x, y, oct = 5) {
@@ -70,7 +96,7 @@ export function makeNoise(seed, period = 0) {
     }
     return sum / norm;
   }
-  return { noise2, fbm, ridged };
+  return { noise2, fbm, fbmW, fbmXZ, out, ridged };
 }
 
 // The noise as it was before round 57, for the bit-for-bit check (tools only).

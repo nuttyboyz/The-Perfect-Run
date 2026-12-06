@@ -1,6 +1,7 @@
 // Reroll dice: glowing dice lying around every map. Walk over one to bank a reroll for the level-up screen.
 import * as THREE from 'three';
 import { mulberry32 } from './rng.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const PIPS = [[[0, 0]], [[-1, -1], [1, 1]], [[-1, -1], [0, 0], [1, 1]], [[-1, -1], [1, -1], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [0, 0], [-1, 1], [1, 1]], [[-1, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [1, 1]]];
 let proto = null;
@@ -14,13 +15,13 @@ function die() {
   const pg = new THREE.SphereGeometry(0.044, 8, 6);
   // Faces +z,-z,+x,-x,+y,-y carry 1..6 pips.
   const faces = [[[0, 0, 1], [1, 0, 0], [0, 1, 0]], [[0, 0, -1], [-1, 0, 0], [0, 1, 0]], [[1, 0, 0], [0, 0, -1], [0, 1, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]], [[0, -1, 0], [1, 0, 0], [0, 0, 1]]];
+  /* (fps, round 60: the 21 pips are one mesh, not 21: nine dice in view were 189 draws a frame, the largest single difference between a
+     page that drew 61k things in a 5 s fight and one that drew 165k. The same spheres in the same places.) */
+  const pips = [];
   faces.forEach(([n, u, v], i) => {
-    for (const [a, b] of PIPS[i]) {
-      const m = new THREE.Mesh(pg, pm);
-      m.position.set(n[0] * 0.25 + u[0] * a * 0.12 + v[0] * b * 0.12, n[1] * 0.25 + u[1] * a * 0.12 + v[1] * b * 0.12, n[2] * 0.25 + u[2] * a * 0.12 + v[2] * b * 0.12);
-      g.add(m);
-    }
+    for (const [a, b] of PIPS[i]) pips.push(pg.clone().translate(n[0] * 0.25 + u[0] * a * 0.12 + v[0] * b * 0.12, n[1] * 0.25 + u[1] * a * 0.12 + v[1] * b * 0.12, n[2] * 0.25 + u[2] * a * 0.12 + v[2] * b * 0.12));
   });
+  g.add(new THREE.Mesh(mergeGeometries(pips), pm));
   proto = g;
   return g.clone();
 }
