@@ -1742,7 +1742,7 @@ export class UI {
   drawBoard() {
     const g = this.game, p = g.player, el = this.$('#board');
     this.setT(this.$('.bd-mode', el), this.$('#round-label').textContent);
-    this.setT(this.$('.bd-time', el), this.$('#timer').textContent);
+    { const rs = g.runStats, sec = rs && rs.start ? Math.floor((performance.now() - rs.start) / 1000) : 0, h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60; this.setT(this.$('.bd-time', el), (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(sec % 60).padStart(2, '0')); } /* the scoreboard's clock is the time since the run began, in every mode (Nutty 2026-12-06: it said WAVE in Horde); the HUD timer is unchanged */
     this.setT(this.$('.bd-lv', el), 'Level ' + ((p.level | 0) + 1));
     { const online = g.party && !['solo', 'local'].includes(g.party.kind) && !g.bot, code = online ? String(g.party.code || g.partyCode || '').toUpperCase() : ''; this.setT(this.$('.bd-code', el), code ? 'Room ' + code : ''); }
     this.drawMinimap(this.$('#bd-map', el));
