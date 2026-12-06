@@ -1744,6 +1744,7 @@ export class UI {
     this.setT(this.$('.bd-mode', el), this.$('#round-label').textContent);
     this.setT(this.$('.bd-time', el), this.$('#timer').textContent);
     this.setT(this.$('.bd-lv', el), 'Level ' + ((p.level | 0) + 1));
+    { const rs = g.runStats, sec = rs && rs.start ? Math.floor((performance.now() - rs.start) / 1000) : 0, h = Math.floor(sec / 3600), m = Math.floor(sec / 60) % 60, ss = sec % 60, txt = (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(ss).padStart(2, '0'), e = this.$('.bd-el', el); if (e._t !== txt) { e._t = txt; e.innerHTML = '<i>ELAPSED</i>' + txt; } } /* time since the run began (Nutty 2026-12-06) */
     { const online = g.party && !['solo', 'local'].includes(g.party.kind) && !g.bot, code = online ? String(g.party.code || g.partyCode || '').toUpperCase() : ''; this.setT(this.$('.bd-code', el), code ? 'Room ' + code : ''); }
     this.drawMinimap(this.$('#bd-map', el));
     const SKULL = '<svg viewBox="0 0 24 24"><path fill="#ff2a3c" stroke="#5a0010" stroke-width="1" d="M12 2c-5 0-8.5 3.4-8.5 8 0 2.7 1.2 4.6 3 5.8V19c0 .8.7 1.5 1.5 1.5h.8v-2h1.4v2h1.1v-2h1.4v2h1.1v-2h1.4v2h.8c.8 0 1.5-.7 1.5-1.5v-3.2c1.800-1.2 3-3.100 3-5.800 0-4.600-3.500-8-8.500-8z"/><circle cx="8.6" cy="10.6" r="2.1" fill="#12060a"/><circle cx="15.4" cy="10.6" r="2.1" fill="#12060a"/><path d="M12 12.6l-1.300 2.600h2.600z" fill="#12060a"/></svg>';
